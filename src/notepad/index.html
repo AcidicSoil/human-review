@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Notepad · Human Review</title>
+  <link rel="icon" href="data:,">
   <link rel="stylesheet" href="/notepad.css">
 </head>
 <body data-token="__TOKEN__">
@@ -13,16 +14,65 @@
         <div><strong>Human Review</strong><small>Project workspace</small></div></div>
       <label class="sr-only" for="project-notebooks">Project notebook</label>
       <select id="project-notebooks" class="project-picker" title="Switch project notebook"></select>
+      <div id="workspace-scope-filter" hidden>
+        <button id="workspace-scope-summary" type="button" aria-expanded="false" aria-controls="workspace-scope-panel"><span>All projects</span><span aria-hidden="true">▾</span></button>
+        <section id="workspace-scope-panel" aria-labelledby="workspace-scope-title" hidden></section>
+      </div>
       <nav class="workspace-nav" aria-label="Workspace navigation">
+        <button class="workspace-link" data-route="workspace" type="button"><span aria-hidden="true">◉</span> Activity</button>
         <button class="workspace-link" data-route="notes" type="button" aria-current="page"><span aria-hidden="true">▤</span> Notepad</button>
         <button class="workspace-link" data-route="inbox" type="button"><span aria-hidden="true">▢</span> Issue Inbox <span id="sidebar-inbox-count" class="nav-count">0</span></button>
         <button class="workspace-link" data-route="tasks" type="button"><span aria-hidden="true">☑</span> Tasks</button>
         <button class="workspace-link" data-route="reports" type="button"><span aria-hidden="true">▥</span> Reports</button>
+        <button class="workspace-link" data-route="handoffs" type="button"><span aria-hidden="true">⇄</span> Handoffs</button>
+        <button class="workspace-link" data-route="reviews" type="button"><span aria-hidden="true">▧</span> Reviews</button>
         <button class="workspace-link" data-route="settings" type="button"><span aria-hidden="true">⚙</span> Settings</button>
       </nav>
       <p class="workspace-sidebar-caption">Notes and reports stay linked to their project.</p>
     </aside>
     <div class="workspace-main">
+      <section id="workspace-page" class="workspace-page" aria-labelledby="workspace-title" hidden>
+        <header class="workspace-aggregate-heading">
+          <div><h1 id="workspace-title">Cross-project workspace</h1><p>Inspect work across notebooks. Selection and delivery retain original project ownership.</p></div>
+          <button id="workspace-capture" class="primary" type="button">Capture note</button>
+          <button id="workspace-refresh" class="status" type="button">Refresh</button>
+        </header>
+        <div class="workspace-aggregate-filters">
+          <label>Search <input id="workspace-query" type="search" placeholder="Search records"></label>
+          <label>Type <select id="workspace-kind"><option value="all">All records</option><option value="notes">Notes</option><option value="reports">Reports (including promoted)</option><option value="handoffs">Handoffs</option></select></label>
+          <label>Status <select id="workspace-status"><option value="all">All statuses</option><option value="pending">Pending / open</option><option value="done">Done / acknowledged</option></select></label>
+          <label>Group <select id="workspace-group"><option value="project">Project</option><option value="type">Type</option><option value="none">None</option></select></label>
+          <label>Sort <select id="workspace-sort"><option value="oldest">Oldest first</option><option value="newest">Newest first</option><option value="title">Title</option></select></label>
+          <button id="workspace-reset" type="button" class="status">Reset filters</button>
+        </div>
+        <form id="workspace-save-view" class="workspace-ledger-actions">
+          <label>Saved views <select id="workspace-saved-views"><option value="">Choose view</option></select></label>
+          <button id="workspace-restore-view" type="button" class="status">Restore</button>
+          <label>View name <input id="workspace-view-name" maxlength="80" required></label>
+          <button type="submit" class="status">Save view</button>
+        </form>
+        <p id="workspace-read-status" role="status"></p>
+        <div class="workspace-aggregate-grid">
+          <section class="workspace-aggregate-list" aria-label="Cross-project records">
+            <h2>Records <span id="workspace-record-count"></span></h2>
+            <section id="workspace-ledger" aria-label="Selected records">
+              <div class="workspace-ledger-actions">
+                <label><input id="workspace-select-filtered" type="checkbox"> Select filtered</label>
+                <span id="workspace-selection-summary" role="status">0 selected</span>
+                <button id="workspace-move-all" type="button" class="status" disabled>Move all in project</button>
+                <button id="workspace-move" type="button" class="status" disabled>Move</button>
+                <button id="workspace-send" type="button" class="primary" disabled>Send to agent</button>
+                <button id="workspace-clear-selection" type="button" class="status" disabled>Clear selection</button>
+                <button id="workspace-undo-selection" type="button" class="status" hidden>Undo removal</button>
+              </div>
+              <div id="workspace-owner-ledger"></div>
+              <div id="workspace-pending-sends" role="region" aria-label="Prepared deliveries"></div>
+            </section>
+            <div id="workspace-results"></div>
+          </section>
+          <aside id="workspace-inspector" class="workspace-inspector" aria-label="Record inspector"></aside>
+        </div>
+      </section>
       <div id="notes-page" class="workspace-page">
     <header class="heading">
       <span class="symbol" aria-hidden="true">✎</span>
@@ -36,6 +86,7 @@
     </header>
     <div id="notebook-delete-confirm" class="project-confirm" hidden>
       <p>Delete all notes, incoming issue reports, and handoffs for <strong id="notebook-delete-name"></strong>? This cannot be undone.</p>
+      <p id="notebook-delete-counts" role="status"></p>
       <div class="project-confirm-actions">
         <button id="cancel-delete-notebook" class="status" type="button">Cancel</button>
         <button id="confirm-delete-notebook" class="status delete confirm" type="button">Delete notebook</button>
@@ -140,6 +191,19 @@
           <p id="reports-empty" class="empty" hidden>No reports for this project.</p>
         </section>
       </section>
+      <section id="reviews-page" class="workspace-page" aria-labelledby="reviews-title" hidden>
+        <header class="route-heading"><span class="route-mark" aria-hidden="true">▧</span><div><h1 id="reviews-title">Reviews</h1><p>Open native review editors. Existing unassigned reviews retain their identity.</p></div>
+          <button id="reviews-refresh" class="status" type="button">Refresh</button>
+        </header>
+        <form id="review-open-form" class="workspace-ledger-actions">
+          <label>Owner <select id="review-owner" required><option value="">Choose project</option></select></label>
+          <label>Local artifact or URL <input id="review-target" required></label>
+          <button type="submit" class="primary">Prepare review</button>
+        </form>
+        <p id="review-status" role="status"></p>
+        <div id="review-launch"></div>
+        <ul id="review-list" class="report-overview" aria-label="Registered reviews"></ul>
+      </section>
       <section id="settings-page" class="workspace-page" aria-labelledby="settings-title" hidden>
         <header class="route-heading"><span class="route-mark" aria-hidden="true">⚙</span>
           <div><h1 id="settings-title">Settings</h1><p>Appearance and Notepad display preferences.</p></div></header>
@@ -193,6 +257,68 @@
       </section>
     </div>
   </main>
+  <dialog id="workspace-note-dialog" class="workspace-dialog" aria-labelledby="workspace-note-title">
+    <form id="workspace-note-form" method="post" action="/api/notepad" aria-labelledby="workspace-note-title">
+      <h2 id="workspace-note-title">Capture note</h2>
+      <label for="workspace-note-owner">Project (required)</label>
+      <select id="workspace-note-owner" name="scope" class="project-picker" required></select>
+      <label for="workspace-note-text">Note (required)</label>
+      <textarea id="workspace-note-text" name="text" maxlength="4000" rows="6" required aria-describedby="workspace-note-help"></textarea>
+      <p id="workspace-note-help">Up to 4000 characters. Drafts are saved for each project; unsynced text is retained in this browser.</p>
+      <p id="workspace-note-message" role="status"></p>
+      <div class="workspace-ledger-actions">
+        <button id="workspace-note-close" type="button" class="status">Close (keep draft)</button>
+        <button id="workspace-note-discard" type="button" class="status">Discard draft</button>
+        <button id="workspace-note-save" type="submit" class="primary">Save note</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="workspace-report-dialog" class="workspace-dialog" aria-labelledby="workspace-report-title">
+    <form id="workspace-report-form">
+      <h2 id="workspace-report-title">Report tool issue</h2>
+      <p id="workspace-report-source"></p>
+      <label for="workspace-report-destination">Destination project path</label>
+      <input id="workspace-report-destination" list="workspace-report-projects" required>
+      <datalist id="workspace-report-projects"></datalist>
+      <label for="workspace-report-expected">Expected behavior</label>
+      <textarea id="workspace-report-expected" rows="2" maxlength="4000" required></textarea>
+      <label for="workspace-report-actual">Observed behavior</label>
+      <textarea id="workspace-report-actual" rows="2" maxlength="4000" required></textarea>
+      <label for="workspace-report-steps">Steps to reproduce</label>
+      <textarea id="workspace-report-steps" rows="2" maxlength="4000" required></textarea>
+      <p id="workspace-report-message" role="status"></p>
+      <div class="workspace-ledger-actions">
+        <button id="workspace-report-cancel" type="button" class="status">Cancel</button>
+        <button id="workspace-report-save" type="submit" class="primary">Create report</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="workspace-delete-dialog" class="workspace-dialog" aria-labelledby="workspace-delete-title">
+    <form id="workspace-delete-form">
+      <h2 id="workspace-delete-title">Delete this note?</h2>
+      <p id="workspace-delete-summary"></p>
+      <p id="workspace-delete-message" role="status"></p>
+      <div class="workspace-ledger-actions">
+        <button id="workspace-delete-cancel" type="button" class="status" autofocus>Cancel</button>
+        <button id="workspace-delete-confirm" type="submit" class="status delete confirm">Delete permanently</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="workspace-batch-dialog" aria-labelledby="workspace-batch-title">
+    <form id="workspace-batch-form">
+      <h2 id="workspace-batch-title">Confirm selection</h2>
+      <p id="workspace-batch-summary"></p>
+      <ul id="workspace-batch-owners"></ul>
+      <label id="workspace-batch-destination-label">Destination
+        <select id="workspace-batch-destination" class="project-picker"></select>
+      </label>
+      <p id="workspace-batch-message" role="status"></p>
+      <div class="workspace-ledger-actions">
+        <button id="workspace-batch-cancel" type="button" class="status" autofocus>Cancel</button>
+        <button id="workspace-batch-confirm" type="submit" class="primary">Confirm</button>
+      </div>
+    </form>
+  </dialog>
   <script type="module" src="/notepad.js"></script>
 </body>
 </html>

@@ -46,6 +46,7 @@ export class NotepadStore {
       this.scopes = Object.assign(Object.create(null), stored.scopes);
       this.reports = Object.assign(Object.create(null), stored.reports || {});
       this.handoffs = Object.assign(Object.create(null), stored.handoffs || {});
+      this.sendIntents = Object.assign(Object.create(null), stored.sendIntents || {});
       // Existing reports were stored as ordinary notes. Preserve their IDs
       // and source links while migrating them into their owner's inbox.
       for (const [scope, notes] of Object.entries(this.scopes)) {
@@ -65,6 +66,7 @@ export class NotepadStore {
       this.scopes = Object.create(null);
       this.reports = Object.create(null);
       this.handoffs = Object.create(null);
+      this.sendIntents = Object.create(null);
       this.notebooks = new Set();
     }
   }
@@ -81,15 +83,25 @@ export class NotepadStore {
     return [...this.notebooks].sort((a, b) => a.localeCompare(b));
   }
 
+  findNote(id) {
+    for (const owner of this.listScopes()) {
+      const report = this.listReports(owner).find(item => item.id === id);
+      if (report) return { owner, note: report, inInbox: true };
+      const note = this.list(owner).find(item => item.id === id);
+      if (note) return { owner, note, inInbox: false };
+    }
+    return null;
+  }
+
   listWithReports(scope) {
     return this.list(scope).map(note => {
       if (!note.reportedTo?.length) return note;
       return {
         ...note,
         reportedTo: note.reportedTo.map(link => {
-          const incoming = this.listReports(link.scope).find(item => item.id === link.noteId);
-          const target = incoming || this.list(link.scope).find(item => item.id === link.noteId);
-          return { ...link, status: target?.status || "deleted", inInbox: !!incoming };
+          const target = this.findNote(link.noteId);
+          return { ...link, status: target?.note.status || "deleted", inInbox: !!target?.inInbox,
+            ...(target && target.owner !== link.scope ? { currentScope: target.owner } : {}) };
         }),
       };
     });
@@ -105,6 +117,7 @@ export class NotepadStore {
     delete this.scopes[scope];
     delete this.reports[scope];
     delete this.handoffs[scope];
+    delete this.sendIntents[scope];
     this.save();
     return { scope, notesDeleted, reportsDeleted, handoffsDeleted };
   }
@@ -135,7 +148,8 @@ export class NotepadStore {
     const notes = bucket[scope] || [];
     const index = notes.findIndex(note => note.id === id);
     if (index === -1) return null;
-    const note = { ...notes[index], ...changes, updatedAt: new Date().toISOString() };
+    const updatedAt = new Date(Math.max(Date.now(), Date.parse(notes[index].updatedAt) + 1)).toISOString();
+    const note = { ...notes[index], ...changes, updatedAt };
     bucket[scope] = notes.map((item, at) => at === index ? note : item);
     this.save();
     return note;
@@ -167,7 +181,7 @@ export class NotepadStore {
     return noteIds.map(id => available.get(id));
   }
 
-  move(scope, destination, noteIds, { all = false } = {}) {
+  move(scope, destination, noteIds, { all = false, expectedNoteIds } = {}) {
     validScope(scope);
     validScope(destination);
     if (scope === destination) throw new TypeError("Choose another project notebook.");
@@ -175,14 +189,30 @@ export class NotepadStore {
     if (all && noteIds !== undefined) throw new TypeError("Move all does not accept selected note IDs.");
     const moved = all ? this.list(scope) : this.selectedNotes(scope, noteIds);
     if (!moved.length) throw new TypeError("No notes to move.");
+    if (expectedNoteIds !== undefined && (!all || !Array.isArray(expectedNoteIds) ||
+        expectedNoteIds.length !== moved.length || new Set(expectedNoteIds).size !== moved.length ||
+        moved.some(note => !expectedNoteIds.includes(note.id)))) {
+      throw new TypeError("Notebook contents changed. Refresh and confirm the current contents.");
+    }
     const targetNotes = this.list(destination);
     if (targetNotes.length + moved.length > MAX_NOTES_PER_SCOPE) {
       throw new RangeError("Destination notebook is full (1000 notes per scope).");
     }
     const movedIds = new Set(moved.map(note => note.id));
+    if (this.pendingSends(scope).some(intent => intent.notes.some(note => movedIds.has(note.id)))) {
+      throw new TypeError("Resolve prepared deliveries before moving their notes.");
+    }
+    const previousSource = this.scopes[scope];
+    const previousDestination = this.scopes[destination];
     this.scopes[scope] = this.list(scope).filter(note => !movedIds.has(note.id));
     this.scopes[destination] = [...targetNotes, ...moved];
-    this.save();
+    try { this.save(); }
+    catch (error) {
+      this.scopes[scope] = previousSource;
+      if (previousDestination === undefined) delete this.scopes[destination];
+      else this.scopes[destination] = previousDestination;
+      throw error;
+    }
     return moved;
   }
 
@@ -220,9 +250,8 @@ export class NotepadStore {
     const target = this.listReports(destination);
     const existing = original.reportedTo?.find(link => link.scope === destination);
     if (existing) {
-      const current = [...target, ...this.list(destination)]
-        .find(note => note.id === existing.noteId);
-      if (current) return current;
+      const current = this.findNote(existing.noteId);
+      if (current) return current.note;
     }
     if (target.length >= MAX_NOTES_PER_SCOPE) {
       throw new RangeError("Destination inbox is full (1000 reports per scope).");
@@ -241,21 +270,97 @@ export class NotepadStore {
     return report;
   }
 
-  /** Only explicitly selected note IDs enter a handoff. Handoffs never execute notes. */
-  send(scope, noteIds) {
+  pendingSends(scope) {
+    return [...(this.sendIntents[validScope(scope)] || [])];
+  }
+
+  cancelPreparedSend(scope, operationId) {
+    const pending = this.pendingSends(scope);
+    const matching = pending.find(intent => intent.operationId === operationId);
+    if (!matching) return null;
+    this.sendIntents[scope] = pending.filter(intent => intent.operationId !== operationId);
+    try { this.save(); }
+    catch (error) { this.sendIntents[scope] = pending; throw error; }
+    return matching;
+  }
+
+  prepareSend(scope, noteIds, operationId) {
+    if (typeof operationId !== "string" || !/^[a-f0-9-]{36}$/.test(operationId)) {
+      throw new TypeError("Invalid handoff operation ID.");
+    }
+    const pending = this.pendingSends(scope);
+    const existing = [...pending, ...this.outbox(scope)].find(item => item.operationId === operationId);
+    if (existing) {
+      if (JSON.stringify(existing.notes.map(note => note.id)) !== JSON.stringify(noteIds)) {
+        throw new TypeError("Operation ID already used for different notes.");
+      }
+      return existing;
+    }
     const selected = this.selectedNotes(scope, noteIds);
+    if (pending.some(intent => intent.notes.some(note => noteIds.includes(note.id)))) {
+      throw new TypeError("Selected notes have a prepared delivery. Resolve that delivery first.");
+    }
+    const intent = {
+      operationId, createdAt: new Date().toISOString(),
+      notes: selected.map(({ id, text, author, createdAt }) => ({ id, text, author, createdAt })),
+    };
+    const previous = this.sendIntents[scope];
+    this.sendIntents[scope] = [...pending, intent];
+    try { this.save(); }
+    catch (error) {
+      if (previous === undefined) delete this.sendIntents[scope];
+      else this.sendIntents[scope] = previous;
+      throw error;
+    }
+    return intent;
+  }
+
+  /** Only explicitly selected note IDs enter a handoff. Handoffs never execute notes. */
+  send(scope, noteIds, { operationId } = {}) {
+    if (operationId !== undefined) {
+      if (typeof operationId !== "string" || !/^[a-f0-9-]{36}$/.test(operationId)) {
+        throw new TypeError("Invalid handoff operation ID.");
+      }
+      const existing = this.outbox(scope).find(item => item.operationId === operationId);
+      if (existing) {
+        if (JSON.stringify(existing.notes.map(note => note.id)) !== JSON.stringify(noteIds)) {
+          throw new TypeError("Operation ID already used for different notes.");
+        }
+        return existing;
+      }
+    }
+    const pending = this.pendingSends(scope);
+    const prepared = pending.find(intent => intent.operationId === operationId);
+    if (prepared && JSON.stringify(prepared.notes.map(note => note.id)) !== JSON.stringify(noteIds)) {
+      throw new TypeError("Operation ID already used for different notes.");
+    }
+    if (!prepared && pending.some(intent => intent.notes.some(note => Array.isArray(noteIds) && noteIds.includes(note.id)))) {
+      throw new TypeError("Selected notes have a prepared delivery. Resolve that delivery first.");
+    }
+    const selected = prepared?.notes || this.selectedNotes(scope, noteIds);
     const now = new Date().toISOString();
     const handoff = {
       id: crypto.randomUUID(),
       status: "pending",
       createdAt: now,
       acknowledgedAt: null,
+      ...(operationId === undefined ? {} : { operationId }),
       notes: selected.map(note => ({
         id: note.id, text: note.text, author: note.author, createdAt: note.createdAt,
       })),
     };
+    const previous = this.handoffs[scope];
+    const previousIntents = this.sendIntents[scope];
+    if (prepared) this.sendIntents[scope] = pending.filter(intent => intent.operationId !== operationId);
     this.handoffs[scope] = [...this.outbox(scope), handoff];
-    this.save();
+    try { this.save(); }
+    catch (error) {
+      if (previous === undefined) delete this.handoffs[scope];
+      else this.handoffs[scope] = previous;
+      if (previousIntents === undefined) delete this.sendIntents[scope];
+      else this.sendIntents[scope] = previousIntents;
+      throw error;
+    }
     return handoff;
   }
 
@@ -282,7 +387,7 @@ export class NotepadStore {
     ensureStateDir();
     atomicWrite(FILE(), JSON.stringify({
       version: 1, notebooks: this.listScopes(), scopes: this.scopes,
-      reports: this.reports, handoffs: this.handoffs,
+      reports: this.reports, handoffs: this.handoffs, sendIntents: this.sendIntents,
     }, null, 2) + "\n");
   }
 }

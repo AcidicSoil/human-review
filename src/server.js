@@ -10,6 +10,7 @@ import { isMarkdown, renderMarkdownPage } from "./markdown.js";
 import { canonicalTarget, ensureStateDir, localUrl, SERVER_PROTOCOL, serverPath, stateDir, targetKey } from "./paths.js";
 import { invocation, shellQuote } from "./setup.js";
 import { detectReviewMode } from "./review-modes.js";
+import { readChecklistSelections } from "./checklist-review/generator.js";
 import { parseStructuredSnapshot, STRUCTURED_FORMAT } from "./review-protocol.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -820,10 +821,40 @@ export function createServer() {
       // Notepad runs independently of review feedback and long-poll state.
       if (await notepadRoute.handle({ req, res, url, json, readBody })) return;
 
+      // Read registered review metadata without creating sessions or touching artifacts.
+      if (route === "/api/notepad/reviews" && req.method === "GET") {
+        const reviews = Object.values(store.data.pages).map(page => {
+          let mode = page.reviewMode || "dom";
+          try {
+            if (page.kind !== "url" && !isMarkdown(page.file)) {
+              readChecklistSelections(fs.readFileSync(page.file, "utf8"));
+              mode = "checklist";
+            }
+          } catch {}
+          const active = sessionsForEntry(page.key)[0];
+          return {
+            key: page.key, target: page.kind === "url" ? page.url : page.file,
+            owner: page.reviewOwner || null, mode, updatedAt: page.updatedAt,
+            status: batches.has(page.key) ? "feedback-waiting" : active ? "open" : "idle",
+            activePath: active ? "/s/" + active.id : null,
+            submissionRevision: page.checklistSubmission?.revision || null,
+          };
+        }).sort((a, b) => b.updatedAt - a.updatedAt);
+        return json(res, 200, { reviews });
+      }
+
       // --- open a browser session for a file or localhost URL
       if (route === "/api/session" && req.method === "POST") {
         const body = await readBody(req);
         const target = canonicalTarget(body.target || body.file || "");
+        const reviewOwner = body.reviewOwner;
+        const existing = store.pageForTarget(target.value);
+        if (reviewOwner !== undefined && (typeof reviewOwner !== "string" || !reviewOwner.trim() || reviewOwner.length > 512)) {
+          return json(res, 400, { error: "Invalid review owner." });
+        }
+        if (reviewOwner && existing?.reviewOwner && existing.reviewOwner !== reviewOwner) {
+          return json(res, 409, { error: "Review already belongs to another project. Open it with its existing owner." });
+        }
         let page;
         if (target.kind === "url") {
           // Fail during open with a useful message rather than opening a blank review.
@@ -832,6 +863,9 @@ export function createServer() {
         } else {
           if (!fs.existsSync(target.value)) return json(res, 404, { error: `File not found: ${target.value}` });
           page = openFile(target.value);
+        }
+        if (reviewOwner && page.reviewOwner !== reviewOwner) {
+          store.update(page.key, record => { record.reviewOwner = reviewOwner; });
         }
         watchPage(page.key);
         const id = uid("s");
