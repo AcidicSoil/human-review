@@ -79,3 +79,15 @@ export function serializeDocument(doc) {
   const doctype = doc.doctype ? `<!DOCTYPE ${doc.doctype.name}>\n` : "";
   return `${doctype}${clone.outerHTML}\n`;
 }
+
+/** Capture all choices, including unchecked inputs and hidden questionnaire steps. */
+export function captureChecklist(doc) {
+  const manifest = doc.getElementById("hr-checklist-manifest");
+  if (!manifest) return null;
+  return {
+    manifest: manifest.textContent,
+    items: [...doc.querySelectorAll("input[data-hr-choice]")].map(input => ({
+      id: input.dataset.hrChoice, checked: input.checked,
+    })),
+  };
+}

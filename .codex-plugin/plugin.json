@@ -27,7 +27,7 @@
       "planning-review: Turn this plan, spec, PRD, or roadmap into an editable Human Review artifact.",
       "loa-review: Turn this task or LOA into a reviewable action list with plugin and skill references.",
       "checklist-review: Create a checklist or multiple-choice questionnaire with single/multi-answer questions, annotations, and structured answers.",
-      "human-review-notepad: Check project Issue Inbox and handoffs first, resolve actionable owner reports before new work, verify fixes, and close reports with their original IDs."
+      "human-review-notepad: Apply the admission gate: track only unfinished user-requested work and necessary blockers, deduplicate, triage authorized handoffs and reports, and verify closures."
     ],
     "brandColor": "#E4572E",
     "brandColorDark": "#FF8A65",

@@ -353,6 +353,7 @@ export class Store {
       page.comments = [];
       page.edits = [];
       delete page.structured;
+      delete page.checklistDraft;
     });
   }
 
@@ -447,7 +448,14 @@ export class Store {
     return this.data.batches;
   }
 
-  setBatch(entryKey, { batch, cleanup, delivered = false, priorCleanup = null }) {
+  setBatch(entryKey, { batch, cleanup, delivered = false, priorCleanup = null }, checklists = []) {
+    for (const checklist of checklists) {
+      const page = this.page(checklist.reviewId);
+      if (!page) throw new Error("Unknown checklist review.");
+      page.checklistSubmission = checklist;
+      delete page.checklistDraft;
+      page.updatedAt = Date.now();
+    }
     this.clearedBatches.delete(entryKey);
     this.data.batches[entryKey] = {
       batch,

@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { JSDOM } from "jsdom";
-import { serializeDocument } from "../src/serialize.js";
+import { serializeDocument, captureChecklist } from "../src/serialize.js";
 
 import {
   createChecklistReviewHtml,
@@ -160,10 +160,10 @@ test("checklist group and option annotations reach the agent alongside choices",
   const { createServer } = await import("../src/server.js");
   const file = path.join(root, "stack.review.html");
   fs.writeFileSync(file, createChecklistReviewHtml(techStack));
-  const app = createServer();
+  let app = createServer();
   app.server.listen(0, "127.0.0.1");
   await once(app.server, "listening");
-  const port = app.server.address().port;
+  let port = app.server.address().port;
   const request = async (route, method = "GET", body) => {
     const response = await fetch(`http://127.0.0.1:${port}${route}`, {
       method,
@@ -174,7 +174,7 @@ test("checklist group and option annotations reach the agent alongside choices",
     return response.json();
   };
   try {
-    const session = await request("/api/session", "POST", { target: file });
+    let session = await request("/api/session", "POST", { target: file });
     for (const [selector, quote, feedback] of [
       ["#hr-group-frontend", "Frontend", "Keep the frontend minimal."],
       ["#hr-choice-react", "React", "Select only if the design needs it."],
@@ -183,14 +183,66 @@ test("checklist group and option annotations reach the agent alongside choices",
         kind: "element", quote, anchor: { selector, label: quote }, feedback,
       });
     }
+    const doc = new JSDOM(createChecklistReviewHtml(techStack)).window.document;
+    doc.querySelector('[data-hr-choice="react"]').checked = false;
+    doc.querySelector('[data-hr-choice="postgres"]').checked = true;
+    const snapshot = captureChecklist(doc);
+    const savedDraft = await request(`/api/page/${session.key}/checklist`, "POST", snapshot);
+    assert.deepEqual(savedDraft.page.checklist.draft.items, snapshot.items);
+    assert.equal(savedDraft.page.unsent.checklist, 1);
+    assert.equal(savedDraft.page.checklist.submission, null);
+    const closedForRestart = once(app.server, "close");
+    app.dispose();
+    await closedForRestart;
+    app = createServer();
+    app.server.listen(0, "127.0.0.1");
+    await once(app.server, "listening");
+    port = app.server.address().port;
+    session = await request("/api/session", "POST", { target: file });
+    const reopened = await request(`/api/page/${session.key}`);
+    assert.deepEqual(reopened.checklist.draft.items, snapshot.items);
+
+    await request(`/api/page/${session.key}/mode`, "POST", { dynamic: true });
     await request(`/api/page/${session.key}/send`, "POST",
-      { sessionId: session.sessionId, note: "" });
+      { sessionId: session.sessionId, note: "", checklist: snapshot });
     const batch = await request(`/api/poll?target=${encodeURIComponent(file)}`);
     assert.equal(batch.status, "feedback");
     assert.deepEqual(batch.pages[0].comments.map(item => item.anchor.selector),
       ["#hr-group-frontend", "#hr-choice-react"]);
-    assert.deepEqual(readChecklistSelections(fs.readFileSync(file, "utf8")).selectedIds,
-      ["react"], "adding comments does not alter the selected options");
+    const submitted = batch.pages[0].checklist_review;
+    assert.equal(submitted.revision, 1);
+    assert.deepEqual(submitted.items.map(({id, checked}) => [id, checked]), [["react", false], ["vue", false], ["postgres", true]]);
+    assert.deepEqual(submitted.selectedIds, ["postgres"]);
+    assert.equal(submitted.comments.length, 2);
+    const { spawnSync } = await import("node:child_process");
+    const extract = () => JSON.parse(spawnSync(process.execPath, ["src/checklist-review/artifact.js", "--extract", file], { encoding: "utf8" }).stdout);
+    assert.deepEqual(extract().selectedIds, ["postgres"]);
+    assert.equal(extract().submissionStatus, "submitted");
+    await fetch(`http://127.0.0.1:${port}/api/poll?target=${encodeURIComponent(file)}&ack=1`, {
+      headers: { "x-human-review-token": app.token }, signal: AbortSignal.timeout(150),
+    }).catch(() => {});
+    assert.deepEqual(extract().selectedIds, ["postgres"], "submission survives acknowledgement");
+    const closedAfterAck = once(app.server, "close");
+    app.dispose();
+    await closedAfterAck;
+    app = createServer();
+    app.server.listen(0, "127.0.0.1");
+    await once(app.server, "listening");
+    port = app.server.address().port;
+    session = await request("/api/session", "POST", { target: file });
+    assert.deepEqual((await request(`/api/page/${session.key}`)).checklist.submission.items, snapshot.items);
+    const empty = {...snapshot, items: snapshot.items.map(item => ({...item, checked: false}))};
+    await request(`/api/page/${session.key}/send`, "POST", {sessionId: session.sessionId, checklist: empty});
+    assert.deepEqual(extract().selectedIds, []);
+    assert.equal(extract().revision, 2);
+    assert.equal(extract().submissionStatus, "submitted");
+    const invalid = await fetch(`http://127.0.0.1:${port}/api/page/${session.key}/send`, {
+      method: "POST", headers: {"x-human-review-token": app.token, "content-type": "application/json"},
+      body: JSON.stringify({sessionId: session.sessionId, checklist: {...empty, items: []}}),
+    });
+    assert.equal(invalid.status, 400);
+    assert.equal(extract().revision, 2);
+    doc.defaultView.close();
   } finally {
     const closed = once(app.server, "close");
     app.dispose();
@@ -370,5 +422,53 @@ test("questionnaire works through the installed standalone generator and extract
     assert.deepEqual(result.answers.map(answer => answer.selectedIds), [["react"], ["postgres"], []]);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+
+test("127-choice snapshots retain explicit unchecked values and reject incomplete or stale manifests", async () => {
+  const { createChecklistSubmission } = await import("../src/checklist-review/generator.js");
+  const checklist = { title: "Large checklist", groups: [{ id: "all", title: "Options", items: Array.from({ length: 127 }, (_, i) => ({ id: "item-" + i, label: "Item " + i })) }] };
+  const html = createChecklistReviewHtml(checklist);
+  const dom = new JSDOM(html);
+  try {
+    for (const i of [0, 64, 126]) dom.window.document.querySelector('[data-hr-choice="item-' + i + '"]').checked = true;
+    const snapshot = captureChecklist(dom.window.document);
+    const result = createChecklistSubmission(html, snapshot, { reviewId: "test", revision: 1 });
+    assert.equal(result.items.length, 127);
+    assert.deepEqual(result.selectedIds, ["item-0", "item-64", "item-126"]);
+    assert.equal(result.items.filter(item => item.checked === false).length, 124);
+    assert.throws(() => createChecklistSubmission(html, { ...snapshot, items: snapshot.items.slice(1) }, { reviewId: "test", revision: 2 }), /Incomplete/);
+    assert.throws(() => createChecklistSubmission(html, { ...snapshot, items: [...snapshot.items, snapshot.items[0]] }, { reviewId: "test", revision: 2 }), /duplicate/i);
+    const changed = createChecklistReviewHtml({ ...checklist, title: "Changed" });
+    assert.throws(() => createChecklistSubmission(changed, snapshot, { reviewId: "test", revision: 2 }), /manifest changed/i);
+  } finally { dom.window.close(); }
+});
+
+test("legacy feedback extraction never treats absent evidence as unchecked", async () => {
+  const { targetKey } = await import("../src/paths.js");
+  const { extractChecklistSubmission } = await import("../src/checklist-review/generator.js");
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "hr-legacy-checklist-"));
+  const previous = process.env.HUMAN_REVIEW_STATE_DIR;
+  process.env.HUMAN_REVIEW_STATE_DIR = root;
+  try {
+    const file = path.join(root, "legacy.html");
+    fs.writeFileSync(file, createChecklistReviewHtml(techStack));
+    assert.equal(extractChecklistSubmission(file).submissionStatus, "unsubmitted");
+    const key = targetKey(file);
+    fs.writeFileSync(path.join(root, "state.json"), JSON.stringify({ pages: {}, batches: { [key]: { batch: { pages: [{
+      file, comments: [{ feedback: "Retain comment" }],
+      edits: [{ after_html: '<input data-hr-choice="postgres" checked>' }],
+    }] } } } }));
+    const result = extractChecklistSubmission(file);
+    assert.equal(result.submissionStatus, "incomplete");
+    assert.equal(result.selectedIds, null);
+    assert.deepEqual(result.observedItems, [{ id: "postgres", checked: true }]);
+    assert.deepEqual(result.unknownIds, ["react", "vue"]);
+    assert.equal(result.comments[0].feedback, "Retain comment");
+  } finally {
+    if (previous === undefined) delete process.env.HUMAN_REVIEW_STATE_DIR;
+    else process.env.HUMAN_REVIEW_STATE_DIR = previous;
+    fs.rmSync(root, { recursive: true, force: true });
   }
 });

@@ -32,18 +32,23 @@ human-review path/to/options.checklist.review.html
 human-review poll path/to/options.checklist.review.html
 ```
 
-This reuses ordinary HTML checkbox autosaving. The reviewer can **Comment**
+Checklist choices autosave as local drafts, independently of generic HTML edits. The reviewer can **Comment**
 on an entire group or individual choice using the shared feedback panel.
 Questionnaires show one question at a time. Single-choice answers advance
 automatically; multi-answer questions use **Continue**. **Back** preserves answers,
 and **Send** is still required after the last question. Use separate focused
 questions instead of combining unrelated decisions. Grouped checklists are unchanged.
-After **Send**, extract with `human-review-checklist --extract
-path/to/options.checklist.review.html`. Checklists return `selectedIds` and
-`selections`; questionnaires additionally return `answers[]` for each question,
-including unanswered questions. Apply the selected answers and anchored
-`pages[].comments` together, preserving question and option IDs. Do not assume a generated default
-selection represents feedback until the user submits the review.
+After **Send**, use `human-review-checklist --extract
+path/to/options.checklist.review.html` to retrieve the durable submission
+without a browser. Require `submissionStatus: "submitted"`; the complete
+`items` array contains every choice ID and explicit boolean `checked` value,
+with `revision`, `manifestHash`, `comments`, and compatible `selectedIds` /
+`selections`. Questionnaires also provide `answers[]`. A full submission
+with no selections is valid. For `"unsubmitted"` or `"incomplete"`, do not
+treat defaults or missing evidence as unchecked decisions; ask for the
+missing submission. Apply the snapshot and anchored comments together.
+The feedback batch also includes `pages[].checklist_review`.
+
 
 ## Required planning-artifact behavior
 
@@ -210,11 +215,15 @@ second HUD URL/window.
 project you are actively working in. Run `notes reports --scope /repo` for
 incoming issues, `notes inbox --scope /repo` for user-sent handoffs, then
 `notes list --scope /repo` for promoted reports and unfinished work. Resolve
-actionable pending issues in their owning repository before new features:
+eligible, authorized pending issues in their owning repository within the current assignment:
 reproduce, repair, test, then `notes done <report-id> --scope /repo` only after
 verification. Leave blocked reports pending with the actual blocker, and
 recheck at natural checkpoints. Handoffs are separate: acknowledge receipt
-with `notes ack`, and execute only authorized work. Capture discoveries:
+with `notes ack`, and execute only authorized work. Before adding, reporting,
+promoting, or sending agent-created records, apply the mandatory admission
+gate in `human-review-notepad`: only unfinished user-requested obligations
+and necessary unresolved blockers qualify. No observations, ideas, progress
+logs, completed work, or speculative tasks. Deduplicate first.
 
 ```sh
 human-review notes status                               # verify before opening
@@ -222,7 +231,7 @@ human-review notes reports --scope /actual/repo         # issue inbox first
 human-review notes inbox --scope /actual/repo           # user-sent handoffs
 human-review notes list --scope /actual/repo            # promoted reports and notes
 human-review notes open                                 # user-facing HUD
-human-review notes add "Remember to verify the parser"   # agent capture
+human-review notes add "<eligible unfinished user obligation>" --scope /actual/repo
 human-review notes edit <id> "Revised parser note"        # revise existing note
 human-review notes report <id> --to /path/to/tool --expected "Expected" --actual "Failed" --steps "Reproduce"
 human-review notes promote <id> --scope /actual/repo     # optional move to notes
@@ -259,8 +268,9 @@ Both operations preserve note status, author, ID, and timestamps. The source
 notebook remains selectable when empty, and moves cannot create new notebooks.
 Existing sent handoffs stay in their original notebook; moving notes does not
 notify or authorize an agent.
-When another project's tool fails during intended use, proactively record the
-failure in the **calling project's notebook** and use **Report issue** or
+Only when a reproducible tool defect still blocks an unfinished user request,
+apply the admission gate, update the eligible note in the **calling project's
+notebook**, and use **Report issue** or
 `notes report <source-id> --scope /calling/project --to /actual/tool/repo`
 with expected, actual and reproduction details. Verify the tool owner's
 repository path; the HUD picker searches names and full paths, and accepts

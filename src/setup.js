@@ -166,8 +166,9 @@ in one line. \`{"status":"superseded"}\` means a newer poll of yours owns the
 wait; stop this one silently. \`npx -y human-review status <target>\` reports
 instantly whether feedback is already waiting, without blocking.
 
-For non-blocking capture during a task, use
-\`npx -y human-review notes add "note text"\`, or revise existing work with
+Only after the human-review-notepad admission gate passes, save an
+unfinished user obligation with
+\`npx -y human-review notes add "eligible unfinished user obligation" --scope /repo\`, or revise existing work with
 \`npx -y human-review notes edit <id> "revised text"\`. The HUD supports
 inline Edit, Save and Cancel. Saved notes scroll inside a bounded,
 keyboard-focusable list without growing the page; refresh preserves position.
@@ -195,7 +196,7 @@ another HUD URL or window. **Inbox-first, before new project work:** Verify
 the actual owning Git root. Run \`notes reports --scope /repo\` for incoming
 issues and \`notes inbox --scope /repo\` for user-sent handoffs, then
 \`notes list --scope /repo\` for promoted reports and unfinished notes. Resolve
-actionable pending owner reports before unrelated feature work: reproduce,
+eligible, authorized pending owner reports within the current assignment: reproduce,
 repair, test, then \`notes done <report-id> --scope /repo\` only after verifying.
 Keep blocked reports pending with specific findings and recheck at checkpoints.
 Acknowledge handoff receipt with \`notes ack\`; act only on authorized handoffs.
@@ -206,8 +207,12 @@ including completed and filtered notes. Both require choosing an existing
 destination and confirming Move here. Empty notebooks remain available after
 moves; no new destination notebooks are created. Prior handoffs stay in their
 original notebook; moves do not notify agents.
-When another project's tool fails during intended use, proactively record the
-error in the **calling project's** notebook (reuse an existing matching note).
+Apply the installed human-review-notepad skill's mandatory admission gate
+before agent-created notes, reports, promotions or handoffs: only unfinished
+user-requested work and necessary unresolved blockers qualify. No speculative
+tasks, observations, completed work or progress logs. Deduplicate first.
+Only report reproducible tool failures still blocking an unfinished user
+request; update the existing eligible note in the **calling project's** notebook.
 Identify the actual tool-owning repository path, then report the source note
 using \`notes report <source-id> --scope /calling/project --to /tool/repo
 --expected "Expected" --actual "Failure" --steps "Commands attempted"\`.
@@ -224,7 +229,7 @@ no automatic cross-project edits or handoffs. Follow the installed
 \`human-review-notepad\` skill for the full workflow.
 Deleting a complete notebook requires explicit user confirmation and never
 touches project files. Check and maintain notes proactively, including
-unfinished work related to the current assignment. Mark verified work done with
+eligible unfinished user-requested work only. Mark verified work done with
 \`notes done <id>\`; permanently delete only on an explicit request.
 Read handoffs with \`notes inbox\`, and use bounded
 \`notes poll --timeout 30\` when waiting for handoffs is useful. Call
@@ -239,12 +244,12 @@ For checklists or multiple-choice questionnaires, use
 \`__CHECKLIST__ <options.json> <output.checklist.review.html> --no-open\`.
 A \`groups\` checklist uses independent checkboxes; a \`questions\` questionnaire
 uses \`type: "single"\` radio options or \`type: "multiple"\` checkboxes per question.
-Both are separate ordinary HTML reviews (not Notepad).
+Both use the ordinary feedback loop (not Notepad), with durable selection drafts and complete submitted snapshots.
 Reviewers can add group or item comments using the existing feedback panel.
 Ordinary Review supports element/text comments; Planning supports discussions;
 LOA supports action comments. Keep annotation anchors alongside selected IDs.
 Open it through \`human-review <artifact>\`, poll for feedback, then run
-\`__CHECKLIST__ --extract <artifact>\` to read selected IDs and questionnaire \`answers[]\`. The installed
+\`__CHECKLIST__ --extract <artifact>\` to read the complete snapshot, including \`items\`, \`revision\` and comments. Require \`submissionStatus: "submitted"\`; missing or incomplete data must never be interpreted as unchecked choices. The installed
 generators work without network access at review time.
 
 The batch groups feedback by page under \`pages\`, so fix every page listed. Items

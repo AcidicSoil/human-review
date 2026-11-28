@@ -72,7 +72,7 @@ After selecting or @-mentioning **Human Review**, name the entry skill in the sa
 @Human Review — planning-review: Turn docs/implementation-plan.md into an editable review artifact.
 @Human Review — loa-review: Build a reviewable LOA for shipping the settings feature. Populate the component rail from my installed Codex plugins and skills.
 @Human Review — checklist-review: Show me checkboxes to select frontend, database, and infrastructure choices.
-@Human Review — human-review-notepad: Open my project Notepad, capture deferred observations, and handle only explicitly sent handoffs.
+@Human Review — human-review-notepad: Open my project Notepad, track unfinished user-requested work, and handle only explicitly sent handoffs.
 ```
 
 The plugin exposes five focused entry skills:
@@ -81,23 +81,29 @@ The plugin exposes five focused entry skills:
 - `planning-review` — plans, specs, PRDs, roadmaps, and implementation proposals.
 - `loa-review` — structured Lists of Actions with plugin/skill composition.
 - `checklist-review` — grouped checkboxes for selecting tech stacks, tools, and features.
-- `human-review-notepad` — persistent project notes, non-blocking capture, and explicit user handoffs.
+- `human-review-notepad` — unfinished user-requested obligations, necessary blockers, and explicit user handoffs.
 
 The existing `human-review` skill remains as a backwards-compatible umbrella and shared runtime support.
 
-## Notepad HUD — capture now, revisit later
+## Notepad HUD — unfinished user-requested work
 
 The Notepad HUD is a compact, workspace-scoped notebook for the user and agent.
 It uses Human Review's authenticated local server and a **separate,
 durable note handoff channel**. Capturing a note saves it immediately; only
 pressing **Send to agent** on selected notes creates a notification. Nothing
 is executed or scheduled automatically, and ordinary review Send/Poll remains
-independent.
+independent. Agents must apply the mandatory admission gate in
+`skills/human-review-notepad/SKILL.md` before saving, reporting, promoting, or
+sending agent-created records. Save only unfinished user-requested work and
+necessary unresolved blockers, with request provenance, remaining outcome,
+next action, evidence, and explicit scope. Deduplicate first; never save
+observations, suggestions, completed work, or progress logs. User-authored
+notes remain under user control.
 
 ```sh
 human-review notes status
 human-review notes open
-human-review notes add "Investigate the cache policy later"
+human-review notes add "<eligible unfinished user obligation>" --scope /actual/repo
 human-review notes edit <note-id> "Revised investigation"
 human-review notes report <note-id> --to /path/to/tool-project \
   --expected "What should work" --actual "What failed" --steps "How to reproduce"
@@ -179,8 +185,9 @@ selector removes a notebook, including its notes, incoming reports, and sent
 handoffs, after a second confirmation; project files are untouched. An active handoff poll
 for a deleted notebook receives `{"status":"deleted"}`.
 
-**Report tool issue:** When one project's workflow exposes a bug in another
-project's tool, use **Report issue** on the source note. Search the styled
+**Report tool issue:** Agents use **Report issue** only when a reproducible
+cross-project defect still blocks an unfinished user request; apply the
+admission gate to the source note first. Search the styled
 project list (names and complete paths distinguish similarly named projects),
 or enter an existing tool directory path directly. Describe expected behavior,
 actual failure, and reproduction steps, then select **Send bug report**. The original note stays in its project,
@@ -193,7 +200,7 @@ Notes** at any time, retaining the report ID and source link, or run
 Agents **check their applicable Issue Inboxes first, before new project work**:
 `notes reports --scope /tool/project`, followed by the separately scoped
 `notes inbox` for handoffs, then `notes list` for promoted reports. They fix
-pending actionable owner reports before new features, verify repairs, and mark
+eligible, authorized pending owner reports within the current assignment, verify repairs, and mark
 the owner reports done. This also works when the owning tool directory has
 no notebook. Reporting does not modify project files or send a
 handoff. The inbox cards show readable **From** and **Pending/Fix available**
@@ -343,22 +350,31 @@ Clicking it opens the shared feedback panel, where reviewers add annotations
 without changing the checkbox selection. Comments stay anchored to the
 group or option even after a reload.
 
-Clicking **Send** returns both checked-state edits and comments through
-ordinary Human Review. The HTML autosaves checkbox selections; an agent can
-read the selected stable IDs from the saved artifact:
+Checklist drafts are saved separately from the generated HTML. Clicking
+**Send** submits a complete, manifest-validated snapshot with every option ID,
+its explicit checked/unchecked value, comments, and a submission revision.
+The same snapshot is included in `pages[].checklist_review` in the ordinary
+feedback batch and is retained after acknowledgement or server restart within
+the existing local-state retention policy.
 
 ```sh
 human-review-checklist --extract choices.checklist.review.html
 ```
 
-This prints `selectedIds` and grouped labels as JSON. Questionnaires also
-return an `answers[]` entry per question, containing `questionId`, `prompt`,
-`type`, and `selectedIds`. The agent also reads
-`pages[].comments` from the live poll: option annotations use
-`#hr-choice-<id>`, and group annotations use `#hr-group-<id>`.
-Selections and comments share the existing feedback protocol—no separate
-checklist annotation store. The standalone offline file supports checkbox
-selection; open it through Human Review for comments.
+The command retrieves the last submitted snapshot from the local review state
+without opening a browser. Only `submissionStatus: "submitted"` is
+authoritative: `items` includes all option IDs and boolean values, and
+`selectedIds` / `selections` retain the selected-choice representation.
+Questionnaires additionally return `answers[]`, including unanswered
+questions. Explicit all-unchecked submissions have an empty `selectedIds`
+array and a full `items` array. An unsubmitted artifact exposes defaults
+with `submissionStatus: "unsubmitted"`; a legacy batch missing a complete
+snapshot returns `"incomplete"`, observed evidence, unknown IDs, and comments.
+Do not infer unchecked options from incomplete or unsubmitted data.
+Option annotations use `#hr-choice-<id>`, group annotations use
+`#hr-group-<id>`. The standalone offline file supports checkbox selection;
+live Human Review is required for persistence and comments.
+
 
 ## Shared live review sessions
 

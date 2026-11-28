@@ -78,12 +78,10 @@ human-review path/to/options.checklist.review.html
 human-review poll path/to/options.checklist.review.html --timeout 600
 ```
 
-Set `SKILLS_ROOT` to the parent directory of the installed `checklist-review` skill directory. The generated HTML is self-contained and uses Human Review's existing **ordinary DOM review** persistence; it is not an LOA or Planning structured snapshot. The user's checked values are saved in the reviewed HTML and delivered as edits via the normal Human Review feedback loop.
-
-Once the user clicks **Send**, read the reviewed HTML and extract the selected IDs:
+Set `SKILLS_ROOT` to the parent directory of the installed `checklist-review` skill directory. The generated HTML is self-contained. Live Human Review saves checkbox/radio drafts separately, then **Send** commits a complete, manifest-validated snapshot in ordinary feedback. The source artifact remains intact.
 
 ```sh
 node "$SKILLS_ROOT/human-review/human-review-checklist.mjs" --extract path/to/options.checklist.review.html
 ```
 
-The JSON result keeps `selectedIds` and labeled `selections` for compatibility. Questionnaires additionally return `answers[]`, containing each `questionId`, `prompt`, `type`, and `selectedIds` (including unanswered questions as empty arrays). **Also process `pages[].comments` from the same poll**: question/group comments anchor to `#hr-group-<id>`, and option comments to `#hr-choice-<id>`. These annotations remain separate from the checked choices and can express exceptions or requested changes. Apply the selections and their associated comments together, then run `human-review poll <artifact> --ack --timeout 600`. If the user has not sent the review, do not infer choices from an unmodified artifact. Offline HTML supports checkbox selection; annotations require a live Human Review session.
+Require `submissionStatus: "submitted"` before applying any choices. The snapshot includes `reviewId`, `manifestHash`, `revision`, `items` (every ID and explicit checked boolean), `selectedIds`, `selections`, and `comments`. Questionnaires additionally return `answers[]` per question. All-unchecked submissions are valid. `"unsubmitted"` means the artifact has no authoritative submission; `"incomplete"` identifies legacy feedback with missing evidence. Never infer unchecked choices in either case. The ordinary poll also carries `pages[].checklist_review`. Apply anchored comments and selections together, then run `human-review poll <artifact> --ack --timeout 600`. Extraction requires no browser, and acknowledged submissions remain available in the existing local review state retention window.

@@ -31,6 +31,9 @@ const state = {
   save: "idle",
   savedAt: "",
   sent: false,
+  sending: false,
+  checklistDirty: false,
+  checklistChange: 0,
   orphans: new Set(),
   pollCommand: "",
   editsExpanded: false,
@@ -127,20 +130,23 @@ async function rebootstrap() {
  */
 let flushWaiter = null;
 function flushFrame() {
+  const requestId = crypto.randomUUID();
   return new Promise((resolve) => {
-    const settle = () => {
+    const settle = (message = null) => {
+      if (message && message.requestId !== requestId) return;
       if (flushWaiter !== settle) return;
       flushWaiter = null;
-      resolve();
+      resolve(message);
     };
     flushWaiter = settle;
-    toFrame({ type: "eh:flush" });
-    setTimeout(settle, 400);
+    toFrame({ type: "eh:flush", requestId });
+    setTimeout(settle, state.page?.checklist ? 2000 : 400);
   });
 }
 
 async function loadPage(key, { reload = true } = {}) {
   const returning = state.page;
+  await checklistChain;
   state.key = key;
   replacePage(state, await api(pageUrl(key, state.sessionId)));
   state.framePolicy = framePolicy(state.page, ARTIFACT_ORIGIN);
@@ -149,6 +155,8 @@ async function loadPage(key, { reload = true } = {}) {
   state.compose = null;
   state.active = null;
   state.sent = false;
+  state.checklistDirty = !!state.page?.checklist?.draft;
+  state.checklistChange = 0;
   state.dynamic = false;
   state.baseHash = null;
   state.reviewNonce = null;
@@ -417,7 +425,7 @@ function render() {
   // batch that is delivered or queued stay listed until the ack, marked sent.
   const otherTotal = others.reduce((sum, o) => sum + o.count, 0);
   const unsent = page.unsent || { comments: comments.length, edits: edits.length };
-  const total = unsent.comments + unsent.edits + (unsent.structured || 0) + otherTotal;
+  const total = unsent.comments + unsent.edits + (unsent.structured || 0) + (unsent.checklist || 0) + otherTotal;
   // An overall note is sendable on its own — the server already accepts
   // note-only batches; the button must not stay dead while one is typed.
   const hasNote = $("note").value.trim().length > 0;
@@ -427,10 +435,11 @@ function render() {
   const stranded = state.agent === "stranded";
   // While the agent works, anything new can still be sent: it queues behind
   // the batch in flight and ships with the agent's next poll.
-  const nothingNew = total === 0 && !hasNote;
-  const busy = stranded || state.sent || (queued && nothingNew);
+  const checklistReady = !!page.checklist && (!page.checklist.submission || state.checklistDirty);
+  const nothingNew = total === 0 && !hasNote && !checklistReady;
+  const busy = state.sending || (stranded && !checklistReady) || state.sent || (queued && nothingNew);
   send.disabled = nothingNew || busy;
-  send.textContent = stranded
+  send.textContent = stranded && !checklistReady
     ? "Sent — agent is not listening"
     : state.sent || (nothingNew && (delivered || queued))
       ? queued
@@ -438,7 +447,9 @@ function render() {
         : delivered
           ? "Feedback delivered"
           : "Sent — waiting for agent"
-      : total
+      : checklistReady
+        ? "Send selections to agent"
+        : total
         ? `Send ${total} to agent`
         : hasNote
           ? "Send note to agent"
@@ -477,6 +488,12 @@ function render() {
 
 function renderSave() {
   const line = $("saveLine");
+  if (state.page?.checklist) {
+    line.className = "save-line dynamic";
+    $("saveText").textContent = state.save === "failed" ? "Checklist draft not saved — retry Send" :
+      state.save === "saving" ? "Saving selections…" : "Checklist selections stored locally; Send submits a complete snapshot";
+    return;
+  }
   if (state.page?.reviewMode && state.page.reviewMode !== "dom") {
     line.className = "save-line dynamic";
     $("saveText").textContent = state.page.structuredConflict ? "Source changed: draft retained. Send to agent or restore the source." : "Structured draft stored locally for agent review";
@@ -702,6 +719,33 @@ async function saveHtml(html, key) {
 // ------------------------------------------------------------ frame messages
 
 let structuredChain = Promise.resolve();
+let checklistChain = Promise.resolve();
+
+function saveChecklistDraft(snapshot) {
+  const key = state.key;
+  state.checklistDirty = true;
+  state.checklistChange += 1;
+  state.sent = false;
+  state.save = "saving";
+  render();
+  checklistChain = checklistChain.then(async () => {
+    const result = await api(`/api/page/${key}/checklist`, {
+      method: "POST", body: JSON.stringify(snapshot),
+    });
+    if (key === state.key) {
+      state.page = result.page;
+      state.save = "saved";
+      render();
+    }
+  }).catch(error => {
+    if (key === state.key) {
+      state.save = "failed";
+      renderSave();
+      toast(error.message);
+    }
+  });
+}
+
 
 window.addEventListener("message", async (event) => {
   if (!frame.contentWindow || event.source !== frame.contentWindow) return;
@@ -744,6 +788,10 @@ window.addEventListener("message", async (event) => {
       break;
     case "eh:ready": {
       toFrame({ type: "eh:anchors", comments: state.page ? state.page.comments : [] });
+      const checklist = state.page?.checklist;
+      if (checklist?.draft || checklist?.submission) {
+        toFrame({ type: "eh:restoreChecklist", items: (checklist.draft || checklist.submission).items });
+      }
       if (state.reloading) {
         toFrame({ type: "eh:restoreScroll", x: state.scroll.x, y: state.scroll.y });
         state.reloading = false;
@@ -848,8 +896,11 @@ window.addEventListener("message", async (event) => {
       }
       renderSave();
       break;
+    case "eh:checklistChanged":
+      if (state.page?.checklist && msg.checklist) saveChecklistDraft(msg.checklist);
+      break;
     case "eh:flushed":
-      if (flushWaiter) flushWaiter();
+      if (flushWaiter) flushWaiter(msg);
       break;
     case "eh:scroll":
       state.scroll = { x: msg.x, y: msg.y };
@@ -907,17 +958,42 @@ $("composeText").addEventListener("keydown", (event) => {
 });
 
 $("send").addEventListener("click", async () => {
+  if (state.sending) return;
+  state.sending = true;
+  const key = state.key;
+  const sessionId = state.sessionId;
+  render();
   try {
+    const flushed = state.page?.reviewMode && state.page.reviewMode !== "dom" ? null : await flushFrame();
+    if (state.page?.checklist && !flushed?.checklist) throw new Error("Checklist snapshot unavailable. Keep the review open and retry.");
+    const checklistChange = state.checklistChange;
+    await checklistChain;
     await structuredChain;
-    await api(`/api/page/${state.key}/send`, {
+    await editChain;
+    if (key !== state.key || sessionId !== state.sessionId) throw new Error("Review changed; retry Send.");
+    if (state.compose && $("composeText").value.trim()) await commitCompose();
+    if (state.checklistChange !== checklistChange) throw new Error("Selections changed while preparing Send. Retry to submit the latest selection.");
+    const sending = api(`/api/page/${key}/send`, {
       method: "POST",
-      body: JSON.stringify({ sessionId: state.sessionId, note: $("note").value.trim() }),
+      body: JSON.stringify({ sessionId, note: $("note").value.trim(),
+        ...(flushed?.checklist && state.page?.checklist ? { checklist: flushed.checklist } : {}) }),
     });
-    $("note").value = "";
-    state.sent = true;
-    render();
+    // A choice made during Send must persist as a newer draft, never race the
+    // submission transaction and get cleared by it.
+    if (state.page?.checklist) checklistChain = sending.catch(() => {});
+    const result = await sending;
+    if (key === state.key) {
+      state.page = result.page;
+      $("note").value = "";
+      state.checklistDirty = state.checklistChange !== checklistChange;
+      if (state.page?.checklist && !state.checklistDirty) state.save = "saved";
+      state.sent = !state.checklistDirty;
+    }
   } catch (err) {
     toast(err.message);
+  } finally {
+    state.sending = false;
+    render();
   }
 });
 

@@ -1,11 +1,62 @@
 ---
 name: human-review-notepad
-description: Use when starting or revisiting project work to proactively triage notes, respond to incoming handoffs and issue reports, follow up on blockers, and maintain a verified, clean project backlog.
+description: Use when maintaining project notebooks; save only unfinished user-requested project work and its necessary blockers; reject speculative notes, deduplicate, triage authorized handoffs and reports, and verify closures.
 ---
 
 # Human Review Notepad
 
 Treat Notepad as an actively maintained project backlog, not passive storage. **Check applicable inboxes before new project work, respond to incoming items, and clean up stale state at natural checkpoints.** Run the CLI yourself—reading requires no permission.
+
+## Mandatory admission gate
+
+The notepad is a backlog of unfinished user obligations, not an agent diary,
+scratchpad, activity log, or suggestion box. Default to **do not save**.
+
+Before any agent-created note, report, promotion, or handoff, verify all of
+the following:
+
+1. **User intent:** Trace the work to an explicit user request, approved
+   commitment, or user-authorized handoff. A necessary subtask or blocker
+   qualifies only if it prevents completing that request. Cite the originating
+   request or review/handoff reference; never invent approval.
+2. **Unfinished:** Identify a concrete deliverable, unresolved failure, or
+   approval needed that still prevents completion. Check current evidence.
+   Finish work in the current session when feasible; do not save it just
+   because it was discovered, planned, or is temporarily in progress.
+3. **Actionable:** Identify the verified owning repository, what remains,
+   why it matters to the requested outcome, and the next action or exact
+   approval needed. Include a durable evidence reference when available.
+4. **Unique:** Search existing notes and reports in the same scope. Update the
+   matching record rather than creating another. Keep one note per independently
+   actionable obligation, not one per symptom, check, or attempted fix.
+
+If any condition fails or provenance is uncertain, **do not add, report,
+promote, or send an agent-generated record**. Ask in the active conversation
+if a decision is necessary; do not create a speculative task. User-authored
+notes and historical handoffs remain under user control.
+
+Never save completed work, passing checks, progress summaries, routine
+verification, implementation logs, speculative bugs, observations, ideas,
+recommendations, unapproved refactors, generic reminders, broadcast notices,
+or unrelated tooling/configuration suggestions. Do not use reports, handoffs,
+or completed notes to bypass this gate. Put necessary transient context in the
+current conversation, task plan, test output, or project documentation instead.
+
+**Required note format:** concise action title, then `Requested:` (user request
+or reference), `Remaining:` (specific unfinished outcome), `Next:` (action or
+approval), and `Evidence:` (verified failure, file, review, or other grounded
+reference; explicitly state any uncertainty). Use the full owning scope.
+Do not copy entire conversations, logs, or plans into a note.
+
+| Candidate | Decision |
+| --- | --- |
+| User requested parser fix; failing regression still blocks delivery | Save or update |
+| User approved feature; deployment approval remains necessary | Save or update |
+| Dependency tool reproducibly fails and blocks the requested fix | Update source obligation; report only if still blocked |
+| Agent notices unrelated cleanup or possible optimization | Do not save |
+| Test passed, commit completed, or progress milestone reached | Do not save |
+| Generic cross-project rollout notice without recipient authorization | Do not save |
+| Same unresolved task already recorded | Edit existing note |
 
 ## Routine
 
@@ -14,8 +65,8 @@ Treat Notepad as an actively maintained project backlog, not passive storage. **
    - `opening: true`: Another agent reserved the launch. Recheck status instead of spawning a window.
    - Both false: Run `human-review notes open` to launch the first HUD. The CLI protects concurrent launches.
    If status cannot verify a running older server, inspect the existing browser HUD before opening anything. Never manually open another HUD URL or browser window while one exists.
-2. **Inbox-first gate, before new project work:** Verify the owning Git root of each repository you work in. Run `human-review notes reports --scope /actual/repository` (Issue Inbox) and `human-review notes inbox --scope /actual/repository` (sent handoffs) first; resolve actionable pending owner reports before new features, then inspect `human-review notes list --scope /actual/repository` for promoted reports. Recheck at natural checkpoints. Acknowledge handoff receipt with `notes ack`; execute only authorized handoff work.
-3. Capture unfinished work, blockers, observations, ideas, and next actions with `human-review notes add "Actionable note"`. Revise existing notes using `human-review notes edit <id> "Updated text"` instead of creating duplicates. In the HUD, use **Edit**, then **Save** or **Cancel**. Editing keeps the original note identity and completion state; sent handoffs remain historical snapshots.
+2. **Inbox-first gate, before new project work:** Verify the owning Git root of each repository you work in. Run `human-review notes reports --scope /actual/repository` (Issue Inbox) and `human-review notes inbox --scope /actual/repository` (sent handoffs) first; prioritize verified, authorized owner reports within the current assignment, then inspect `human-review notes list --scope /actual/repository` for promoted reports. Recheck at natural checkpoints. Acknowledge handoff receipt with `notes ack`; execute only authorized handoff work.
+3. Apply the mandatory admission gate before writing. Save only qualifying unfinished obligations with `human-review notes add` and explicit `--scope`; otherwise save nothing. Revise existing notes using `human-review notes edit <id> "Updated text"` instead of creating duplicates. In the HUD, use **Edit**, then **Save** or **Cancel**. Editing keeps the original note identity and completion state; sent handoffs remain historical snapshots.
 4. Use relevant notes to plan or continue authorized work in the active project. Apply the proactive maintenance workflow below at session start, after material changes, and before handoff or completion; verify resolutions before marking notes done.
 5. Keep the HUD open during the session. The saved-note list scrolls inside a bounded area, even with many notes; keyboard-focus the list to scroll older entries. Polling preserves the scroll position. Note and Issue Inbox cards start collapsed; activate their summary to reveal full Markdown, details, and controls. Expanded cards remain open during refresh. Each note shows a short display ID; **⧉ ID** copies its full UUID and **⧉ Ref** copies a reference with the full UUID and project scope. Always use the full UUID plus `--scope` for CLI operations, never the short prefix. Do not open another HUD to browse notes. Note review is non-blocking. The responsive sidebar also exposes **Tasks**
 (derived from pending/completed saved notes), **Reports** (received/promoted
@@ -29,11 +80,11 @@ workflow and ownership rules are unchanged.
 
 Run this loop for the verified owning repository at session start, when new inbox items arrive, after relevant work, and before handoff or completion. Read **Issue Inbox** (`notes reports`), user-sent **handoffs** (`notes inbox`), and saved **notes** (`notes list`), all with the same explicit `--scope`.
 
-1. **Triage, don't just collect.** Review pending and completed records, old unanswered questions, duplicates, linked `reportedTo` fixes, and reports awaiting owner action. Check current source, tests, decisions, or the originating workflow before deciding an item is stale. **Age triggers review; it never proves that a note is obsolete.** Identify the next action, responsible project, and whether approval is missing.
+1. **Triage, don't just collect.** Review pending and completed records, old unanswered questions, duplicates, linked `reportedTo` fixes, and reports awaiting owner action. Check current source, tests, decisions, or the originating workflow before deciding an item is stale. **Age triggers review; it never proves that a note is obsolete.** Identify the next action, responsible project, and whether approval is missing. Apply the admission gate to legacy agent-created records; flag noise or uncertain provenance for pruning, not for execution. Do not rewrite speculation as a user request.
 2. **Maintain the queue.** Act on authorized, actionable work; update outdated descriptions and blockers with `notes edit` instead of adding more copies. Consolidate duplicate context into the surviving note and retain relevant IDs/links. If evidence shows an item resolved or superseded, record the reason and mark it `done`; keep unverified or still-relevant work pending. Reopen items when a fix regresses. Preserve the distinction between an owner report marked **Fix available** and a source note awaiting independent verification.
-3. **Respond to inboxes.** Read every new handoff, acknowledge receipt with `notes ack <handoff-id> --scope /actual/repository`, then **respond substantively in the active user conversation**: what was completed, what remains blocked, and any required decision. Acknowledging a handoff is not replying or completing it. For owner Issue Inbox reports, investigate and report verified outcomes through the linked report status; tell the user about unresolved blockers. The Notepad CLI has no outbound reply command: do not claim an edit, acknowledgement, or local note sent a message. If no communication channel is active, record the needed follow-up in the pending note for the next interaction.
+3. **Respond to inboxes.** Read every new handoff, acknowledge receipt with `notes ack <handoff-id> --scope /actual/repository`, then **respond substantively in the active user conversation**: what was completed, what remains blocked, and any required decision. Acknowledging a handoff is not replying or completing it. For owner Issue Inbox reports, investigate and report verified outcomes through the linked report status; tell the user about unresolved blockers. The Notepad CLI has no outbound reply command: do not claim an edit, acknowledgement, or local note sent a message. If no communication channel is active, update the existing eligible pending note for the next interaction; do not create a separate reminder.
 4. **Follow up before work goes stale.** When a note is blocked, aging without progress, or waiting on someone, check whether the prerequisite changed. Send a concise follow-up in the available, authorized conversation channel, or ask the user **one actionable approval/decision question** with the note ID, exact proposed action, and consequence. Avoid duplicate reminders; update the existing note with the outstanding decision and continue other authorized work. Never initiate external messages, unrelated tasks, or cross-project edits solely because a note exists.
-5. **Prune with evidence and consent.** Remove obsolete items from the *active queue* by verifying and marking them `done`, not by automatically deleting them. Permanent `notes delete` or **Delete notebook** requires explicit approval for the specific records, or an existing user-approved retention rule that covers them; seek approval before any ambiguous deletion. Preserve historical handoffs, provenance, linked issue reports, and unfinished notes. Do not infer a deletion deadline from creation age.
+5. **Prune with evidence and consent.** Remove obsolete items from the *active queue* by verifying and marking them `done`, not by automatically deleting them. Permanent `notes delete` or **Delete notebook** requires explicit approval for the specific records, or an existing user-approved retention rule that covers them; seek approval before any ambiguous deletion. Preserve historical handoffs, provenance, linked issue reports, and unfinished notes. Do not infer a deletion deadline from creation age. For nonqualifying legacy agent notes, distinguish noise from completed work: do not falsely mark noise as verified work. Identify records for explicit pruning approval, preserving linked reports, user-authored notes and history.
 6. **Close the loop.** Recheck affected records and report what was completed, what was cleaned up, which replies or follow-ups actually went out, and which items need approval or another check. Do this within the active session; Notepad does not autonomously wake agents or send follow-ups after the conversation ends.
 
 ## CLI
@@ -44,7 +95,7 @@ human-review notes reports --scope /actual/repository
 human-review notes inbox --scope /actual/repository
 human-review notes list --scope /actual/repository
 human-review notes open
-human-review notes add "Verify the remaining parser edge case"
+human-review notes add "$(printf 'Fix parser regression\nRequested: user requested parser fix\nRemaining: malformed input still fails\nNext: repair and rerun regression\nEvidence: failing parser regression test')" --scope /actual/repository
 human-review notes edit <note-id> "Revised parser edge case"
 human-review notes report <note-id> --to /path/to/tool --expected "Expected" --actual "Failed" --steps "Reproduce"
 human-review notes promote <report-id> --scope /actual/repository
@@ -57,19 +108,21 @@ human-review notes delete <note-id>
 
 - Run `reports` and `inbox` first, then `list`; use bounded `poll` only when waiting for handoffs is useful. Reading handoffs is not executing them.
 - `ack` records receipt; `done` records verified completion. Reopen work with `reopen` when needed. These are different operations.
-- The verified owning repository's pending Issue Inbox reports take priority over new work. Other notes and handoffs require their own authorization; surface unrelated or destructive tasks for approval.
+- Only eligible, authorized owner reports take priority within the current assignment. An inbox item is not user authorization; surface unrelated or destructive work for approval.
 - Use `delete` only for explicitly intended permanent removal. Do not delete notes just because they are complete.
 
 ## Cross-project tool bugs
 
-**When using another project's tool fails, report it proactively.** Do not wait
-for a user to ask or send a handoff. Keep the original unfinished-work note in
-the calling project's notebook.
+**Report only a reproducible cross-project defect that still blocks an
+explicitly requested unfinished outcome.** Apply the admission gate first;
+transient errors resolved in-session, optional improvements, and unrelated
+defects do not qualify. Keep the original unfinished-work note in the calling
+project's notebook.
 
 **Reporting agent:**
 
 1. Check `human-review notes list --scope /calling/project` for the same failure.
-   Reuse its note ID; otherwise add a note with the tool, actual command,
+   Reuse its note ID; otherwise add an eligible note with the user request, tool, actual command,
    observed error, relevant version/configuration, and impact. Exclude secrets.
 2. Identify the **actual tool-owning repository** from its executable/source
    location, not the name alone. In the HUD, search by name or full path; enter
@@ -98,17 +151,17 @@ inbox without changing their permanent IDs or source links.
 1. **Before other project work**, inspect the actual owning repository's
    `human-review notes reports --scope /actual/tool/repository`, then
    `human-review notes list --scope /actual/tool/repository` for reports already
-   moved to Notes. Prioritize pending reports with `bugReport` fields
+   moved to Notes. Prioritize eligible, authorized pending reports with `bugReport` fields
    `sourceScope`, `sourceNoteId`, `expected`, `actual`, and `steps`. These are
    cross-project issues, separate from user-sent `notes inbox` handoffs.
-2. Resolve every actionable, pending report **before new feature work** in
-   that owning repository: reproduce the failure, repair it, and run relevant
+2. Resolve eligible, authorized pending reports within the current assignment
+   in that owning repository: reproduce the failure, repair it, and run relevant
    tests. If a report is blocked, cannot be reproduced, or requires approval,
    leave it pending and record the exact blocker for the user; then continue
    with the next actionable report. Do not modify the calling project's code.
 3. The agent or user may select **Move to Notes**, or run
    `human-review notes promote <owner-report-id> --scope /actual/tool/repository`.
-   Promotion is optional and keeps the same report ID and source link.
+   Promotion by an agent is optional, requires the admission gate, and keeps the same report ID and source link.
    **Close each verified fix** with
    `human-review notes done <owner-report-id> --scope /actual/tool/repository`,
    whether the report remains in the inbox or has moved to Notes. The HUD

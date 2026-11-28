@@ -365,3 +365,19 @@ test("explicit annotation buttons reuse ordinary comments without toggling adjac
   assert.ok(posts.some(message => message.type === "eh:anchorStatus" &&
     message.resolved.includes("comment_1")), "the annotation survives reanchoring");
 });
+
+
+test("checklist choice changes and explicit flush carry every live checkbox value", { skip }, async () => {
+  const { document, posts, fromChrome, window } = await bootSdk('<form><input type="checkbox" data-hr-choice="a"><input type="checkbox" data-hr-choice="b" checked></form><script type="application/json" id="hr-checklist-manifest">{"format":"human-review.checklist/v1"}</script>');
+  const [a, b] = document.querySelectorAll("input[data-hr-choice]");
+  a.checked = true;
+  a.dispatchEvent(new window.Event("change", { bubbles: true }));
+  assert.deepEqual(posts.find(message => message.type === "eh:checklistChanged").checklist.items, [{ id: "a", checked: true }, { id: "b", checked: true }]);
+  b.checked = false;
+  fromChrome({ type: "eh:flush", requestId: "request-test" });
+  const response = posts.find(message => message.type === "eh:flushed" && message.requestId === "request-test");
+  assert.deepEqual(response.checklist.items, [{ id: "a", checked: true }, { id: "b", checked: false }]);
+  fromChrome({ type: "eh:restoreChecklist", items: [{ id: "a", checked: false }, { id: "b", checked: true }] });
+  assert.equal(a.checked, false);
+  assert.equal(b.checked, true);
+});

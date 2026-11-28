@@ -8,7 +8,7 @@
 import { buildContext, findQuote } from "./anchor-text.js";
 import { hashClickAction, inPageControl, navigationHref } from "./click-target.js";
 import { linkStyleFixup, listCommandFor, listStyleFixup, normalizeHref } from "./editing.js";
-import { keepBodyEditable, serializeDocument, reflectFormControls, UI_ATTR, MARK_ATTR } from "./serialize.js";
+import { keepBodyEditable, serializeDocument, reflectFormControls, captureChecklist, UI_ATTR, MARK_ATTR } from "./serialize.js";
 
 /**
  * True when an "Enter" keydown is really an IME confirming its composition
@@ -1660,7 +1660,7 @@ function boot() {
   };
 
   document.addEventListener("input", (event) => {
-    if (isOurs(event.target)) return;
+    if (isOurs(event.target) || (event.target.matches?.("input[data-hr-choice]") && document.getElementById("hr-checklist-manifest"))) return;
     lastInputAt = Date.now();
     // A drop fires deleteByDrag/insertFromDrop input events whose selection
     // points anywhere; finalizeImageDrag writes the real rows instead.
@@ -1707,6 +1707,10 @@ function boot() {
     if (!event.target.matches?.("select, input, textarea")) return;
     userEdited = true;
     lastInputAt = Date.now();
+    if (event.target.matches("input[data-hr-choice]") && document.getElementById("hr-checklist-manifest")) {
+      post("eh:checklistChanged", { checklist: captureChecklist(document) });
+      return;
+    }
     const target = targetFor(event.target);
     queueEdit({
       label: target ? target.label : "Form control",
@@ -1783,11 +1787,19 @@ function boot() {
       case "eh:activate":
         activate(msg.id, !!msg.scroll);
         break;
+      case "eh:restoreChecklist": {
+        const values = new Map((msg.items || []).map(item => [item.id, item.checked]));
+        for (const input of document.querySelectorAll("input[data-hr-choice]")) {
+          if (values.has(input.dataset.hrChoice)) input.checked = values.get(input.dataset.hrChoice);
+        }
+        break;
+      }
       case "eh:flush":
-        flushSave();
+        if (!document.getElementById("hr-checklist-manifest")) flushSave();
+        else flushEdits();
         // Posted after the flushed eh:edit/eh:html messages, so when the
         // chrome sees it, everything pending has already been handed over.
-        post("eh:flushed", {});
+        post("eh:flushed", { requestId: msg.requestId, checklist: captureChecklist(document) });
         break;
       case "eh:abortSave":
         // A revert is in flight: anything queued would re-write the edits.

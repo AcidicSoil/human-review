@@ -11,6 +11,7 @@ import { canonicalTarget, ensureStateDir, localUrl, SERVER_PROTOCOL, serverPath,
 import { invocation, shellQuote } from "./setup.js";
 import { detectReviewMode } from "./review-modes.js";
 import { readChecklistSelections } from "./checklist-review/generator.js";
+import { readChecklistManifest, validateChecklistSnapshot, createChecklistSubmission } from "./checklist-review/generator.js";
 import { parseStructuredSnapshot, STRUCTURED_FORMAT } from "./review-protocol.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -266,6 +267,7 @@ export function createServer() {
     let comments = 0;
     let edits = 0;
     let structured = 0;
+    let checklist = 0;
     for (const k of keys) {
       const page = store.page(k);
       if (!page) continue;
@@ -273,8 +275,9 @@ export function createServer() {
       comments += page.comments.filter((c) => !coverage.ids.has(c.id)).length;
       edits += page.edits.filter((e) => !isSentEdit(e, coverage)).length;
       structured += Number((page.structured?.revision || 0) > Math.max(page.structured?.sentRevision || 0, coverage.structuredRevision));
+      checklist += Number(checklistDraftPending(page));
     }
-    return structured ? { comments, edits, structured } : { comments, edits };
+    return { comments, edits, ...(structured ? { structured } : {}), ...(checklist ? { checklist } : {}) };
   }
 
   const CLOSE_REASONS = {
@@ -395,9 +398,26 @@ export function createServer() {
    * `already` is the cleanup of a batch the agent has but has not acked yet:
    * anything it covers is in the agent's hands already and must not ship twice.
    */
-  function collectPages(session, already = []) {
+  function checklistSource(page) {
+    if (!page || page.kind === "url" || isMarkdown(page.file)) return null;
+    let source;
+    try { source = fs.readFileSync(page.file, "utf8"); }
+    catch (error) { if (error.code === "ENOENT") return null; throw error; }
+    const schema = readChecklistManifest(source);
+    return schema ? { source, schema } : null;
+  }
+
+  function checklistDraftPending(page) {
+    const draft = page?.checklistDraft;
+    if (!draft) return false;
+    const submission = page.checklistSubmission;
+    return !submission || submission.manifestHash !== draft.manifestHash ||
+      JSON.stringify(submission.items) !== JSON.stringify(draft.items);
+  }
+
+  function collectPages(session, already = [], checklists = new Map()) {
     const out = [];
-    for (const key of session.visited) {
+    for (const key of new Set([...session.visited, ...checklists.keys()])) {
       const page = store.page(key);
       if (!page) continue;
       const covered = already.filter((entry) => entry.key === key);
@@ -407,7 +427,8 @@ export function createServer() {
       const edits = page.edits.filter((e) => (e.updatedAt || e.at || 0) >= coveredUntil);
       const structuredCovered = Math.max(page.structured?.sentRevision || 0, ...already.filter((item) => item.key === key).map((item) => item.structuredRevision || 0));
       const structured = page.structured?.revision > structuredCovered ? page.structured : null;
-      if (!comments.length && !edits.length && !structured) continue;
+      const checklistReview = checklists.get(key);
+      if (!comments.length && !edits.length && !structured && !checklistReview) continue;
       const markdown = page.kind !== "url" && isMarkdown(page.file);
       out.push({
         key,
@@ -417,7 +438,8 @@ export function createServer() {
         markdown,
         // Direct edits to a plain HTML file are autosaved into it as they
         // happen; everywhere else they exist only in this batch.
-        edits_saved: page.kind !== "url" && !markdown && !page.dynamic,
+        edits_saved: page.kind !== "url" && !markdown && !page.dynamic && !checklistReview,
+        ...(checklistReview ? { checklist_review: checklistReview } : {}),
         ...(structured ? { structured_review: { format: STRUCTURED_FORMAT, mode: structured.mode, document: structured.document, baseHash: structured.baseHash, revision: structured.revision } } : {}),
         comments: comments.map((c) => ({
           id: c.id,
@@ -451,27 +473,55 @@ export function createServer() {
       if (!page) continue;
       const coverage = coverageFor(key);
       const count = page.comments.filter((c) => !coverage.ids.has(c.id)).length + page.edits.filter((e) => !isSentEdit(e, coverage)).length + Number((page.structured?.revision || 0) > Math.max(coverage.structuredRevision, page.structured?.sentRevision || 0));
-      if (!count) continue;
+      const checklistCount = Number(checklistDraftPending(page));
+      if (!count && !checklistCount) continue;
       out.push({
         key,
         filename: page.kind === "url" ? new URL(page.url).pathname || page.url : path.basename(page.file),
-        count,
+        count: count + checklistCount,
       });
     }
     return out;
   }
 
-  function sendBatch(sessionId, note) {
+  function sendBatch(sessionId, note, key, snapshot) {
     const session = sessions.get(sessionId);
     if (!session) return { error: "unknown session" };
-
-    // A batch the agent took but has not acked is in its hands: the new Send
-    // carries only what came after it, and the old cleanup rides along so the
-    // agent's next --ack clears both.
+    if (!session.visited.has(key)) return { error: "Unknown review page." };
     const previous = batches.get(session.entryKey);
     const inFlight = previous && previous.delivered ? previous : null;
     const already = inFlight ? [...(inFlight.priorCleanup || []), ...inFlight.cleanup] : previous ? previous.priorCleanup || [] : [];
-    const pages = collectPages(session, already);
+    const checklists = new Map();
+    const submissions = [];
+    // Retain previously queued snapshots when a newer Send replaces a batch.
+    if (previous && !previous.delivered) {
+      for (const entry of previous.batch.pages) {
+        if (entry.checklist_review) checklists.set(entry.checklist_review.reviewId, entry.checklist_review);
+      }
+    }
+    try {
+      for (const pageKey of session.visited) {
+        const page = store.page(pageKey);
+        if (!page || (pageKey !== key && !checklistDraftPending(page))) continue;
+        const checklist = checklistSource(page);
+        if (!checklist) {
+          if (pageKey === key && snapshot) throw new Error("Not a checklist review.");
+          if (checklistDraftPending(page)) throw new Error("Checklist source changed; reload before submitting.");
+          continue;
+        }
+        const { source, schema } = checklist;
+        const draft = page.checklistDraft;
+        const candidate = pageKey === key ? snapshot : draft?.manifestHash === schema.manifestHash
+          ? { manifest: schema.manifest, items: draft.items } : null;
+        const submission = createChecklistSubmission(source, candidate, {
+          reviewId: pageKey, revision: (page.checklistSubmission?.revision || 0) + 1,
+          comments: page.comments.map(({ id, kind, quote, anchor, feedback }) => ({ id, kind, quote, anchor, feedback })),
+        });
+        checklists.set(pageKey, submission);
+        submissions.push(submission);
+      }
+    } catch (error) { return { error: error.message }; }
+    const pages = collectPages(session, already, checklists);
     if (!pages.length && !note) return { error: inFlight ? "nothing new since the batch the agent is working on" : "nothing to send" };
 
     const hasMarkdown = pages.some((p) => p.markdown);
@@ -480,20 +530,21 @@ export function createServer() {
     const hasTruncated = pages.some((p) => p.edits.some((e) => e.truncated));
     const batch = {
       status: "feedback",
-      pages: pages.map(({ kind, file, url, markdown, edits_saved, comments, edits, structured_review }) => ({
+      pages: pages.map(({ kind, file, url, markdown, edits_saved, comments, edits, structured_review, checklist_review }) => ({
         kind,
         file,
         ...(url ? { url } : {}),
         ...(markdown ? { markdown: true } : {}),
         edits_saved,
         ...(structured_review ? { structured_review } : {}),
+        ...(checklist_review ? { checklist_review } : {}),
         comments,
         edits,
       })),
       overall_note: note || "",
       sent_at: new Date().toISOString(),
       next_step:
-        "Apply this feedback. Each entry in `pages` names the reviewed file or localhost URL. If a page has structured_review, use its canonical document as the edited source, preserve stable IDs and references, and apply comments by their anchored IDs. Never replace the reviewed artifact from an older snapshot. Items under `edits` are " +
+        "Apply this feedback. Each entry in `pages` names the reviewed file or localhost URL. If a page has checklist_review, use its complete items array and revision; absent selections are not evidence of an unchecked value. If a page has structured_review, use its canonical document as the edited source, preserve stable IDs and references, and apply comments by their anchored IDs. Never replace the reviewed artifact from an older snapshot. Items under `edits` are " +
         "changes the human already made: `after` is their exact new wording, so carry it across verbatim, and " +
         "never revert it. When an edit carries `after_html`, the human changed formatting (bold, italic, links) — " +
         "use the HTML version, translated into the source's own syntax. " +
@@ -530,9 +581,10 @@ export function createServer() {
         sentAt: Date.now(),
       })),
     };
+    store.setBatch(session.entryKey, record, submissions);
     batches.set(session.entryKey, record);
     record.delivered = deliver(session.entryKey, batch);
-    store.setBatch(session.entryKey, record);
+    if (record.delivered) store.markDelivered(session.entryKey);
     broadcastAgent(session.entryKey);
     return { ok: true };
   }
@@ -700,8 +752,18 @@ export function createServer() {
     const currentTarget = page.kind === "url" ? page.url : page.file;
     const pollTarget = entry ? (entry.kind === "url" ? entry.url : entry.file) : currentTarget;
     const coverage = coverageFor(key);
+    let checklist = null;
+    try {
+      const schema = checklistSource(page)?.schema;
+      if (schema) checklist = {
+        manifestHash: schema.manifestHash,
+        submission: page.checklistSubmission?.manifestHash === schema.manifestHash ? page.checklistSubmission : null,
+        draft: page.checklistDraft?.manifestHash === schema.manifestHash ? page.checklistDraft : null,
+      };
+    } catch {}
     return {
       key: page.key,
+      ...(checklist ? { checklist } : {}),
       kind: page.kind === "url" ? "url" : "file",
       file: currentTarget,
       ...(page.kind === "url" ? { url: page.url } : {}),
@@ -718,6 +780,7 @@ export function createServer() {
       edits: page.edits.map((e) => ({ ...e, sent: isSentEdit(e, coverage) })),
       unsent: {
         comments: page.comments.filter((c) => !coverage.ids.has(c.id)).length,
+        ...(checklistDraftPending(page) ? { checklist: 1 } : {}),
         edits: page.edits.filter((e) => !isSentEdit(e, coverage)).length,
         ...((page.reviewMode && page.reviewMode !== "dom") ? {
           structured: Number((page.structured?.revision || 0) > Math.max(coverage.structuredRevision, page.structured?.sentRevision || 0)),
@@ -871,7 +934,7 @@ export function createServer() {
         const id = uid("s");
         // Feedback already on the page is from an earlier review that ended
         // without a Send; the browser offers to restore or discard it.
-        const leftover = { comments: page.comments.length, edits: page.edits.length + Number((page.structured?.revision || 0) > (page.structured?.sentRevision || 0)) };
+        const leftover = { comments: page.comments.length, edits: page.edits.length + Number((page.structured?.revision || 0) > (page.structured?.sentRevision || 0)) + Number(checklistDraftPending(page)) };
         sessions.set(id, {
           id,
           entryKey: page.key,
@@ -1019,6 +1082,20 @@ export function createServer() {
           return json(res, 200, { html: clean, hash: hash(clean) });
         }
 
+        if (action === "checklist" && req.method === "POST") {
+          const page = store.page(key);
+          let draft;
+          try {
+            const checklist = checklistSource(page);
+            if (!checklist) return json(res, 400, { error: "Not a checklist review." });
+            draft = validateChecklistSnapshot(checklist.source, await readBody(req));
+          } catch (error) { return json(res, 400, { error: error.message }); }
+          store.update(key, record => {
+            record.checklistDraft = { manifestHash: draft.manifestHash, items: draft.items };
+          });
+          return json(res, 200, { page: pageState(key) });
+        }
+
         if (action === "structured" && req.method === "POST") {
           const page = store.page(key);
           if (page.reviewMode !== "loa" && page.reviewMode !== "planning") return json(res, 400, { error: "not a structured review" });
@@ -1151,10 +1228,10 @@ export function createServer() {
           const page = store.page(key);
           // On a plain HTML file the edits were autosaved into it; discarding
           // them means putting the agent's version back, not just dropping rows.
-          const reverted = page.kind !== "url" && !isMarkdown(page.file) && !page.dynamic && !!page.pristine;
+          const reverted = page.kind !== "url" && !isMarkdown(page.file) && !page.dynamic && !!page.pristine && !checklistSource(page);
           if (reverted) writePage(key, page.pristine);
           store.discardFeedback(key);
-          for (const session of sessionsForKey(key)) emit(session, reverted ? "reload" : "refresh", reverted ? { key } : {});
+          for (const session of sessionsForKey(key)) emit(session, reverted || checklistSource(page) ? "reload" : "refresh", reverted || checklistSource(page) ? { key } : {});
           return json(res, 200, { page: pageState(key), reverted });
         }
 
@@ -1233,7 +1310,7 @@ export function createServer() {
 
         if (action === "send" && req.method === "POST") {
           const body = await readBody(req);
-          const result = sendBatch(body.sessionId, body.note);
+          const result = sendBatch(body.sessionId, body.note, key, body.checklist);
           if (result.error) return json(res, 400, result);
           return json(res, 200, { ok: true, page: pageState(key) });
         }

@@ -1,5 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
+import os from "node:os";
+import { createHash } from "node:crypto";
 import { openBrowser } from "../browser-open.js";
 
 const FORMAT = "human-review.checklist/v1";
@@ -184,16 +186,68 @@ ${questionnaire ? `<nav class="question-nav" aria-label="Question navigation">
 <script type="application/json" id="hr-checklist-manifest">${manifest}</script>${questionnaire ? `<script>${QUESTIONNAIRE_SCRIPT}</script>` : ""}</body></html>`;
 }
 
-export function readChecklistSelections(html) {
-  const match = html.match(/<script type="application\/json" id="hr-checklist-manifest">([\s\S]*?)<\/script>/);
-  if (!match) throw new TypeError("Missing checklist manifest.");
+export function readChecklistManifest(html) {
+  const match = html.match(/<script\b(?=[^>]*\bid="hr-checklist-manifest")(?=[^>]*\btype="application\/json")[^>]*>([\s\S]*?)<\/script>/i);
+  if (!match) return null;
   const { format, checklist } = JSON.parse(match[1]);
   if (format !== FORMAT) throw new TypeError("Unsupported checklist format.");
   validateChecklistInput(checklist);
+  return { checklist, manifest: match[1], manifestHash: createHash("sha256").update(JSON.stringify(checklist)).digest("hex") };
+}
+
+export function validateChecklistSnapshot(source, snapshot) {
+  const schema = readChecklistManifest(source);
+  if (!schema || typeof snapshot?.manifest !== "string" || !Array.isArray(snapshot.items)) {
+    throw new TypeError("A complete checklist snapshot is required. Reopen the review and submit again.");
+  }
+  const live = JSON.parse(snapshot.manifest);
+  if (live.format !== FORMAT || JSON.stringify(live.checklist) !== JSON.stringify(schema.checklist)) {
+    throw new TypeError("Checklist manifest changed. Reload before submitting.");
+  }
+  const expected = sectionsFor(schema.checklist).flatMap(group => group.items.map(item => item.id));
+  const values = new Map();
+  for (const item of snapshot.items) {
+    if (!item || typeof item.id !== "string" || typeof item.checked !== "boolean" || values.has(item.id)) {
+      throw new TypeError("Invalid or duplicate checklist choice.");
+    }
+    values.set(item.id, item.checked);
+  }
+  if (values.size !== expected.length || expected.some(id => !values.has(id))) {
+    throw new TypeError("Incomplete checklist snapshot.");
+  }
+  const checked = new Set(expected.filter(id => values.get(id)));
+  for (const group of sectionsFor(schema.checklist)) {
+    if (group.type === "single" && group.items.filter(item => checked.has(item.id)).length > 1) {
+      throw new TypeError("Single-answer question has multiple selections.");
+    }
+  }
+  return {
+    manifestHash: schema.manifestHash,
+    items: expected.map(id => ({ id, checked: values.get(id) })),
+    ...selectionResult(schema.checklist, checked),
+  };
+}
+
+export function createChecklistSubmission(source, snapshot, { reviewId, revision, comments = [] }) {
+  return {
+    ...validateChecklistSnapshot(source, snapshot),
+    format: "human-review.checklist-submission/v1", reviewId,
+    revision, submittedAt: new Date().toISOString(), submissionStatus: "submitted", comments,
+  };
+}
+
+export function readChecklistSelections(html) {
+  const schema = readChecklistManifest(html);
+  if (!schema) throw new TypeError("Missing checklist manifest.");
+  const { checklist } = schema;
   const checked = new Set();
   for (const [, tag, id] of html.matchAll(/(<input\b[^>]*\bdata-hr-choice="([^"]+)"[^>]*>)/gi)) {
     if (/(?:^|\s)checked(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+))?(?=\s|\/?>)/i.test(tag)) checked.add(id);
   }
+  return selectionResult(checklist, checked);
+}
+
+function selectionResult(checklist, checked) {
   const groups = sectionsFor(checklist);
   const selections = groups.flatMap(group => group.items
     .filter(item => checked.has(item.id))
@@ -210,6 +264,47 @@ export function readChecklistSelections(html) {
   return result;
 }
 
+export function extractChecklistSubmission(file) {
+  const html = fs.readFileSync(file, "utf8");
+  const schema = readChecklistManifest(html);
+  if (!schema) throw new TypeError("Missing checklist manifest.");
+  const target = fs.realpathSync(file);
+  const key = createHash("sha256").update(target).digest("hex").slice(0, 16);
+  const dir = process.env.HUMAN_REVIEW_STATE_DIR || path.join(os.homedir(), ".human-review");
+  let state;
+  try {
+    state = JSON.parse(fs.readFileSync(path.join(dir, "state.json"), "utf8"));
+  } catch (error) {
+    if (error.code !== "ENOENT") throw error;
+  }
+  const page = state?.pages?.[key];
+  const stored = page?.checklistSubmission;
+  if (stored?.manifestHash === schema.manifestHash && stored.reviewId === key) return stored;
+  // Old Send batches used lossy text/block edits. They cannot establish a
+  // complete selection, even when the generated HTML contains checked defaults.
+  const legacy = Object.values(state?.batches || {}).flatMap(record => record.batch?.pages || [])
+    .find(entry => entry.file === target && !entry.checklist_review);
+  if (legacy) {
+    const knownIds = new Set(sectionsFor(schema.checklist).flatMap(group => group.items.map(item => item.id)));
+    const observed = new Map();
+    for (const edit of legacy.edits || []) {
+      if (edit.truncated) continue;
+      for (const [tag, id] of (edit.after_html || "").matchAll(/<input\b[^>]*\bdata-hr-choice="([^"]+)"[^>]*>/gi)) {
+        if (knownIds.has(id)) observed.set(id, /(?:^|\s)checked(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+))?(?=\s|\/?>)/i.test(tag));
+      }
+    }
+    return {
+      title: schema.checklist.title, reviewId: key, manifestHash: schema.manifestHash,
+      submissionStatus: "incomplete", revision: null, selectedIds: null, selections: null,
+      observedItems: [...observed].map(([id, checked]) => ({ id, checked })),
+      unknownIds: [...knownIds].filter(id => !observed.has(id)),
+      comments: legacy.comments || [],
+      warning: "Legacy feedback is partial evidence, not a complete submitted selection. Do not infer unchecked values.",
+    };
+  }
+  return { ...readChecklistSelections(html), submissionStatus: "unsubmitted", revision: null };
+}
+
 export async function generateChecklistArtifact(inputFile, outputFile) {
   const input = path.resolve(inputFile);
   const output = path.resolve(outputFile || input.replace(/\.json$/i, "") + ".checklist.review.html");
@@ -224,7 +319,7 @@ export async function runCli(argv = process.argv.slice(2)) {
   }
   if (argv[0] === "--extract") {
     if (!argv[1]) throw new TypeError("Reviewed HTML file required.");
-    const selections = readChecklistSelections(fs.readFileSync(argv[1], "utf8"));
+    const selections = extractChecklistSubmission(argv[1]);
     if (argv[2]) fs.writeFileSync(argv[2], JSON.stringify(selections, null, 2) + "\n");
     else console.log(JSON.stringify(selections, null, 2));
     return 0;
