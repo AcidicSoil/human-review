@@ -19,10 +19,10 @@ const oldServer = [
   'fs.writeFileSync(lock,String(process.pid),{flag:"wx"});',
   'const app=http.createServer((req,res)=>{',
   'res.setHeader("Content-Type","application/json");',
-  'res.end(JSON.stringify({ok:true,pid:process.pid,protocol:13}));',
+  'res.end(JSON.stringify({ok:true,pid:process.pid,protocol:21}));',
   '});',
   'app.listen(0,"127.0.0.1",()=>{',
-  'fs.writeFileSync(path.join(home,"server.json"),JSON.stringify({pid:process.pid,port:app.address().port,protocol:13,token:"old"}));',
+  'fs.writeFileSync(path.join(home,"server.json"),JSON.stringify({pid:process.pid,port:app.address().port,protocol:21,token:"old"}));',
   '});',
   'process.on("exit",()=>{try{if(fs.readFileSync(lock,"utf8")===String(process.pid))fs.unlinkSync(lock)}catch{}});',
   'process.on("SIGTERM",()=>app.close(()=>process.exit(0)));',
@@ -63,7 +63,7 @@ test("the new CLI replaces a verified older protocol server without lock deadloc
     await new Promise(resolve=>setTimeout(resolve,200));
     fs.rmSync(directory,{recursive:true,force:true});
   });
-  const previous=await awaitRecord(record,value=>value.protocol===13);
+  const previous=await awaitRecord(record,value=>value.protocol===21);
   assert.equal(previous.pid,outdated.pid);
   const result=await cli(root,env);
   assert.equal(result.code,0,result.stderr);
@@ -71,6 +71,19 @@ test("the new CLI replaces a verified older protocol server without lock deadloc
   replacement=await awaitRecord(record,value=>value.protocol===SERVER_PROTOCOL);
   assert.notEqual(replacement.pid,outdated.pid);
   assert.equal(replacement.protocol,SERVER_PROTOCOL);
+  const base = "http://127.0.0.1:" + replacement.port;
+  const headers = { "x-human-review-token": replacement.token };
+  const workspace = await fetch(base + "/api/notepad/workspace", { headers });
+  assert.equal(workspace.status, 200);
+  assert.ok(Array.isArray((await workspace.json()).projects));
+  const opened = await fetch(base + "/api/notepad/open?scope=" + encodeURIComponent(root), { headers });
+  assert.equal(opened.status, 200);
+  const destination = new URL((await opened.json()).path, base);
+  assert.equal(destination.searchParams.get("scope"), root);
+  assert.equal(destination.searchParams.get("route"), "workspace");
+  const page = await fetch(destination);
+  assert.equal(page.status, 200);
+  assert.match(await page.text(), /id="workspace-scope-panel"/);
 });
 
 test("two CLIs replacing an older server converge on one replacement", async t => {
@@ -86,7 +99,7 @@ test("two CLIs replacing an older server converge on one replacement", async t =
     await new Promise(resolve=>setTimeout(resolve,200));
     fs.rmSync(directory,{recursive:true,force:true});
   });
-  await awaitRecord(record,value=>value.protocol===13);
+  await awaitRecord(record,value=>value.protocol===21);
   const results=await Promise.all([cli(root,env),cli(root,env)]);
   for(const result of results){
     assert.equal(result.code,0,result.stderr);
