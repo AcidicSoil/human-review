@@ -791,7 +791,12 @@ export function createServer() {
     };
   }
 
+  const brandFiles = ["favicon.ico", "favicon-16x16.png", "favicon-32x32.png", "favicon-96x96.png",
+    "apple-touch-icon.png", "android-chrome-192x192.png", "android-chrome-512x512.png"];
+  const brandAssets = Object.fromEntries(["light", "dark"].flatMap(theme => brandFiles.map(file =>
+    ["/hr-brand/" + theme + "/" + file, ["../assets/web/" + theme + "/" + file, null]])));
   const STATIC = {
+    ...brandAssets,
     "/chrome.css": ["chrome.css", null],
     "/chrome.js": ["chrome-client.js", CORS],
     "/chrome-session.js": ["chrome-session.js", CORS],

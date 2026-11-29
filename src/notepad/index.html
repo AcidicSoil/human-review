@@ -4,7 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Notepad · Human Review</title>
-  <link rel="icon" href="data:,">
+  <link rel="icon" href="/hr-brand/light/favicon.ico" sizes="any">
+  <link rel="icon" type="image/png" sizes="32x32" href="/hr-brand/light/favicon-32x32.png" media="(prefers-color-scheme: light)">
+  <link rel="icon" type="image/png" sizes="32x32" href="/hr-brand/dark/favicon-32x32.png" media="(prefers-color-scheme: dark)">
+  <link rel="apple-touch-icon" sizes="180x180" href="/hr-brand/light/apple-touch-icon.png">
   <link rel="stylesheet" href="/notepad.css">
 </head>
 <body data-token="__TOKEN__">
@@ -17,6 +20,7 @@
       <nav class="workspace-nav" aria-label="Workspace navigation">
         <button class="workspace-link" data-route="workspace" type="button" aria-label="Activity" title="Activity"><span aria-hidden="true">◉</span><span class="nav-label">Activity</span></button>
         <button class="workspace-link" data-route="notepad" type="button" aria-current="page" aria-label="Notepad" title="Notepad"><span aria-hidden="true">▤</span><span class="nav-label">Notepad</span></button>
+        <button class="workspace-link" data-route="needs-you" type="button" aria-label="Needs you" title="Needs you"><span aria-hidden="true">!</span><span class="nav-label">Needs you</span><span id="sidebar-needs-you-count" class="nav-count" aria-label="Items needing your attention">0</span></button>
         <button class="workspace-link" data-route="inbox" type="button" aria-label="Issue Inbox" title="Issue Inbox"><span aria-hidden="true">▢</span><span class="nav-label">Issue Inbox</span><span id="sidebar-inbox-count" class="nav-count">0</span></button>
         <button class="workspace-link" data-route="tasks" type="button" aria-label="Tasks" title="Tasks"><span aria-hidden="true">☑</span><span class="nav-label">Tasks</span></button>
         <button class="workspace-link" data-route="reports" type="button" aria-label="Reports" title="Reports"><span aria-hidden="true">▥</span><span class="nav-label">Reports</span></button>

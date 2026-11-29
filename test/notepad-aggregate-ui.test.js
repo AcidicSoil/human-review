@@ -223,3 +223,34 @@ test("empty workspace offers the current project for its first note", async () =
     assert.match(doc.getElementById("workspace-note-owner").selectedOptions[0].textContent, /new notebook/i);
   } finally { window.close(); }
 });
+
+test("Needs you shows only pending explicit requests and retains project filtering", async () => {
+  const first = "/projects/alpha", second = "/projects/beta";
+  const note = (id, text, status, attention) => ({ id, text, status, attention, createdAt: "2026-11-25T00:00:00Z" });
+  const projects = [
+    { scope: first, notes: [note("a", "Approve rollout", "pending", "approval"), note("b", "Ordinary approval documentation", "pending"), note("c", "Old question", "done", "question")], reports: [], handoffs: [] },
+    { scope: second, notes: [note("d", "Which option?", "pending", "question"), note("e", "Choose API", "pending", "decision")], reports: [], handoffs: [] },
+  ];
+  const dom = new JSDOM(fs.readFileSync(new URL("../src/notepad/index.html", import.meta.url), "utf8"), {
+    url: "http://localhost/notepad/test?scope=" + encodeURIComponent(first) + "&route=needs-you", runScripts: "outside-only",
+  });
+  const { window } = dom;
+  const doc = window.document;
+  try {
+    window.setInterval = () => 0;
+    window.fetch = async url => ({ ok: true, json: async () => String(url).endsWith("/workspace") ? { projects } :
+      String(url).endsWith("/scopes") ? { scopes: [first, second] } : projects[0] });
+    window.eval(fs.readFileSync(new URL("../src/notepad/client.js", import.meta.url), "utf8"));
+    for (let i = 0; i < 8; i++) await new Promise(resolve => setImmediate(resolve));
+    assert.equal(doc.getElementById("workspace-title").textContent, "Needs you");
+    assert.equal(doc.getElementById("sidebar-needs-you-count").textContent, "3");
+    assert.equal(doc.querySelectorAll("[data-workspace-record]").length, 3);
+    assert.match(doc.getElementById("workspace-results").textContent, /Approvals/);
+    assert.doesNotMatch(doc.getElementById("workspace-results").textContent, /Ordinary approval documentation|Old question/);
+    doc.querySelector(".project-shortcut[title='" + first + "']").click();
+    assert.equal(doc.querySelectorAll("[data-workspace-record]").length, 1);
+    doc.querySelector("[data-workspace-record]").click();
+    assert.equal(doc.getElementById("workspace-attention").value, "approval");
+    assert.equal(doc.getElementById("workspace-delete-project").hidden, true);
+  } finally { window.close(); }
+});

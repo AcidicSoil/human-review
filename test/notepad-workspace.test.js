@@ -185,3 +185,29 @@ test("prepared delivery cancellation does not deliver or mutate source", () => {
   assert.deepEqual(restarted.inbox(owner), []);
   assert.equal(restarted.list(owner)[0].id, note.id);
 });
+
+test("attention is explicit, validated and independent of task completion", async t => {
+  const owner = path.join(directory, "attention-owner");
+  const server = await start(0);
+  t.after(() => server.dispose());
+  const request = async (method, body, id = "") => {
+    const response = await fetch("http://127.0.0.1:" + server.port + "/api/notepad" + id + "?scope=" + encodeURIComponent(owner), {
+      method, headers: { "x-human-review-token": server.token, "content-type": "application/json" },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+    });
+    return { status: response.status, body: await response.json() };
+  };
+  assert.equal((await request("POST", { text: "Invalid", attention: "guess" })).status, 400);
+  const created = await request("POST", { text: "Approve rollout?", attention: "approval" });
+  assert.equal(created.status, 201);
+  assert.equal(created.body.note.attention, "approval");
+  const id = "/" + created.body.note.id;
+  const changed = await request("PATCH", { attention: "question" }, id);
+  assert.equal(changed.body.note.attention, "question");
+  assert.equal((await request("PATCH", { attention: "invalid" }, id)).status, 400);
+  assert.equal((await request("PATCH", { attention: null, status: "done" }, id)).status, 400);
+  assert.equal((await request("PATCH", { attention: null }, id)).body.note.status, "pending");
+  assert.equal(new NotepadStore().list(owner)[0].attention, null);
+  assert.equal((await request("PATCH", { attention: "decision" }, id)).status, 200);
+  assert.equal((await request("PATCH", { status: "done" }, id)).body.note.attention, "decision");
+});

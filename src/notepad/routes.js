@@ -172,7 +172,7 @@ export function createNotepadRoute({ token, viewToken }) {
           json(res, 409, { error: "Project notebook no longer exists. Refresh before capturing." });
           return true;
         }
-        json(res, 201, { note: presentNote(store.add(scope, body.text, body.author || "user")) });
+        json(res, 201, { note: presentNote(store.add(scope, body.text, body.author || "user", body.attention)) });
       } catch (error) {
         badInput(error, res, json);
       }
@@ -314,8 +314,11 @@ export function createNotepadRoute({ token, viewToken }) {
             return true;
           }
         }
-        const note = Object.hasOwn(body, "text")
-          ? store.edit(scope, noteRoute[1], body.text)
+        if (Object.hasOwn(body, "attention") && (Object.hasOwn(body, "text") || Object.hasOwn(body, "status"))) {
+          throw new TypeError("Update attention separately from note text and completion.");
+        }
+        const note = Object.hasOwn(body, "attention") ? store.setAttention(scope, noteRoute[1], body.attention)
+          : Object.hasOwn(body, "text") ? store.edit(scope, noteRoute[1], body.text)
           : store.setStatus(scope, noteRoute[1], body.status);
         json(res, note ? 200 : 404, note ? { note: presentNote(note) } : { error: "Unknown note." });
       } catch (error) {

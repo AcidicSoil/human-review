@@ -22,6 +22,11 @@ function validText(text) {
   return text.trim();
 }
 
+function validAttention(value) {
+  if (value !== null && !["approval", "question", "decision"].includes(value)) throw new TypeError("Invalid user attention type.");
+  return value;
+}
+
 function createNote(text, author, extra = {}) {
   const noteText = validText(text);
   if (author !== "agent" && author !== "user") throw new TypeError("Unknown note author.");
@@ -122,15 +127,19 @@ export class NotepadStore {
     return { scope, notesDeleted, reportsDeleted, handoffsDeleted };
   }
 
-  add(scope, text, author = "user") {
+  add(scope, text, author = "user", attention = null) {
     validScope(scope);
     const notes = this.scopes[scope] || [];
     if (notes.length >= MAX_NOTES_PER_SCOPE) throw new RangeError("Notepad is full (1000 notes per scope).");
-    const note = createNote(text, author);
+    const note = createNote(text, author, attention === null ? {} : { attention: validAttention(attention) });
     this.scopes[scope] = [...notes, note];
     this.notebooks.add(scope);
     this.save();
     return note;
+  }
+
+  setAttention(scope, id, attention) {
+    return this.updateNote(scope, id, { attention: validAttention(attention) });
   }
 
   setStatus(scope, id, status) {

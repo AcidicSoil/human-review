@@ -118,6 +118,22 @@ human-review notes poll --timeout 30
 human-review notes ack <handoff-id>
 ```
 
+**Needs you** is the cross-project queue for pending requests explicitly
+marked as approvals, unanswered questions, or decisions. Open a note or
+report and set its Needs you field in the inspector, or use:
+
+```sh
+human-review notes add "Approve the deployment?" --attention approval --scope /actual/repo
+human-review notes attention <note-id> question --scope /actual/repo
+human-review notes attention <note-id> none --scope /actual/repo
+```
+
+Clearing attention removes the request from this queue without completing the
+underlying task. Completed records are excluded; reopening restores any
+retained attention flag. Existing unmarked notes are not classified from
+their wording. Use the project filter, search, and Refresh to review the queue.
+Clearing a flag does not submit an approval, send a handoff, or wake an agent.
+
 By default, commands run within a Git checkout share one notebook keyed by the
 repository root, even when invoked from subdirectories. Outside a Git checkout,
 the current working directory is the scope. Set `HUMAN_REVIEW_DEFAULT_SCOPE` to

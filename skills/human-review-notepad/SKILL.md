@@ -87,6 +87,17 @@ Run this loop for the verified owning repository at session start, when new inbo
 5. **Prune with evidence and consent.** Remove obsolete items from the *active queue* by verifying and marking them `done`, not by automatically deleting them. Permanent `notes delete` or **Delete notebook** requires explicit approval for the specific records, or an existing user-approved retention rule that covers them; seek approval before any ambiguous deletion. Preserve historical handoffs, provenance, linked issue reports, and unfinished notes. Do not infer a deletion deadline from creation age. For nonqualifying legacy agent notes, distinguish noise from completed work: do not falsely mark noise as verified work. Identify records for explicit pruning approval, preserving linked reports, user-authored notes and history.
 6. **Close the loop.** Recheck affected records and report what was completed, what was cleaned up, which replies or follow-ups actually went out, and which items need approval or another check. Do this within the active session; Notepad does not autonomously wake agents or send follow-ups after the conversation ends.
 
+## Needs you
+
+When an eligible unfinished obligation is blocked specifically on user input,
+mark its existing note with `human-review notes attention <id> <approval|question|decision> --scope /actual/repository`.
+For a qualifying new note, use `notes add <text> --attention <type> --scope /actual/repository`.
+Include the concrete question or approval required and its consequences.
+Clear the flag with `notes attention <id> none --scope /actual/repository`
+only after the required input is resolved. Clearing attention is not task
+completion, explicit approval, or handoff delivery. Do not flag ordinary
+pending work or create duplicate notes merely to populate the queue.
+
 ## CLI
 
 ```sh

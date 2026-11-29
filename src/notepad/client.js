@@ -106,8 +106,8 @@ const initialRoute = new URL(location.href).searchParams.get("route") || "notes"
 let route = initialRoute === "owner-inbox" ? "notes" : initialRoute;
 if (initialRoute === "owner-inbox") view = "inbox";
 let settingsSection = "appearance";
-const routeKinds = { workspace: "all", notepad: "notes", tasks: "notes", inbox: "reports", reports: "reports", handoffs: "handoffs" };
-const routeTitles = { workspace: "Activity", notepad: "Notepad", tasks: "Tasks", inbox: "Issue Inbox", reports: "Reports", handoffs: "Handoffs" };
+const routeKinds = { workspace: "all", notepad: "notes", "needs-you": "all", tasks: "notes", inbox: "reports", reports: "reports", handoffs: "handoffs" };
+const routeTitles = { workspace: "Activity", notepad: "Notepad", "needs-you": "Needs you", tasks: "Tasks", inbox: "Issue Inbox", reports: "Reports", handoffs: "Handoffs" };
 let activityKind = "all";
 function isAggregateRoute(value) { return Object.hasOwn(routeKinds, value); }
 function routeDefaults(value) {
@@ -1370,7 +1370,7 @@ function renderWorkspace() {
   workspace.dataset.route = route;
   document.getElementById("workspace-title").textContent = routeTitles[route] || "Activity";
   document.getElementById("workspace-capture").hidden = !["workspace", "notepad", "tasks"].includes(route);
-  document.getElementById("workspace-query").placeholder = "Search " + ({inbox:"issue reports", reports:"reports", handoffs:"handoffs", tasks:"tasks", workspace:"records"}[route] || "notes") + "…";
+  document.getElementById("workspace-query").placeholder = "Search " + ({"needs-you":"requests", inbox:"issue reports", reports:"reports", handoffs:"handoffs", tasks:"tasks", workspace:"records"}[route] || "notes") + "…";
   for (const key of ["workspace", "notes", "reviews", "settings"]) {
     document.getElementById(key + "-page").hidden = key !== (aggregate ? "workspace" : route);
   }
@@ -1381,6 +1381,7 @@ function renderWorkspace() {
     if (route === "handoffs") document.getElementById("workspace-kind").value = "handoffs";
     void refreshAggregate();
   }
+  renderAttentionCount();
   document.getElementById("sidebar-inbox-count").textContent = String(workspaceLoaded ? workspaceProjects.reduce((n,p)=>n+p.reports.filter(r=>r.status==="pending").length,0) : reports.length);
   document.documentElement.dataset.theme = preferences.theme === "dark" ? "dark" : "light";
   document.getElementById("notepad-theme").value = document.documentElement.dataset.theme;
@@ -1749,6 +1750,15 @@ function aggregateRecordLabel(record) {
     : previewTitle(record.item);
 }
 
+const attentionLabels = { approval: "Approvals", question: "Questions", decision: "Decisions" };
+function needsAttention(note) {
+  return note.status === "pending" && Object.hasOwn(attentionLabels, note.attention);
+}
+function renderAttentionCount() {
+  const count = workspaceProjects.reduce((total, project) => total + [...project.notes, ...project.reports].filter(needsAttention).length, 0);
+  document.getElementById("sidebar-needs-you-count").textContent = workspaceLoaded ? String(count) : "–";
+}
+
 function aggregateDisplayStatus(record) {
   if (["done", "acknowledged"].includes(record.item.status)) return "done";
   return record.kind === "notes" && record.delivery ? "sent" : "pending";
@@ -1763,7 +1773,8 @@ function aggregateRecords(project) {
     delivery: type === "notes" ? [...project.handoffs].reverse().find(h => h.notes.some(n => n.id === item.id))?.status : undefined,
   }))).filter(record => {
     const state = aggregateDisplayStatus(record);
-    return (route !== "inbox" || record.kind === "reports")
+    return (route !== "needs-you" || (record.kind !== "handoffs" && needsAttention(record.item)))
+      && (route !== "inbox" || record.kind === "reports")
       && (kind === "all" || kind === record.kind || (kind === "reports" && !!record.item.bugReport))
       && (status === "all" || status === state)
       && (!query || [record.owner, aggregateRecordLabel(record), record.item.text || ""].join(" ").toLowerCase().includes(query));
@@ -1779,18 +1790,19 @@ function renderAggregateRecords() {
   const all = workspaceProjects
     .filter(project => workspaceSelectedScopes === null || workspaceSelectedScopes.has(project.scope))
     .flatMap(aggregateRecords);
-  const grouping = document.getElementById("workspace-group").value;
+  const grouping = route === "needs-you" ? "attention" : document.getElementById("workspace-group").value;
   const sort = document.getElementById("workspace-sort").value;
   all.sort((a, b) => sort === "title"
     ? aggregateRecordLabel(a).localeCompare(aggregateRecordLabel(b))
     : (sort === "newest" ? -1 : 1) * (a.item.createdAt || "").localeCompare(b.item.createdAt || ""));
   const byGroup = new Map();
   for (const record of all) {
-    const group = grouping === "project" ? record.owner : grouping === "type" ? record.kind : grouping === "status" ? aggregateDisplayStatus(record) : "All records";
+    const group = grouping === "attention" ? record.item.attention : grouping === "project" ? record.owner : grouping === "type" ? record.kind : grouping === "status" ? aggregateDisplayStatus(record) : "All records";
     if (!byGroup.has(group)) byGroup.set(group, []);
     byGroup.get(group).push(record);
   }
   const groups = [...byGroup].map(([owner, records]) => ({ owner, records }));
+  if (grouping === "attention") groups.sort((a,b) => Object.keys(attentionLabels).indexOf(a.owner) - Object.keys(attentionLabels).indexOf(b.owner));
   if (grouping === "project") groups.sort((a, b) => a.owner.localeCompare(b.owner));
   if (grouping === "status") groups.sort((a,b) => ["pending","sent","done"].indexOf(a.owner)-["pending","sent","done"].indexOf(b.owner));
   const records = groups.flatMap(group => group.records);
@@ -1810,7 +1822,7 @@ function renderAggregateRecords() {
       band.addEventListener("click", () => { const collapsed = section.classList.toggle("group-collapsed"); band.setAttribute("aria-expanded", String(!collapsed)); });
       section.append(band);
     }
-    section.firstChild.textContent = (grouping === "project" ? aggregateScopeLabel(group.owner) : grouping === "status" ? ({pending:"Pending",sent:"Sent to agent",done:"Completed"}[group.owner]) : group.owner) + "  " + group.records.length;
+    section.firstChild.textContent = (grouping === "attention" ? attentionLabels[group.owner] : grouping === "project" ? aggregateScopeLabel(group.owner) : grouping === "status" ? ({pending:"Pending",sent:"Sent to agent",done:"Completed"}[group.owner]) : group.owner) + "  " + group.records.length;
     for (const record of group.records) {
       const key = aggregateKey(record);
       const previous = workspaceRows.get(key);
@@ -1870,7 +1882,7 @@ function renderAggregateRecords() {
   for (const [key, row] of nextRows) workspaceRows.set(key, row);
   result.querySelector(":scope > p")?.remove();
   if (active?.isConnected && result.contains(active) && document.activeElement !== active) active.focus({ preventScroll: true });
-  if (!records.length) result.append(aggregateElement("p", "No matching records."));
+  if (!records.length) result.append(aggregateElement("p", route === "needs-you" ? "No requests need your attention in this view." : "No matching records."));
   document.getElementById("workspace-record-count").textContent = String(records.length);
   renderAggregateInspector(inspected);
   renderAggregateSelection();
@@ -1952,7 +1964,37 @@ function renderAggregateInspector(record) {
     send.addEventListener("click", () => openAggregateBatch("send", record));
     footer.append(send);
   }
-  if (record.kind !== "handoffs") renderAggregateNoteActions(actions, record, header);
+  if (record.kind !== "handoffs") {
+    renderAttentionControl(article, record);
+    renderAggregateNoteActions(actions, record, header);
+  }
+}
+
+function renderAttentionControl(article, record) {
+  const field = aggregateElement("label", undefined, "inspector-attention");
+  field.append(aggregateElement("span", "Needs you"));
+  const select = aggregateElement("select");
+  select.id = "workspace-attention";
+  select.append(new Option("No attention needed", ""), new Option("Approval required", "approval"),
+    new Option("Unanswered question", "question"), new Option("Decision needed", "decision"));
+  select.value = record.item.attention || "";
+  select.disabled = record.item.status === "done";
+  field.append(select);
+  const status = aggregateElement("span");
+  status.setAttribute("role", "status");
+  field.append(status);
+  select.addEventListener("change", async () => {
+    select.disabled = true;
+    try {
+      await request("PATCH", aggregateNotePath(record), { attention: select.value || null, expectedUpdatedAt: record.item.updatedAt });
+      await refreshAggregate();
+    } catch (error) {
+      select.value = record.item.attention || "";
+      status.textContent = error.message;
+      select.disabled = false;
+    }
+  });
+  article.append(field);
 }
 
 function aggregateLinkButton(label, owner, id) {
@@ -2061,6 +2103,7 @@ async function refreshAggregate() {
     }
     workspaceLoaded = true;
     workspaceReadFailed = false;
+    renderAttentionCount();
     renderAggregateScopes();
     renderProjectRoster();
     renderAggregateRecords();
@@ -2325,9 +2368,9 @@ function renderAggregateSelection() {
     checkbox.disabled = workspaceBusy;
   }
   renderProjectBulkSelection();
-  document.getElementById("workspace-move-all").hidden = !wholeOwner;
+  document.getElementById("workspace-move-all").hidden = !wholeOwner || route === "needs-you";
   const deleteProject = document.getElementById("workspace-delete-project");
-  deleteProject.hidden = !wholeOwner;
+  deleteProject.hidden = !wholeOwner || route === "needs-you";
   deleteProject.disabled = !wholeOwner || workspaceBusy || workspaceLoading || workspaceReadFailed || !!wholeOwner.pendingSends?.length;
   document.getElementById("workspace-selected-projects").hidden = !count && !workspaceLastRemoved;
   const ledger = document.getElementById("workspace-owner-ledger");

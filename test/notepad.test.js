@@ -228,6 +228,19 @@ test("CLI adds, lists, completes and reopens notes through the authenticated ser
   const reopened = await run("reopen", note.id, "--scope", scope);
   assert.equal(reopened.code, 0, reopened.stderr);
   assert.equal(JSON.parse(reopened.stdout).status, "pending");
+  const attention = await run("attention", note.id, "approval", "--scope", scope);
+  assert.equal(attention.code, 0, attention.stderr);
+  assert.equal(JSON.parse(attention.stdout).attention, "approval");
+  const cleared = await run("attention", note.id, "none", "--scope", scope);
+  assert.equal(cleared.code, 0, cleared.stderr);
+  assert.equal(JSON.parse(cleared.stdout).attention, null);
+  assert.equal(JSON.parse(cleared.stdout).status, "pending");
+  const question = await run("add", "Which option?", "--attention", "question", "--scope", scope);
+  assert.equal(question.code, 0, question.stderr);
+  const flagged = JSON.parse(question.stdout);
+  assert.equal(flagged.attention, "question");
+  assert.equal((await run("delete", flagged.id, "--scope", scope)).code, 0);
+
   const owner = path.join(tmp, "tool-owner");
   fs.mkdirSync(owner, { recursive: true });
   const reported = await run("report", note.id, "--to", owner, "--expected", "Works",
