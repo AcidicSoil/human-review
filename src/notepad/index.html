@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="light">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -9,78 +9,83 @@
 </head>
 <body data-token="__TOKEN__">
   <main class="hud">
-    <aside class="workspace-sidebar" aria-label="Workspace">
-      <div class="workspace-brand"><span class="brand-mark" aria-hidden="true">◇</span>
+    <aside id="workspace-sidebar" class="workspace-sidebar" aria-label="Workspace">
+      <div class="workspace-brand"><button id="sidebar-brand-toggle" class="brand-mark" data-sidebar-toggle type="button" aria-label="Collapse sidebar" aria-controls="workspace-sidebar" aria-expanded="true" title="Collapse sidebar"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg></button>
         <div><strong>Human Review</strong><small>Project workspace</small></div></div>
       <label class="sr-only" for="project-notebooks">Project notebook</label>
       <select id="project-notebooks" class="project-picker" title="Switch project notebook"></select>
-      <div id="workspace-scope-filter" hidden>
-        <button id="workspace-scope-summary" type="button" aria-expanded="false" aria-controls="workspace-scope-panel"><span>All projects</span><span aria-hidden="true">▾</span></button>
-        <section id="workspace-scope-panel" aria-labelledby="workspace-scope-title" hidden></section>
-      </div>
       <nav class="workspace-nav" aria-label="Workspace navigation">
-        <button class="workspace-link" data-route="workspace" type="button"><span aria-hidden="true">◉</span> Activity</button>
-        <button class="workspace-link" data-route="notes" type="button" aria-current="page"><span aria-hidden="true">▤</span> Notepad</button>
-        <button class="workspace-link" data-route="inbox" type="button"><span aria-hidden="true">▢</span> Issue Inbox <span id="sidebar-inbox-count" class="nav-count">0</span></button>
-        <button class="workspace-link" data-route="tasks" type="button"><span aria-hidden="true">☑</span> Tasks</button>
-        <button class="workspace-link" data-route="reports" type="button"><span aria-hidden="true">▥</span> Reports</button>
-        <button class="workspace-link" data-route="handoffs" type="button"><span aria-hidden="true">⇄</span> Handoffs</button>
-        <button class="workspace-link" data-route="reviews" type="button"><span aria-hidden="true">▧</span> Reviews</button>
-        <button class="workspace-link" data-route="settings" type="button"><span aria-hidden="true">⚙</span> Settings</button>
+        <button class="workspace-link" data-route="workspace" type="button" aria-label="Activity" title="Activity"><span aria-hidden="true">◉</span><span class="nav-label">Activity</span></button>
+        <button class="workspace-link" data-route="notepad" type="button" aria-current="page" aria-label="Notepad" title="Notepad"><span aria-hidden="true">▤</span><span class="nav-label">Notepad</span></button>
+        <button class="workspace-link" data-route="inbox" type="button" aria-label="Issue Inbox" title="Issue Inbox"><span aria-hidden="true">▢</span><span class="nav-label">Issue Inbox</span><span id="sidebar-inbox-count" class="nav-count">0</span></button>
+        <button class="workspace-link" data-route="tasks" type="button" aria-label="Tasks" title="Tasks"><span aria-hidden="true">☑</span><span class="nav-label">Tasks</span></button>
+        <button class="workspace-link" data-route="reports" type="button" aria-label="Reports" title="Reports"><span aria-hidden="true">▥</span><span class="nav-label">Reports</span></button>
+        <button class="workspace-link" data-route="handoffs" type="button" aria-label="Handoffs" title="Handoffs"><span aria-hidden="true">⇄</span><span class="nav-label">Handoffs</span></button>
+        <button class="workspace-link" data-route="reviews" type="button" aria-label="Reviews" title="Reviews"><span aria-hidden="true">▧</span><span class="nav-label">Reviews</span></button>
+
       </nav>
-      <p class="workspace-sidebar-caption">Notes and reports stay linked to their project.</p>
+      <button id="projects-toggle" class="project-list-heading" type="button" aria-expanded="true" aria-controls="notebook-project-list"><span>Projects</span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+      <nav id="notebook-project-list" aria-label="Project notebooks"></nav>
+      <div class="workspace-sidebar-caption"><button class="workspace-link" data-route="settings" type="button" aria-label="Settings" title="Settings"><span aria-hidden="true">⚙</span><span class="nav-label">Settings</span></button></div>
+      <div id="sidebar-resize" class="pane-resizer" data-resize="sidebar" role="separator" tabindex="0" aria-label="Resize sidebar" aria-controls="workspace-sidebar" aria-orientation="vertical" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50"></div>
     </aside>
     <div class="workspace-main">
       <section id="workspace-page" class="workspace-page" aria-labelledby="workspace-title" hidden>
-        <header class="workspace-aggregate-heading">
-          <div><h1 id="workspace-title">Cross-project workspace</h1><p>Inspect work across notebooks. Selection and delivery retain original project ownership.</p></div>
-          <button id="workspace-capture" class="primary" type="button">Capture note</button>
-          <button id="workspace-refresh" class="status" type="button">Refresh</button>
-        </header>
+        <section id="workspace-record-list" class="workspace-aggregate-list" aria-label="Records">
+          <header class="workspace-aggregate-heading">
+            <button id="workspace-sidebar-toggle" data-sidebar-toggle aria-controls="workspace-sidebar" class="detail-close" type="button" aria-label="Toggle sidebar" aria-expanded="true">▥</button>
+            <h1 id="workspace-title">Notepad</h1><span id="workspace-scope-path"></span>
+            <button id="workspace-capture" class="primary" type="button">＋ New note</button>
+          </header>
         <div class="workspace-aggregate-filters">
-          <label>Search <input id="workspace-query" type="search" placeholder="Search records"></label>
-          <label>Type <select id="workspace-kind"><option value="all">All records</option><option value="notes">Notes</option><option value="reports">Reports (including promoted)</option><option value="handoffs">Handoffs</option></select></label>
-          <label>Status <select id="workspace-status"><option value="all">All statuses</option><option value="pending">Pending / open</option><option value="done">Done / acknowledged</option></select></label>
-          <label>Group <select id="workspace-group"><option value="project">Project</option><option value="type">Type</option><option value="none">None</option></select></label>
-          <label>Sort <select id="workspace-sort"><option value="oldest">Oldest first</option><option value="newest">Newest first</option><option value="title">Title</option></select></label>
-          <button id="workspace-reset" type="button" class="status">Reset filters</button>
+          <label><input id="workspace-query" type="search" aria-label="Search records" placeholder="Search notes…"></label>
+          <label><select aria-label="Status" id="workspace-status"><option value="all">All statuses</option><option value="pending">Pending</option><option value="done">Completed</option><option value="sent">Sent</option></select></label>
+          <button id="workspace-reset" type="button" class="status">Reset</button>
         </div>
-        <form id="workspace-save-view" class="workspace-ledger-actions">
-          <label>Saved views <select id="workspace-saved-views"><option value="">Choose view</option></select></label>
-          <button id="workspace-restore-view" type="button" class="status">Restore</button>
-          <label>View name <input id="workspace-view-name" maxlength="80" required></label>
-          <button type="submit" class="status">Save view</button>
-        </form>
-        <p id="workspace-read-status" role="status"></p>
-        <div class="workspace-aggregate-grid">
-          <section class="workspace-aggregate-list" aria-label="Cross-project records">
-            <h2>Records <span id="workspace-record-count"></span></h2>
-            <section id="workspace-ledger" aria-label="Selected records">
-              <div class="workspace-ledger-actions">
-                <label><input id="workspace-select-filtered" type="checkbox"> Select filtered</label>
-                <span id="workspace-selection-summary" role="status">0 selected</span>
-                <button id="workspace-move-all" type="button" class="status" disabled>Move all in project</button>
-                <button id="workspace-move" type="button" class="status" disabled>Move</button>
-                <button id="workspace-send" type="button" class="primary" disabled>Send to agent</button>
-                <button id="workspace-clear-selection" type="button" class="status" disabled>Clear selection</button>
-                <button id="workspace-undo-selection" type="button" class="status" hidden>Undo removal</button>
+          <section id="workspace-ledger" aria-label="Selected records">
+            <div class="workspace-ledger-actions">
+              <label><input id="workspace-select-filtered" type="checkbox"> Select filtered</label>
+              <span id="workspace-selection-summary" role="status">0 selected</span>
+              <span class="toolbar-spacer"></span>
+              <button id="workspace-clear-selection" type="button" class="status" disabled>Clear</button>
+              <button id="workspace-move" type="button" class="status" disabled>Move</button>
+              <button id="workspace-send" type="button" class="primary" disabled>Send to agent</button>
+            </div>
+            <div class="workspace-project-tools">
+              <div id="workspace-scope-filter" hidden>
+        <button id="workspace-scope-summary" type="button" aria-expanded="false" aria-controls="workspace-scope-panel"><span>All projects</span><span aria-hidden="true">▾</span></button>
+        <section id="workspace-scope-panel" aria-labelledby="workspace-scope-title" hidden></section>
+      </div>
+              <div class="project-bulk-tools">
+                <select id="workspace-bulk-project" aria-label="Project for bulk selection"><option value="">Choose project</option></select>
+                <label><input id="workspace-select-project" type="checkbox" disabled> Select all in project</label>
               </div>
+            </div>
+            <p id="workspace-project-selection-message" role="status"></p>
+            <details id="workspace-selected-projects" hidden><summary>Selected projects</summary>
               <div id="workspace-owner-ledger"></div>
-              <div id="workspace-pending-sends" role="region" aria-label="Prepared deliveries"></div>
-            </section>
-            <div id="workspace-results"></div>
+              <button id="workspace-undo-selection" type="button" class="status" hidden>Undo removal</button>
+            </details>
+            <button id="workspace-move-all" type="button" class="status" hidden disabled>Move entire project</button>
+            <button id="workspace-delete-project" type="button" class="status delete" hidden disabled>Delete notebook</button>
+            <div id="workspace-pending-sends" role="region" aria-label="Prepared deliveries"></div>
           </section>
-          <aside id="workspace-inspector" class="workspace-inspector" aria-label="Record inspector"></aside>
-        </div>
+          <div id="workspace-results"></div>
+          <footer class="workspace-list-footer"><span><span id="workspace-record-count"></span> records</span><span id="workspace-read-status" role="status"></span><button id="workspace-refresh" type="button" class="status">Refresh</button></footer>
+          <div id="record-resize" class="pane-resizer" data-resize="record" role="separator" tabindex="0" aria-label="Resize record list" aria-controls="workspace-record-list" aria-orientation="vertical" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50"></div>
+        </section>
+        <aside id="workspace-inspector" class="workspace-inspector" aria-label="Record inspector" hidden></aside>
       </section>
       <div id="notes-page" class="workspace-page">
     <header class="heading">
+      <button data-sidebar-toggle aria-controls="workspace-sidebar" class="detail-close" type="button" aria-label="Toggle sidebar" aria-expanded="true">▥</button>
       <span class="symbol" aria-hidden="true">✎</span>
       <div class="identity">
         <h1>Notepad</h1>
         <p class="notebook-subtitle">Manual notes, findings, and handoffs</p>
       </div>
       <span id="count" class="count" aria-label="Pending notes">0</span>
+      <button id="new-note" class="primary" type="button">＋ New note</button>
       <button id="delete-notebook" class="project-delete" type="button" title="Delete project notebook" aria-label="Delete selected project notebook">Delete</button>
       <button id="popout" class="popout" type="button" title="Open compact window" aria-label="Open compact notepad window">↗</button>
     </header>
@@ -100,22 +105,29 @@
       </button>
     </div>
 
+    <dialog id="capture-dialog" class="workspace-dialog" aria-labelledby="capture-title">
     <form id="capture" class="capture">
+      <h2 id="capture-title">New note</h2>
       <label class="sr-only" for="note-text">New note</label>
       <textarea id="note-text" maxlength="4000" rows="3" placeholder="Capture a thought or task…" required></textarea>
       <div class="capture-bar">
         <span class="hint">Ctrl / ⌘ + Enter</span>
+        <button id="capture-cancel" type="button" class="status">Cancel</button>
         <button id="add" type="submit" class="primary">Save note <span aria-hidden="true">↗</span></button>
       </div>
+      <p id="capture-message" role="status"></p>
     </form>
+    </dialog>
 
     <section class="entries" aria-label="Saved notes">
+      <div class="notes-search"><input type="search" id="notes-query" aria-label="Search notes and reports" placeholder="Search notes…"><button class="status" type="button" id="notes-search-reset">Reset</button></div>
       <div class="filters" role="group" aria-label="Filter notes">
         <button class="filter active" data-filter="pending" aria-pressed="true" type="button">Pending</button>
         <button class="filter" data-filter="done" aria-pressed="false" type="button">Done</button>
         <button class="filter" data-filter="all" aria-pressed="false" type="button">All</button>
       </div>
       <div class="send-row">
+        <label class="select-filtered-notes"><input type="checkbox" id="notes-select-filtered"> Select filtered</label>
         <span id="selected-count" class="selection-count">Select notes</span>
         <div class="selection-actions">
           <button id="move-notes" class="status" type="button" disabled>Move</button>
@@ -157,6 +169,7 @@
       </section>
       <ul id="notes" class="notes" tabindex="0" aria-label="Saved notes list"></ul>
       <p id="empty" class="empty" hidden>No notes yet.</p>
+      <div id="owner-resize" class="pane-resizer" data-resize="owner" role="separator" tabindex="0" aria-label="Resize owner notebook list" aria-controls="notes" aria-orientation="vertical" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50"></div>
     </section>
 
     <footer>
@@ -164,68 +177,46 @@
     </footer>
 
       </div>
-      <section id="tasks-page" class="workspace-page" aria-labelledby="tasks-title" hidden>
-        <header class="route-heading"><span class="route-mark" aria-hidden="true">☑</span>
-          <div><h1 id="tasks-title">Tasks</h1>
-          <p>Pending and completed work from this project's saved notes.</p></div></header>
-        <div class="stat-grid" aria-label="Task summary">
-          <div class="stat-card"><span>Pending</span><strong id="task-pending-count">0</strong><small>Awaiting action</small></div>
-          <div class="stat-card"><span>Completed</span><strong id="task-done-count">0</strong><small>Verified and marked done</small></div>
-        </div>
-        <div class="task-board">
-          <section class="task-column" aria-labelledby="tasks-pending-heading"><h2 id="tasks-pending-heading">To do</h2><ul id="task-pending-list"></ul></section>
-          <section class="task-column" aria-labelledby="tasks-done-heading"><h2 id="tasks-done-heading">Completed</h2><ul id="task-done-list"></ul></section>
-        </div>
-      </section>
-      <section id="reports-page" class="workspace-page" aria-labelledby="reports-title" hidden>
-        <header class="route-heading"><span class="route-mark" aria-hidden="true">▥</span>
-          <div><h1 id="reports-title">Reports</h1><p>Cross-project issues received and promoted to notes.</p></div></header>
-        <div class="stat-grid" aria-label="Report summary">
-          <div class="stat-card"><span>Received</span><strong id="report-received-count">0</strong><small>Reports in this project</small></div>
-          <div class="stat-card"><span>Pending</span><strong id="report-pending-count">0</strong><small>Awaiting resolution</small></div>
-          <div class="stat-card"><span>Resolved</span><strong id="report-done-count">0</strong><small>Marked fix available</small></div>
-        </div>
-        <section class="report-overview" aria-labelledby="recent-reports-heading">
-          <h2 id="recent-reports-heading">Recent reports</h2>
-          <ul id="reports-list"></ul>
-          <p id="reports-empty" class="empty" hidden>No reports for this project.</p>
-        </section>
-      </section>
       <section id="reviews-page" class="workspace-page" aria-labelledby="reviews-title" hidden>
-        <header class="route-heading"><span class="route-mark" aria-hidden="true">▧</span><div><h1 id="reviews-title">Reviews</h1><p>Open native review editors. Existing unassigned reviews retain their identity.</p></div>
-          <button id="reviews-refresh" class="status" type="button">Refresh</button>
-        </header>
-        <form id="review-open-form" class="workspace-ledger-actions">
-          <label>Owner <select id="review-owner" required><option value="">Choose project</option></select></label>
-          <label>Local artifact or URL <input id="review-target" required></label>
-          <button type="submit" class="primary">Prepare review</button>
-        </form>
-        <p id="review-status" role="status"></p>
-        <div id="review-launch"></div>
-        <ul id="review-list" class="report-overview" aria-label="Registered reviews"></ul>
+        <section id="review-record-list" class="workspace-aggregate-list" aria-label="Registered reviews">
+          <header class="workspace-aggregate-heading"><button data-sidebar-toggle aria-controls="workspace-sidebar" class="detail-close" type="button" aria-label="Toggle sidebar" aria-expanded="true">▥</button>
+            <h1 id="reviews-title">Reviews</h1><span class="toolbar-spacer"></span>
+            <button id="review-new" class="primary" type="button">＋ New review</button>
+          </header>
+          <div class="workspace-aggregate-filters">
+            <label><input id="review-query" type="search" aria-label="Search reviews" placeholder="Search reviews…"></label>
+            <label><select id="review-filter" aria-label="Review status"><option value="all">All statuses</option><option value="open">Open</option><option value="feedback-waiting">Feedback waiting</option><option value="idle">Idle</option></select></label>
+            <button id="review-reset" class="status" type="button">Reset</button>
+          </div>
+          <div class="review-list-toolbar"><button id="reviews-refresh" class="status" type="button">Refresh</button><span class="toolbar-spacer"></span><span id="review-count"></span></div>
+          <div id="review-list" aria-label="Registered reviews"></div>
+          <footer class="workspace-list-footer"><span id="review-status" role="status"></span><span id="review-launch"></span></footer>
+          <div id="review-resize" class="pane-resizer" data-resize="record" role="separator" tabindex="0" aria-label="Resize review list" aria-controls="review-record-list" aria-orientation="vertical" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50"></div>
+        </section>
+        <aside id="review-inspector" class="workspace-inspector" aria-label="Review inspector" hidden></aside>
       </section>
       <section id="settings-page" class="workspace-page" aria-labelledby="settings-title" hidden>
-        <header class="route-heading"><span class="route-mark" aria-hidden="true">⚙</span>
-          <div><h1 id="settings-title">Settings</h1><p>Appearance and Notepad display preferences.</p></div></header>
+        <header class="workspace-aggregate-heading"><button data-sidebar-toggle aria-controls="workspace-sidebar" class="detail-close" type="button" aria-label="Toggle sidebar" aria-expanded="true">▥</button><h1 id="settings-title">Settings</h1></header>
         <div class="settings-layout">
           <nav class="settings-nav" aria-label="Settings sections">
             <button type="button" data-settings-view="appearance" aria-current="page">Appearance</button>
             <button type="button" data-settings-view="notepad">Notepad</button>
             <button type="button" data-settings-view="inbox">Inbox &amp; reports</button>
             <button type="button" data-settings-view="workflow">Review workflow</button>
+            <button type="button" data-settings-view="views">Workspace views</button>
           </nav>
           <div class="settings-panels">
             <section id="settings-appearance" class="settings-panel" aria-labelledby="appearance-heading">
               <h2 id="appearance-heading">Appearance</h2>
-              <p>The Human Review workspace follows its established dark theme.</p>
-              <div class="preference-row"><span><strong>Color scheme</strong><small>Dark · Human Review</small></span><span class="setting-value">Dark</span></div>
+              <p>Plannotator-inspired workspace appearance.</p>
+              <label class="preference-row"><span><strong>Color scheme</strong><small>Plannotator light or dark</small></span><select id="notepad-theme"><option value="light">Light</option><option value="dark">Dark</option></select></label>
               <div class="preference-row"><span><strong>Workspace layout</strong><small>Full workspace on wide screens; compact HUD on narrow windows.</small></span><span class="setting-value">Adaptive</span></div>
             </section>
             <section id="settings-notepad" class="settings-panel" aria-labelledby="notepad-settings-heading" hidden>
               <h2 id="notepad-settings-heading">Notepad</h2><p>Control the density and metadata of saved note cards.</p>
               <label class="preference-row"><span><strong>Date and time gutter</strong><small>Show timestamps outside each note, alongside the card.</small></span><input data-pref="showDate" type="checkbox" checked></label>
               <label class="preference-row"><span><strong>Tags beneath titles</strong><small>Display inline #tags and saved tags under note headings.</small></span><input data-pref="showTags" type="checkbox" checked></label>
-              <label class="preference-row"><span><strong>Start notes collapsed</strong><small>Expand only when you need Markdown or actions.</small></span><input data-pref="startCollapsed" type="checkbox" checked></label>
+              <label class="preference-row"><span><strong>Start with list only</strong><small>Open details on demand; uncheck to show the first record automatically.</small></span><input data-pref="startCollapsed" type="checkbox" checked></label>
               <section class="settings-preview" aria-labelledby="settings-note-preview-heading">
                 <h3 id="settings-note-preview-heading">Note card preview</h3>
                 <div id="settings-note-preview"></div>
@@ -240,6 +231,20 @@
                 <h3 id="settings-report-preview-heading">Incoming report preview</h3>
                 <div id="settings-report-preview"></div>
               </section>
+            </section>
+            <section id="settings-views" class="settings-panel" aria-labelledby="workspace-views-heading" hidden>
+              <h2 id="workspace-views-heading">Workspace views</h2>
+              <p>Manage saved views and record presentation outside the main toolbar.</p>
+              <div class="workspace-ledger-actions"><label>Type <select id="workspace-kind"><option value="all">All records</option><option value="notes">Notes</option><option value="reports">Reports (including promoted)</option><option value="handoffs">Handoffs</option></select></label>
+          <label>Group <select id="workspace-group"><option value="project">Project</option><option value="type">Type</option><option value="none">None</option><option value="status">Status</option></select></label>
+          <label>Sort <select id="workspace-sort"><option value="oldest">Oldest first</option><option value="newest">Newest first</option><option value="title">Title</option></select></label></div>
+              <form id="workspace-save-view" class="workspace-ledger-actions">
+          <label>Saved views <select id="workspace-saved-views"><option value="">Choose view</option></select></label>
+          <button id="workspace-restore-view" type="button" class="status">Restore</button>
+          <label>View name <input id="workspace-view-name" maxlength="80" required></label>
+          <button type="submit" class="status">Save view</button>
+        </form>
+              <p id="workspace-view-status" role="status"></p>
             </section>
             <section id="settings-workflow" class="settings-panel" aria-labelledby="workflow-settings-heading" hidden>
               <h2 id="workflow-settings-heading">Review workflow</h2><p>Available Human Review variants and shared feedback behavior.</p>
@@ -257,6 +262,15 @@
       </section>
     </div>
   </main>
+  <dialog id="review-create-dialog" class="workspace-dialog" aria-labelledby="review-create-title">
+    <form id="review-open-form">
+      <h2 id="review-create-title">New review</h2>
+      <label for="review-owner">Project</label><select id="review-owner" required><option value="">Choose project</option></select>
+      <label for="review-target">Local artifact or URL</label><input id="review-target" required>
+      <p id="review-create-status" role="status"></p>
+      <div class="dialog-actions"><button id="review-create-cancel" class="status" type="button">Cancel</button><button type="submit" class="primary">Prepare review</button></div>
+    </form>
+  </dialog>
   <dialog id="workspace-note-dialog" class="workspace-dialog" aria-labelledby="workspace-note-title">
     <form id="workspace-note-form" method="post" action="/api/notepad" aria-labelledby="workspace-note-title">
       <h2 id="workspace-note-title">Capture note</h2>
@@ -290,6 +304,18 @@
       <div class="workspace-ledger-actions">
         <button id="workspace-report-cancel" type="button" class="status">Cancel</button>
         <button id="workspace-report-save" type="submit" class="primary">Create report</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="workspace-project-delete-dialog" class="workspace-dialog" aria-labelledby="workspace-project-delete-title">
+    <form id="workspace-project-delete-form">
+      <h2 id="workspace-project-delete-title">Delete project notebook?</h2>
+      <p id="workspace-project-delete-summary"></p>
+      <p>This permanently removes the notebook, not project files.</p>
+      <p id="workspace-project-delete-message" role="status"></p>
+      <div class="dialog-actions">
+        <button id="workspace-project-delete-cancel" class="status" type="button" autofocus>Cancel</button>
+        <button id="workspace-project-delete-confirm" class="status delete confirm" type="submit">Delete notebook</button>
       </div>
     </form>
   </dialog>

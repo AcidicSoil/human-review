@@ -288,7 +288,7 @@ export function createServer() {
 
   function closedPayload(entryKey, reason) {
     const unsent = unsentCounts(entryKey);
-    const left = unsent.comments + unsent.edits;
+    const left = unsent.comments + unsent.edits + (unsent.structured || 0) + (unsent.checklist || 0);
     return {
       status: "closed",
       reason,

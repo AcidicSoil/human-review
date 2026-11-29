@@ -43,8 +43,8 @@ export function writeWorkspaceView(name, view) {
   if (typeof name !== "string" || !name.trim() || name.length > 80 ||
       !view || typeof view.query !== "string" || view.query.length > 4000 ||
       !["all", "notes", "reports", "handoffs"].includes(view.kind) ||
-      !["all", "pending", "done"].includes(view.status) ||
-      !["project", "type", "none"].includes(view.group) ||
+      !["all", "pending", "done", "sent"].includes(view.status) ||
+      !["project", "type", "none", "status"].includes(view.group) ||
       !["oldest", "newest", "title"].includes(view.sort) ||
       (view.scopes !== null && (!Array.isArray(view.scopes) ||
         view.scopes.some(owner => typeof owner !== "string" || !owner.trim() || owner.length > 512)))) {

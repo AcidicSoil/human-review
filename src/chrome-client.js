@@ -155,7 +155,7 @@ async function loadPage(key, { reload = true } = {}) {
   state.compose = null;
   state.active = null;
   state.sent = false;
-  state.checklistDirty = !!state.page?.checklist?.draft;
+  state.checklistDirty = !!state.page?.unsent?.checklist;
   state.checklistChange = 0;
   state.dynamic = false;
   state.baseHash = null;
@@ -333,11 +333,11 @@ function render() {
   // --- your edits
   const box = $("editsBox");
   const structured = page.reviewMode !== "dom" && page.structured;
-  box.hidden = edits.length === 0 && !structured;
+  box.hidden = edits.length === 0 && !structured && !page.checklist;
   $("revert").hidden = edits.length === 0 && !page.structuredConflict;
   $("revert").textContent = page.structuredConflict ? "Restore source" : "Revert all";
-  if (edits.length || structured) {
-    $("editCount").textContent = String(edits.length + Number(!!structured));
+  if (edits.length || structured || page.checklist) {
+    $("editCount").textContent = String(edits.length + Number(!!structured) + Number(!!page.checklist));
     const rows = $("editList");
     rows.textContent = "";
     if (structured) {
@@ -453,7 +453,9 @@ function render() {
         ? `Send ${total} to agent`
         : hasNote
           ? "Send note to agent"
-          : "Nothing to send yet";
+          : page.checklist?.submission
+            ? "Selections submitted"
+            : "Nothing to send yet";
   if (!send.disabled) {
     const key = document.createElement("span");
     key.className = "key";
@@ -489,9 +491,13 @@ function render() {
 function renderSave() {
   const line = $("saveLine");
   if (state.page?.checklist) {
-    line.className = "save-line dynamic";
+    const { draft, submission } = state.page.checklist;
+    const items = (draft || submission)?.items;
+    const count = items ? `${items.filter(item => item.checked).length} of ${items.length} selected · ` : "";
+    const pending = !submission || state.checklistDirty || !!state.page.unsent?.checklist;
+    line.className = `save-line ${state.save === "failed" ? "failed" : pending ? "dynamic" : ""}`;
     $("saveText").textContent = state.save === "failed" ? "Checklist draft not saved — retry Send" :
-      state.save === "saving" ? "Saving selections…" : "Checklist selections stored locally; Send submits a complete snapshot";
+      state.save === "saving" ? "Saving selections…" : count + (pending ? "Ready to send selections" : `Selections submitted · revision ${submission.revision}`);
     return;
   }
   if (state.page?.reviewMode && state.page.reviewMode !== "dom") {
@@ -724,7 +730,7 @@ let checklistChain = Promise.resolve();
 function saveChecklistDraft(snapshot) {
   const key = state.key;
   state.checklistDirty = true;
-  state.checklistChange += 1;
+  const change = ++state.checklistChange;
   state.sent = false;
   state.save = "saving";
   render();
@@ -732,13 +738,14 @@ function saveChecklistDraft(snapshot) {
     const result = await api(`/api/page/${key}/checklist`, {
       method: "POST", body: JSON.stringify(snapshot),
     });
-    if (key === state.key) {
+    if (key === state.key && change === state.checklistChange) {
       state.page = result.page;
+      state.checklistDirty = !!result.page.unsent?.checklist;
       state.save = "saved";
       render();
     }
   }).catch(error => {
-    if (key === state.key) {
+    if (key === state.key && change === state.checklistChange) {
       state.save = "failed";
       renderSave();
       toast(error.message);

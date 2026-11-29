@@ -68,9 +68,13 @@ test("workspace scopes and inspection retain original owner and existing noteboo
     assert.equal(doc.querySelectorAll("[data-workspace-record]").length, 2);
     doc.getElementById("workspace-open-owner").click();
     await flush();
-    assert.equal(doc.getElementById("notes-page").hidden, false);
+    assert.equal(doc.getElementById("notes-page").hidden, true);
+    assert.equal(doc.getElementById("workspace-page").hidden, false);
+    assert.equal(new URL(window.location.href).searchParams.get("route"), "notepad");
     assert.equal(new URL(window.location.href).searchParams.get("scope"), second);
-    assert.match(doc.getElementById("notes").textContent, /Second task/);
+    assert.equal(doc.querySelectorAll("[data-workspace-record]").length, 1);
+    assert.match(doc.getElementById("workspace-results").textContent, /Second task/);
+    assert.equal(doc.getElementById("workspace-delete-project").hidden, false);
   } finally { window.close(); }
 });
 
@@ -101,6 +105,22 @@ test("owner ledger retains hidden selections and confirmation cancels without mu
     };
     window.eval(fs.readFileSync(new URL("../src/notepad/client.js", import.meta.url), "utf8"));
     await flush();
+    assert.equal(doc.getElementById("workspace-extra-controls"), null);
+    assert.ok(doc.getElementById("workspace-ledger").contains(doc.getElementById("workspace-scope-filter")));
+    const project = doc.getElementById("workspace-bulk-project");
+    const bulk = doc.getElementById("workspace-select-project");
+    project.value = first;
+    project.dispatchEvent(new window.Event("change"));
+    bulk.click();
+    assert.equal(doc.querySelectorAll("[data-workspace-select]:checked").length, 1);
+    project.value = second;
+    project.dispatchEvent(new window.Event("change"));
+    bulk.click();
+    assert.equal(doc.querySelectorAll("[data-workspace-select]:checked").length, 2);
+    bulk.click();
+    assert.equal(doc.querySelectorAll("[data-workspace-select]:checked").length, 1);
+    assert.equal(JSON.parse(doc.querySelector("[data-workspace-select]:checked").dataset.workspaceSelect)[0], first);
+    doc.getElementById("workspace-clear-selection").click();
     doc.querySelectorAll("[data-workspace-select]")[0].click();
     doc.querySelectorAll("[data-workspace-select]")[1].click();
     doc.getElementById("workspace-scope-summary").click();
@@ -120,5 +140,86 @@ test("owner ledger retains hidden selections and confirmation cancels without mu
     assert.equal(dialog.open, false);
     assert.equal(mutations, 0);
     assert.match(doc.getElementById("workspace-selection-summary").textContent, /2 selected.*1 hidden/);
+  } finally { window.close(); }
+});
+
+test("approved Notepad opens as an inbox-first grouped master-detail view", async () => {
+  const owner = "/projects/alpha";
+  const projects = [{ scope: owner, notes: [{ id: "one", text: "First task", status: "pending", createdAt: "2026-11-25T00:00:00Z" }, { id: "two", text: "Second task", status: "done", createdAt: "2026-11-25T01:00:00Z" }], reports: [], handoffs: [] }];
+  const dom = new JSDOM(fs.readFileSync(new URL("../src/notepad/index.html", import.meta.url), "utf8"), {
+    url: "http://localhost/notepad/test?scope=" + encodeURIComponent(owner) + "&route=notepad", runScripts: "outside-only",
+  });
+  const { window } = dom;
+  const doc = window.document;
+  try {
+    window.setInterval = () => 0;
+    window.fetch = async url => ({ ok: true, json: async () => String(url).endsWith("/workspace") ? { projects } : String(url).endsWith("/scopes") ? { scopes: [owner] } : projects[0] });
+    window.eval(fs.readFileSync(new URL("../src/notepad/client.js", import.meta.url), "utf8"));
+    for (let i = 0; i < 8; i++) await new Promise(resolve => setImmediate(resolve));
+    assert.equal(doc.getElementById("workspace-page").hidden, false);
+    assert.equal(doc.getElementById("workspace-title").textContent, "Notepad");
+    assert.equal(doc.getElementById("workspace-inspector").hidden, true);
+    assert.equal(doc.querySelectorAll("#workspace-results > section").length, 2);
+    doc.querySelector("[data-workspace-record]").click();
+    assert.equal(doc.getElementById("workspace-inspector").hidden, false);
+    assert.equal(doc.querySelector("[data-workspace-select]").checked, false);
+    doc.querySelector("#workspace-inspector .detail-close").click();
+    assert.equal(doc.getElementById("workspace-inspector").hidden, true);
+  } finally { window.close(); }
+});
+
+test("project bulk selection rejects oversized batches without partial selection", async () => {
+  const owner = "/projects/large";
+  const projects = [{ scope: owner, notes: Array.from({ length: 101 }, (_, i) => ({
+    id: "note-" + i, text: "Task " + i, status: "pending", createdAt: "2026-11-25T00:00:00Z",
+  })), reports: [], handoffs: [] }];
+  const dom = new JSDOM(fs.readFileSync(new URL("../src/notepad/index.html", import.meta.url), "utf8"), {
+    url: "http://localhost/notepad/test?scope=" + encodeURIComponent(owner) + "&route=notepad",
+    runScripts: "outside-only",
+  });
+  const { window } = dom;
+  const doc = window.document;
+  try {
+    window.setInterval = () => 0;
+    window.fetch = async url => ({
+      ok: true,
+      json: async () => String(url).endsWith("/workspace") ? { projects } :
+        String(url).endsWith("/scopes") ? { scopes: [owner] } : projects[0],
+    });
+    window.eval(fs.readFileSync(new URL("../src/notepad/client.js", import.meta.url), "utf8"));
+    for (let i = 0; i < 8; i++) await new Promise(resolve => setImmediate(resolve));
+    doc.getElementById("workspace-bulk-project").value = owner;
+    doc.getElementById("workspace-bulk-project").dispatchEvent(new window.Event("change"));
+    assert.equal(doc.getElementById("workspace-read-status").textContent, "Workspace loaded");
+    assert.equal(doc.getElementById("workspace-select-project").disabled, false);
+    doc.getElementById("workspace-select-project").click();
+    assert.equal(doc.querySelectorAll("[data-workspace-select]:checked").length, 0);
+    assert.match(doc.getElementById("workspace-project-selection-message").textContent, /100 notes/);
+    assert.equal(doc.getElementById("workspace-select-project").checked, false);
+  } finally { window.close(); }
+});
+
+test("empty workspace offers the current project for its first note", async () => {
+  const owner = "/projects/new-notebook";
+  const dom = new JSDOM(fs.readFileSync(new URL("../src/notepad/index.html", import.meta.url), "utf8"), {
+    url: "http://localhost/notepad/test?scope=" + encodeURIComponent(owner) + "&route=notepad",
+    runScripts: "outside-only",
+  });
+  const { window } = dom;
+  const doc = window.document;
+  try {
+    window.setInterval = () => 0;
+    window.fetch = async url => ({ ok: true, json: async () =>
+      String(url).endsWith("/workspace") ? { projects: [] } :
+      String(url).endsWith("/scopes") ? { scopes: [] } : { notes: [], reports: [], handoffs: [] } });
+    const dialog = doc.getElementById("workspace-note-dialog");
+    dialog.showModal = () => { dialog.open = true; };
+    window.eval(fs.readFileSync(new URL("../src/notepad/client.js", import.meta.url), "utf8"));
+    for (let i = 0; i < 8; i++) await new Promise(resolve => setImmediate(resolve));
+    assert.equal(doc.getElementById("workspace-read-status").textContent, "Workspace loaded");
+    doc.getElementById("workspace-capture").click();
+    assert.equal(doc.getElementById("workspace-note-owner").value, owner);
+    assert.equal(doc.getElementById("workspace-note-text").disabled, false);
+    assert.match(doc.getElementById("workspace-note-owner").selectedOptions[0].textContent, /new notebook/i);
   } finally { window.close(); }
 });

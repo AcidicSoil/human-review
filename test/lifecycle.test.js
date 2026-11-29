@@ -133,6 +133,29 @@ test("closing the tab ends the review and releases the waiting poll with the uns
   assert.equal(page.comments.length, 1, "unsent feedback is kept for the next open");
 });
 
+test("closing a checklist with saved choices reports unsent feedback", async (t) => {
+  const { createChecklistReviewHtml } = await import("../src/checklist-review/generator.js");
+  const file = path.join(tmp, "unsent-checklist.html");
+  const input = { title: "Choices", groups: [{ id: "g", title: "Group", items: [{ id: "a", label: "Alpha" }] }] };
+  fs.writeFileSync(file, createChecklistReviewHtml(input));
+  const { port, token, dispose } = await start(0);
+  t.after(() => dispose());
+  const opened = await open(port, token, file);
+  const browser = await tab(port, opened.sessionId);
+  const saved = await request(port, token, { method: "POST", route: `/api/page/${opened.key}/checklist`, body: {
+    manifest: JSON.stringify({ format: "human-review.checklist/v1", checklist: input }),
+    items: [{ id: "a", checked: true }],
+  } });
+  assert.equal(saved.status, 200);
+  const waiting = poll(port, token, file);
+  await sleep(50);
+  await request(port, token, { method: "POST", route: `/api/session/${opened.sessionId}/away` });
+  browser.close();
+  const answer = await waiting.promise;
+  assert.equal(answer.unsent.checklist, 1);
+  assert.match(answer.next_step, /1 unsent item/);
+});
+
 test("a reload comes back inside the grace and nothing ends", async (t) => {
   const file = htmlFile("reload.html");
   const { port, token, dispose } = await start(0);

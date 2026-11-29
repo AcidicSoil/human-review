@@ -35,6 +35,7 @@ async function open(options = {}) {
   window.fetch = async url => ({
     ok: true, status: 200,
     json: async () => url === "/api/notepad/scopes" ? { scopes: [project] }
+      : url === "/api/notepad/workspace" ? { projects: [{ scope: project, notes, reports, handoffs: [] }] }
       : { notes, reports, handoffs: [] },
   });
   if (options.storage) {
@@ -103,27 +104,32 @@ test("note creation ages stay current without losing exact timestamps", async ()
   }
 });
 
-test("workspace navigation displays derived tasks and live report counts without extra requests", async () => {
+test("workspace navigation displays task and report records in the shared inbox", async () => {
   const dom = await open();
   try {
     const { document } = dom.window;
     const tasks = document.querySelector('[data-route="tasks"]');
-    assert.ok(tasks);
     tasks.click();
+    await flush();
     assert.equal(tasks.getAttribute("aria-current"), "page");
-    assert.equal(document.getElementById("task-pending-count").textContent, "1");
-    assert.equal(document.getElementById("task-done-count").textContent, "1");
-    assert.equal(document.getElementById("tasks-page").hidden, false);
-    assert.equal(document.getElementById("notes-page").hidden, true);
+    assert.equal(document.getElementById("workspace-page").hidden, false);
+    assert.equal(document.querySelectorAll("[data-workspace-record]").length, 2);
+    assert.match(document.getElementById("workspace-results").textContent, /Onboarding copy/);
+    assert.match(document.getElementById("workspace-results").textContent, /Resolved export/);
     document.querySelector('[data-route="reports"]').click();
-    assert.equal(document.getElementById("report-received-count").textContent, "1");
-    assert.equal(document.querySelectorAll(".report-item").length, 1);
-    document.querySelector(".report-item button").click();
-    assert.equal(document.getElementById("notes-page").hidden, false);
-    assert.equal(document.querySelector('[data-view="inbox"]').getAttribute("aria-pressed"), "true");
-  } finally {
-    dom.window.close();
-  }
+    await flush();
+    assert.equal(document.querySelectorAll("[data-workspace-record]").length, 1);
+    document.querySelector("[data-workspace-record]").click();
+    assert.match(document.getElementById("workspace-inspector").textContent, /Fast export/);
+    assert.match(document.getElementById("workspace-inspector").textContent, /Sluggish/);
+    const inspector = document.getElementById("workspace-inspector");
+    assert.equal(inspector.querySelector(".inspector-extra-actions summary"), null);
+    const promote = [...inspector.querySelectorAll("button")].find(button => button.textContent === "Move to Notes");
+    assert.ok(promote);
+    assert.equal(promote.closest("details"), null, "report actions must be directly accessible");
+    assert.equal(inspector.querySelector("#workspace-open-owner").closest("details"), null);
+
+  } finally { dom.window.close(); }
 });
 
 test("settings navigation and display preferences persist without changing notes", async () => {
@@ -141,8 +147,9 @@ test("settings navigation and display preferences persist without changing notes
     document.querySelector('[data-settings-view="workflow"]').click();
     assert.equal(document.getElementById("settings-workflow").hidden, false);
     assert.equal(document.getElementById("settings-notepad").hidden, true);
-    document.querySelector('[data-route="notes"]').click();
-    assert.equal(document.querySelectorAll(".note").length, 1);
+    document.querySelector('[data-route="notepad"]').click();
+    await flush();
+    assert.equal(document.getElementById("workspace-page").hidden, false);
     assert.equal(document.querySelector(".hud").classList.contains("hide-date-rail"), true);
   } finally {
     dom.window.close();
@@ -171,4 +178,95 @@ test("settings previews reflect project records and display preferences", async 
   } finally {
     dom.window.close();
   }
+});
+
+test("filtered selection keeps hidden note selections and theme preference persists", async () => {
+  const dom = await open();
+  try {
+    const { document, Event, localStorage } = dom.window;
+    document.querySelector('[data-filter="all"]').click();
+    const query = document.getElementById("notes-query");
+    query.value = "Onboarding";
+    query.dispatchEvent(new Event("input"));
+    assert.equal(document.querySelectorAll(".note").length, 1);
+    document.getElementById("notes-select-filtered").click();
+    query.value = "Resolved";
+    query.dispatchEvent(new Event("input"));
+    assert.match(document.getElementById("selected-count").textContent, /1 selected · 1 hidden/);
+    document.getElementById("notes-select-filtered").click();
+    document.getElementById("notes-search-reset").click();
+    assert.equal(document.querySelectorAll(".note-choice:checked").length, 2);
+    document.querySelector('[data-route="settings"]').click();
+    const theme = document.getElementById("notepad-theme");
+    theme.value = "dark";
+    theme.dispatchEvent(new Event("change"));
+    assert.equal(document.documentElement.dataset.theme, "dark");
+    assert.equal(JSON.parse(localStorage.getItem("human-review-notepad.ui")).theme, "dark");
+  } finally { dom.window.close(); }
+});
+
+test("every record route uses the shared inbox and sidebar collapse preserves navigation", async () => {
+  const dom = await open();
+  try {
+    const { document } = dom.window;
+    for (const [route, title, count] of [
+      ["notepad", "Notepad", 2], ["tasks", "Tasks", 2], ["inbox", "Issue Inbox", 1],
+      ["reports", "Reports", 1], ["handoffs", "Handoffs", 0], ["workspace", "Activity", 3],
+    ]) {
+      document.querySelector('[data-route="' + route + '"]').click();
+      await flush();
+      assert.equal(document.getElementById("workspace-page").hidden, false, route);
+      assert.equal(document.getElementById("workspace-title").textContent, title);
+      assert.equal(document.querySelectorAll("[data-workspace-record]").length, count);
+      assert.equal(document.getElementById("workspace-inspector").hidden, true);
+    }
+    const toggle = document.getElementById("workspace-sidebar-toggle");
+    toggle.click();
+    assert.equal(document.querySelector(".hud").classList.contains("sidebar-collapsed"), true);
+    assert.equal(document.getElementById("notebook-project-list").hidden, true);
+    assert.equal(toggle.getAttribute("aria-expanded"), "false");
+    document.querySelector('[data-route="settings"]').click();
+    await flush();
+    assert.equal(document.getElementById("settings-page").hidden, false);
+    assert.equal(document.getElementById("notebook-project-list").hidden, true);
+    document.querySelector('#settings-page [data-sidebar-toggle]').click();
+    assert.equal(document.getElementById("notebook-project-list").hidden, false);
+    assert.equal(toggle.getAttribute("aria-expanded"), "true");
+  } finally { dom.window.close(); }
+});
+
+test("Projects disclosure and sidebar collapse are independent", async () => {
+  const dom = await open();
+  try {
+    const { document } = dom.window;
+    document.querySelector('button[data-route="notepad"]').click();
+    await flush();
+    const projects = document.getElementById("notebook-project-list");
+    const toggle = document.getElementById("projects-toggle");
+    const sidebar = document.getElementById("sidebar-brand-toggle");
+    assert.ok(toggle && sidebar);
+    assert.equal(projects.hidden, false);
+    toggle.click();
+    assert.equal(toggle.getAttribute("aria-expanded"), "false");
+    assert.equal(projects.hidden, true);
+    assert.equal(document.getElementById("workspace-scope-filter").hidden, false);
+    assert.equal(document.querySelector(".hud").classList.contains("sidebar-collapsed"), false);
+    sidebar.click();
+    assert.equal(sidebar.getAttribute("aria-expanded"), "false");
+    assert.equal(toggle.hidden, true);
+    document.querySelector('button[data-route="settings"]').click();
+    await flush();
+    sidebar.click();
+    assert.equal(sidebar.getAttribute("aria-expanded"), "true");
+    assert.equal(toggle.hidden, false);
+    assert.equal(toggle.getAttribute("aria-expanded"), "false");
+    assert.equal(projects.hidden, true);
+    toggle.click();
+    assert.equal(projects.hidden, false);
+    assert.equal(toggle.getAttribute("aria-expanded"), "true");
+    document.querySelector('button[data-route="notepad"]').click();
+    await flush();
+    assert.equal(projects.hidden, false);
+    assert.equal(document.getElementById("workspace-scope-filter").hidden, false);
+  } finally { dom.window.close(); }
 });

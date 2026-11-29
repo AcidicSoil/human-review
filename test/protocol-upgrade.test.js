@@ -80,7 +80,7 @@ test("the new CLI replaces a verified older protocol server without lock deadloc
   assert.equal(opened.status, 200);
   const destination = new URL((await opened.json()).path, base);
   assert.equal(destination.searchParams.get("scope"), root);
-  assert.equal(destination.searchParams.get("route"), "workspace");
+  assert.equal(destination.searchParams.get("route"), "notepad");
   const page = await fetch(destination);
   assert.equal(page.status, 200);
   assert.match(await page.text(), /id="workspace-scope-panel"/);

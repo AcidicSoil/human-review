@@ -79,7 +79,7 @@ try{
      await open();await c('Input.insertText',{text:'deep-notebook'});assert.equal(await ev('document.querySelectorAll("#workspace-scopes [data-owner]").length'),1);assert.equal(await ev('document.querySelector("#workspace-scopes [data-owner]").dataset.owner'),longOwner);assert.equal(await count(),80);assert.match(await ev('document.querySelector("#workspace-scope-count").textContent'),/hidden/);await shot('scope-long-path');await click('#workspace-scope-clear-search');await c('Input.insertText',{text:'no-match-xyz'});assert.match(await ev('document.querySelector("#workspace-scopes").textContent'),/No matching/);assert.equal(await count(),80);await shot('scope-no-match');await click('#workspace-scope-clear-search');assert.equal(await active(),'workspace-scope-search');assert.equal(await ev('document.querySelectorAll("#workspace-scopes [data-owner]").length'),20);
    });
    await run('T4 hidden record selection and filters survive',async()=>{
-     await reset();await click('#workspace-query');await c('Input.insertText',{text:'Review'});await click('#workspace-sort');await key('End',35);await key('Enter',13);await click('#workspace-group');await key('End',35);await key('Enter',13);
+     await reset();await click('#workspace-query');await c('Input.insertText',{text:'Review'});
      const owner='/projects/abpt';const k=await ev('[...document.querySelectorAll("[data-workspace-select]")].find(e=>JSON.parse(e.dataset.workspaceSelect)[0]==="/projects/abpt").dataset.workspaceSelect');
      await click('[data-workspace-select='+JSON.stringify(k)+']');await click('[data-workspace-record='+JSON.stringify(k)+']');const before=await state();assert.equal(before.inspected,k);assert.match(before.ledger,/1 selected/);
      await open();await c('Input.insertText',{text:'/work/human-review'});await click(sel('only','/work/human-review'));const hidden=await state();assert.match(hidden.ledger,/1 hidden/);assert.deepEqual(hidden.filter,before.filter);assert.equal(hidden.owner,before.owner);await reset();const after=await state();assert.match(after.ledger,/1 selected/);assert.equal(await ev('document.querySelector('+JSON.stringify('[data-workspace-select='+JSON.stringify(k)+']')+').checked'),true);assert.deepEqual(after.filter,before.filter);assert.equal(after.owner,before.owner);r.observations.context={before,hidden,after,originalInspectionRestored:after.inspected===k};assert.equal(after.inspected,k,'committed scope round trip restores inspection');
@@ -125,7 +125,6 @@ try{
      await reset();await c('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
      await open();assert.equal(await ev('document.querySelector("#workspace-scope-panel").getAnimations().length'),0);await close();
      await c('Emulation.setEmulatedMedia',{features:[]});
-     await click('#workspace-kind');await key('Home',36);await key('Enter',13);
      const prior=await ev('document.querySelector("#workspace-kind").value');
      await click('[data-route=handoffs]');await wait('document.querySelector("#workspace-kind").value==="handoffs"');
      await click('[data-route=workspace]');await wait('document.querySelector("#workspace-kind").value==='+JSON.stringify(prior));

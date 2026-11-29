@@ -71,7 +71,7 @@ export function createNotepadRoute({ token, viewToken }) {
     if (route === "/api/notepad/open" && req.method === "GET") {
       try {
         notepad().list(scope);
-        json(res, 200, { path: "/notepad/" + viewToken + "?scope=" + encodeURIComponent(scope) + "&route=workspace" });
+        json(res, 200, { path: "/notepad/" + viewToken + "?scope=" + encodeURIComponent(scope) + "&route=notepad" });
       } catch (error) {
         badInput(error, res, json);
       }

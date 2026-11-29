@@ -446,7 +446,9 @@ async function notesCommand(args) {
     throw new Error(payload.error || "Notepad request failed (" + result.status + ").");
   }
   if (action === "open") {
-    const url = "http://127.0.0.1:" + server.port + payload.path;
+    const destination = new URL(payload.path, "http://127.0.0.1:" + server.port);
+    if (destination.searchParams.get("route") === "workspace") destination.searchParams.set("route", "notepad");
+    const url = destination.href;
     const activation = await request(server, {
       method: "POST", path: "/api/notepad/window/activate" + query,
     });

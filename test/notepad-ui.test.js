@@ -292,6 +292,15 @@ test("notes and issue reports start collapsed and preserve independently opened 
     assert.equal(doc.activeElement, afterRefresh[1].querySelector("summary"),
       "refresh restores disclosure keyboard focus");
     assert.equal(afterRefresh[0].open, false);
+    afterRefresh[1].querySelector(".note-summary").click();
+    afterRefresh[0].querySelector(".note-summary").click();
+    await flush();
+    assert.equal(afterRefresh[0].open, true);
+    afterRefresh[1].querySelector(".note-summary").click();
+    await flush();
+    assert.equal(afterRefresh[0].open, false, "opening a record replaces the inspector");
+    assert.equal(afterRefresh[1].open, true);
+
 
     doc.querySelector('[data-view="inbox"]').click();
     let inbox = doc.querySelector(".note-disclosure");

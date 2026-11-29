@@ -64,11 +64,11 @@ try{
  for(let i=0;i<80;i++){if(await ev('document.querySelectorAll("[data-workspace-record]").length===25'))break;await sleep(75)}
  assert.equal(await ev('document.querySelectorAll("[data-workspace-record]").length'),25);
  assert.match(await ev('document.querySelector("#workspace-inspector").textContent'),/Capture regression/);
- assert.equal(await ev('document.querySelector("#workspace-inspector strong").textContent'),'Capture regression');
- await click('#workspace-inspector button:nth-of-type(2)');
+ assert.match(await ev('document.querySelector("#workspace-inspector h2").textContent'),/Capture regression/);
+ await click('#workspace-inspector .inspector-header button:nth-of-type(2)');
  await ev('(()=>{const e=document.querySelector("#workspace-note-text");e.value="Edited regression";e.dispatchEvent(new Event("input"));})()');
  await click('#workspace-note-close');
- await click('#workspace-inspector button:nth-of-type(2)');
+ await click('#workspace-inspector .inspector-header button:nth-of-type(2)');
  assert.equal(await ev('document.querySelector("#workspace-note-text").value'),'Edited regression');
  await click('#workspace-note-save');
  for(let i=0;i<80;i++){if(await ev('document.querySelector("#workspace-inspector").textContent.includes("Edited regression")'))break;await sleep(75)}
@@ -106,17 +106,21 @@ try{
  await button("View source note");
  await wait('[...document.querySelectorAll("#workspace-inspector button")].some(b=>b.textContent==="Done")');
  await field('workspace-query','Edited regression');
+ await click('button[data-route=settings]');
+ await click('[data-settings-view=views]');
  await field('workspace-group','none');
  await field('workspace-sort','title');
  await field('workspace-view-name','Verification saved view');
  await click('#workspace-save-view button[type=submit]');
- await wait('document.querySelector("#workspace-read-status").textContent.includes("Saved view:")');
+ await wait('document.querySelector("#workspace-view-status").textContent.includes("Saved view:")');
  const oldPort=app.port;
  app.dispose();app.server.close();
  app=await start(0);
  assert.notEqual(app.port,oldPort);
  await c('Page.navigate',{url:'http://127.0.0.1:'+app.port+'/notepad/'+app.viewToken+'?scope='+encodeURIComponent(owner)+'&route=workspace'});
  await wait('document.querySelectorAll("[data-workspace-record]").length===26');
+ await click('button[data-route=settings]');
+ await click('[data-settings-view=views]');
  await field('workspace-saved-views','Verification saved view');
  await click('#workspace-restore-view');
  assert.equal(await ev('document.querySelector("#workspace-query").value'),'Edited regression');
