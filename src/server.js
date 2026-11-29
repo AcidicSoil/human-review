@@ -796,6 +796,7 @@ export function createServer() {
   const brandAssets = Object.fromEntries(["light", "dark"].flatMap(theme => brandFiles.map(file =>
     ["/hr-brand/" + theme + "/" + file, ["../assets/web/" + theme + "/" + file, null]])));
   const STATIC = {
+    "/review-theme.css": ["review-theme.css", null],
     ...brandAssets,
     "/chrome.css": ["chrome.css", null],
     "/chrome.js": ["chrome-client.js", CORS],

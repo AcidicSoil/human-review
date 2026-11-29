@@ -1765,6 +1765,11 @@ function boot() {
     if (event.source !== window.parent || event.origin !== CHROME_ORIGIN) return;
     const msg = event.data || {};
     switch (msg.type) {
+      case "hr:theme":
+        if (document.documentElement.dataset.hrOwnedTheme === "markdown") {
+          document.documentElement.dataset.theme = msg.theme === "dark" ? "dark" : "light";
+        }
+        break;
       case "eh:anchors":
         reanchor(msg.comments || []);
         break;

@@ -28,8 +28,8 @@ test("review ids are stable slugs", () => {
   assert.equal(slugifyReviewId(""), "section");
 });
 
-test("review surfaces avoid plain white backgrounds", () => {
-  assert.match(REVIEW_CSS, /--hr-bg:\s*#11161d/);
+test("review surfaces use shared semantic colors", () => {
+  assert.match(REVIEW_CSS, /--hr-bg:\s*var\(--background\)/);
   assert.match(REVIEW_CSS, /\.hr-sidebar/);
   assert.match(REVIEW_CSS, /\.hr-format-toolbar/);
   assert.doesNotMatch(REVIEW_CSS, /background:\s*(?:#fff(?:fff)?|white)\b/i);

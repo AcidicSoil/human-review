@@ -349,7 +349,7 @@ function mountInlineBlockEditor() {
 }
 
 if (typeof document !== "undefined") {
-  const start = () => queueMicrotask(mountInlineBlockEditor);
+  const start = () => { if (!document.body?.hasAttribute("data-session")) queueMicrotask(mountInlineBlockEditor); };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start, { once: true });
   else start();
 }

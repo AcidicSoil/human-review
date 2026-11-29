@@ -1138,6 +1138,7 @@ $("theme").addEventListener("click", () => {
 
 function applyTheme(dark) {
   document.documentElement.dataset.theme = dark ? "dark" : "light";
+  syncReviewTheme();
   const button = $("theme");
   button.textContent = dark ? "☀" : "☾";
   button.title = dark ? "Switch chrome to light" : "Switch chrome to dark";
@@ -1242,3 +1243,29 @@ function connect() {
   await loadPage(bootstrap.key);
   connect();
 })();
+
+function syncReviewTheme() {
+  const page = state.page;
+  if (!page || !(page.markdown || page.checklist || ["planning", "loa"].includes(page.reviewMode))) return;
+  toFrame({ type: "hr:theme", theme: document.documentElement.dataset.theme });
+}
+frame.addEventListener("load", syncReviewTheme);
+const splitter = document.getElementById("feedback-resize");
+let railWidth = 400;
+try { railWidth = Number(localStorage.getItem("human-review:rail-width")) || 400; } catch {}
+function persistRailWidth() {
+  try { localStorage.setItem("human-review:rail-width", String(railWidth)); } catch {}
+}
+function setRailWidth(value) {
+  railWidth = Math.round(Math.max(280, Math.min(720, window.innerWidth - 320, value)));
+  document.documentElement.style.setProperty("--rail-w", railWidth + "px");
+  splitter.setAttribute("aria-valuenow", String(railWidth));
+  splitter.setAttribute("aria-valuemax", String(Math.max(280, Math.min(720, window.innerWidth - 320))));
+}
+setRailWidth(railWidth);
+window.addEventListener("resize", () => setRailWidth(railWidth));
+let drag = null;
+splitter.addEventListener("pointerdown", e => { if(e.button!==0)return; drag={x:e.clientX,width:railWidth};splitter.setPointerCapture(e.pointerId);e.preventDefault(); });
+splitter.addEventListener("pointermove", e => { if(drag)setRailWidth(drag.width+drag.x-e.clientX); });
+for(const type of ["pointerup","pointercancel","lostpointercapture"]) splitter.addEventListener(type,()=>{drag=null;persistRailWidth();});
+splitter.addEventListener("keydown", e=>{const delta=e.shiftKey?64:16;const value=e.key==="ArrowLeft"?railWidth+delta:e.key==="ArrowRight"?railWidth-delta:e.key==="Home"?280:e.key==="End"?720:null;if(value===null)return;e.preventDefault();setRailWidth(value);persistRailWidth();});
