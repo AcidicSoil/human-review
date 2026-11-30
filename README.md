@@ -4,7 +4,9 @@ Edit HTML and Markdown files directly, leave comments like a Google Doc, and sen
 
 [Read the full launch post](https://creatoreconomy.so/p/use-my-human-review-skill-to-edit-html-markdown-visually)
 
-https://github.com/user-attachments/assets/7cab09c9-eaa0-4e8b-984d-2925e810b5c2
+![Human Review: cross-project Notepad with record details](design-ref/current/notepad.png)
+
+[Original upstream launch demo](https://github.com/user-attachments/assets/7cab09c9-eaa0-4e8b-984d-2925e810b5c2)
 
 This fork is maintained and distributed by **AcidicSoil**. The original Human Review project was created by Peter Yang; the upstream MIT copyright and license are preserved in [`LICENSE`](LICENSE).
 
@@ -135,6 +137,10 @@ their wording. Use the project filter, search, and Refresh to review the queue.
 Clearing a flag does not submit an approval, send a handoff, or wake an agent.
 
 ### Artifacts
+
+![Artifacts gallery with registered reviews and image previews](design-ref/current/artifacts.png)
+
+[Focused artifact viewer with source context and comments](design-ref/current/artifact-viewer.png)
 
 Open **Artifacts** from the Notepad sidebar to browse existing review
 targets and explicitly registered files. The gallery supports date groups,
@@ -285,11 +291,26 @@ is stored separately at `~/.human-review/notepad.json` (or inside
 sessions. This MVP is a local browser window, not an overlay injected directly
 into a chat product.
 
-![Compact Notepad HUD](design-ref/notepad-hud.png)
+### Current workspace views
 
-[Editable Notepad HUD frame in FigCraft](design-ref/human-review-ui-concepts.figcraft) · [FigCraft rendering](design-ref/notepad-hud.figcraft.png) · [Cross-project bug-report prototype](design-ref/notepad-cross-project-reports.figcraft) ([preview](design-ref/notepad-cross-project-overview.png))
+![Needs you: explicit approvals, questions, and decisions](design-ref/current/needs-you.png)
+
+[Notepad in dark mode](design-ref/current/notepad-dark.png) ·
+[Issue Inbox](design-ref/current/issue-inbox.png) ·
+[Handoffs](design-ref/current/handoffs.png) ·
+[Settings](design-ref/current/settings.png)
+
+Screenshots use isolated sample projects and records, captured from the running
+application at 1920 × 1080. The original [editable FigCraft design](design-ref/human-review-ui-concepts.figcraft)
+and [cross-project bug-report prototype](design-ref/notepad-cross-project-reports.figcraft)
+remain available as historical design references.
 
 ## Ordinary HTML, Markdown, and localhost review
+
+![Ordinary HTML review with the shared feedback inspector](design-ref/current/html.png)
+
+[Markdown review](design-ref/current/markdown.png) ·
+[Localhost review](design-ref/current/localhost.png)
 
 Open an HTML or Markdown file:
 
@@ -320,6 +341,11 @@ All annotations remain review feedback and are applied by the agent alongside
 the edited content or selected options.
 
 ## Checklist & Questionnaire Review
+
+![Grouped checklist with native selections and review feedback](design-ref/current/checklist.png)
+
+[Questionnaire review](design-ref/current/questionnaire.png) ·
+[Checklist in dark mode](design-ref/current/checklist-dark.png)
 
 Use `human-review-checklist` for grouped checkbox selections **or** multiple-choice
 questionnaires. Both are distinct from Notepad and LOA Review. Existing
@@ -455,15 +481,11 @@ drag and keyboard reordering, skill attachment, live comments, offline exports,
 and existing agent feedback remain available. The three panels scroll
 independently on desktop and stack on narrow screens.
 
-![Action-first LOA workbench with 145 actions and 372 available skills](design-ref/human-review-loa-workbench.png)
+![Action-first LOA workbench with action tree, resource inspector, and feedback](design-ref/current/loa.png)
 
-![Optional resource inspector and nested action tree demo](design-ref/human-review-resource-tree-workbench.png)
-
-The [editable FigCraft prototype](design-ref/human-review-ui-concepts.figcraft)
-includes current LOA inspector states for **Sources**, **Workflows**, **None**,
-**Plugins**, **Skills**, and **Skill libraries**, alongside preserved
-historical LOA, DOM and Planning concepts.
-[View all six latest screens](design-ref/human-review-loa-inspector-modes.png).
+[LOA in dark mode](design-ref/current/loa-dark.png) ·
+[Historical LOA inspector concepts](design-ref/human-review-loa-inspector-modes.png) ·
+[Editable FigCraft prototype](design-ref/human-review-ui-concepts.figcraft).
 
 
 ## LOA component review
@@ -534,6 +556,10 @@ HTML** retains the editable review state and selected inspector view.
 
 ## Planning review artifacts
 
+![Planning review with section actions, navigation, and feedback](design-ref/current/planning.png)
+
+[Planning in dark mode](design-ref/current/planning-dark.png)
+
 Large plans, specs, PRDs, roadmaps, and implementation proposals generate one standalone editable HTML artifact.
 
 From an installed package:
@@ -595,9 +621,9 @@ The PRD export preserves normal document structure such as headings, paragraphs,
 
 ### Artifact appearance
 
-Planning artifacts avoid plain white/light primary surfaces. The page, editor canvas, section cards, controls, sidebar, and discussion surfaces use toned darker backgrounds so the review surface does not look like a white document on a white page.
-
-This is a visual constraint, not a separate “dark-only planning” product mode.
+Planning artifacts use the shared Human Review light and dark themes, including
+the editor canvas, section controls, navigation, and discussion surfaces.
+The native editor and export behavior are unchanged by theme selection.
 
 ## Passing a reviewed plan back to an agent
 
