@@ -16,7 +16,7 @@ test("groups are durable, scoped, atomic and independent of lifecycle", async t 
   const handoff=store.send(a,[first.id]);
   const server=await start(0);t.after(()=>server.dispose());
   const call=async(scope, method="GET", body, suffix="/groups", auth=true)=>{
-    const r=await fetch("http://127.0.0.1:"+server.port+"/api/notepad"+suffix+"?scope="+encodeURIComponent(scope),{method,headers:{...(auth?{"x-human-review-token":server.token}:{}),...(body?{"content-type":"application/json"}:{})},...(body?{body:JSON.stringify(body)}:{})});
+    const r=await fetch("http://127.0.0.1:"+server.port+"/api/notepad"+suffix+"?scope="+encodeURIComponent(scope),{method,headers:{...(auth?{"x-human-review-token":server.token,"x-human-review-decision":server.humanToken}:{}),...(body?{"content-type":"application/json"}:{})},...(body?{body:JSON.stringify(body)}:{})});
     return {status:r.status,body:await r.json()};
   };
   assert.equal((await call(a,"GET",null,"/groups",false)).status,401);

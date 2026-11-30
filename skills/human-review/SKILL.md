@@ -233,6 +233,7 @@ human-review notes reports --scope /actual/repo         # issue inbox first
 human-review notes inbox --scope /actual/repo           # user-sent handoffs
 human-review notes list --scope /actual/repo            # promoted reports and notes
 human-review notes open                                 # user-facing HUD
+human-review notes submissions                           # inspect admission state
 human-review notes add "<eligible unfinished user obligation>" --scope /actual/repo
 human-review notes edit <id> "Revised parser note"        # revise existing note
 human-review notes report <id> --to /path/to/tool --expected "Expected" --actual "Failed" --steps "Reproduce"

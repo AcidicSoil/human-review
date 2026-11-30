@@ -468,7 +468,7 @@ export class NotepadStore {
     const previousIntents = this.sendIntents[scope];
     const existed = this.notebooks.has(scope);
     this.notebooks.add(scope);
-    if (prepared) this.sendIntents[scope] = pending.filter(intent => intent.operationId !== operationId);
+    if (prepared) this.sendIntents[scope] = this.pendingSends(scope).filter(intent => intent.operationId !== operationId);
     this.handoffs[scope] = [...this.outbox(scope), handoff];
     try { this.save(); }
     catch (error) {

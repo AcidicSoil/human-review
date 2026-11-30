@@ -61,7 +61,7 @@ test("owner-required capture and stale revision checks preserve existing notes",
   t.after(() => server.dispose());
   const request = async (method, scope, body, id = "") => {
     const res = await fetch("http://127.0.0.1:" + server.port + "/api/notepad" + id + "?scope=" + encodeURIComponent(scope), {
-      method, headers: { "x-human-review-token": server.token, "content-type": "application/json" },
+      method, headers: { "x-human-review-token": server.token, "x-human-review-decision": server.humanToken, "content-type": "application/json" },
       ...(body ? { body: JSON.stringify(body) } : {}),
     });
     return { status: res.status, body: await res.json() };
@@ -124,7 +124,7 @@ test("prepared deliveries survive server restart, snapshot edits and acknowledgm
   t.after(() => server.dispose());
   const request = async (method, suffix, body) => {
     const res = await fetch("http://127.0.0.1:" + server.port + "/api/notepad" + suffix + "?scope=" + encodeURIComponent(owner), {
-      method, headers: { "x-human-review-token": server.token, "content-type": "application/json" },
+      method, headers: { "x-human-review-token": server.token, "x-human-review-decision": server.humanToken, "content-type": "application/json" },
       ...(body ? { body: JSON.stringify(body) } : {}),
     });
     return { status: res.status, body: await res.json() };
@@ -192,7 +192,7 @@ test("attention is explicit, validated and independent of task completion", asyn
   t.after(() => server.dispose());
   const request = async (method, body, id = "") => {
     const response = await fetch("http://127.0.0.1:" + server.port + "/api/notepad" + id + "?scope=" + encodeURIComponent(owner), {
-      method, headers: { "x-human-review-token": server.token, "content-type": "application/json" },
+      method, headers: { "x-human-review-token": server.token, "x-human-review-decision": server.humanToken, "content-type": "application/json" },
       ...(body ? { body: JSON.stringify(body) } : {}),
     });
     return { status: response.status, body: await response.json() };
