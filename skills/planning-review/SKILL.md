@@ -21,6 +21,8 @@ node "$SKILLS_ROOT/human-review/human-review-plan.mjs" path/to/plan.md path/to/p
 
 The output path is optional. Keep the artifact self-contained and offline-capable.
 
+Use the bundled generator and shared light and dark themes; do not recreate the editor or force a dark-only canvas.
+
 When the local `human-review` command is available, generate with
 `--no-open`, then run `human-review path/to/plan.review.html` and
 `human-review poll path/to/plan.review.html`. The agent receives

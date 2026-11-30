@@ -172,19 +172,20 @@ instantly whether feedback is already waiting, without blocking.
 Only after the human-review-notepad admission gate passes, save an
 unfinished user obligation with
 \`npx -y human-review notes add "eligible unfinished user obligation" --scope /repo\`, or revise existing work with
-\`npx -y human-review notes edit <id> "revised text"\`. The HUD supports
-inline Edit, Save and Cancel. Saved notes scroll inside a bounded,
-keyboard-focusable list without growing the page; refresh preserves position.
-Notes and incoming issue reports start collapsed. Activate their summary to
-show full Markdown and controls; expanded cards stay open through refresh.
-The responsive HUD includes Tasks and Reports views over existing project
-notes/issues, plus browser-local Settings. Dates are shown beside note cards,
-and tag chips beneath note titles. These routes never create extra agent
-work queues or browser windows.
-Each note shows a short ID; use the HUD's Copy ID control for its full UUID,
-or Copy Ref for a plain-text reference with full UUID and project scope.
-CLI operations always use the full UUID plus \`--scope /project/path\`.
-Edits preserve note identity/status and do not resend existing handoffs.
+\`npx -y human-review notes edit <id> "revised text"\`. The HUD uses a cross-project master-detail list and record inspector.
+Select a record to inspect Markdown, status and actions. Project filters and
+search do not clear hidden selections. The sidebar includes Activity,
+Notepad, Needs you, Issue Inbox, Tasks, Reports, Handoffs, Reviews, Artifacts
+and Settings. Copy ID or Ref for the full UUID and scope. Edits preserve
+record identity and sent handoffs. Settings holds display preferences.
+Use Needs you for eligible blocked obligations with
+\`notes attention <id> <approval|question|decision> --scope /repo\`;
+clear with \`notes attention <id> none --scope /repo\`.
+Register relevant evidence in Artifacts with
+\`notes attach <file> --scope /repo\`, optionally with
+\`--note <id>\`, \`--report <id>\` or \`--handoff <id>\`.
+These are live file references. Pins, archives and gallery comments do not
+send feedback or complete notes. Use the native editor for annotations and Send.
 Open the HUD with \`npx -y human-review notes open\`.
 Notes default to the Git repository root,
 or the current directory outside Git. \`HUMAN_REVIEW_DEFAULT_SCOPE\` selects a

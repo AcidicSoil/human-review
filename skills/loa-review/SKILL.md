@@ -43,6 +43,8 @@ Set `SKILLS_ROOT` to the parent directory of this skill directory, then generate
 node "$SKILLS_ROOT/human-review/human-review-loa.mjs" path/to/loa.json path/to/loa.loa.review.html
 ```
 
+Use the bundled generator and shared light and dark themes; preserve the native action tree, resource inspector and feedback behavior.
+
 The bundled runner resolves the Codex plugin catalog only when `catalog`, `resourceSources`, and `resourceManifest` are all absent. Open/return the self-contained artifact for review.
 
 When a local `human-review` session is available, prefer the live agent feedback loop:

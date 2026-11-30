@@ -168,9 +168,11 @@ Do not treat the PRD export as a replacement for the reviewed HTML when unresolv
 
 ## Artifact appearance
 
-Avoid plain white/light review canvases. Use darker or otherwise toned surfaces for the page, editor, cards, controls, and comment/discussion areas so the final artifact does not present as a white document on a white page.
-
-This is **not** a requirement to describe the product as "dark-only" and it is not a reason to create a separate dark-mode workflow. It is simply a visual constraint on generated review artifacts: do not use plain white/light backgrounds as the primary surfaces.
+Use the canonical Human Review generator and shared light and dark themes. The
+review shell owns the theme and resizable feedback inspector; generated
+Planning, LOA, Checklist and Questionnaire surfaces follow the selected
+theme. Preserve original styling of arbitrary HTML and localhost pages.
+Do not recreate review controls or enforce a separate dark-only design.
 
 ## Applying a reviewed planning artifact
 
@@ -249,18 +251,27 @@ One registered HUD serves all projects. The CLI reuses/focuses that window even
 when requesting another project notebook, and reserves launches globally so
 simultaneous agents cannot spawn duplicate HUDs. Browser/OS focus restrictions
 may require the user to foreground the existing window manually.
-The HUD persists notes and refreshes while visible. Saved notes scroll
-inside a bounded, keyboard-focusable list without growing the page; refresh
-preserves its scroll position. Note and Issue Inbox cards start collapsed;
-activate each summary to reveal Markdown and controls. Expanded cards retain
-their state through refresh. Each note displays a short ID, with **⧉ ID** to
-copy the full UUID and **⧉ Ref** to copy its UUID and project scope. These are
-plain-text references, not links; CLI actions require the full UUID and
-`--scope /project/path`, never the short ID. Edit a note inline with
-**Edit → Save** (or **Cancel**), or use `notes edit <id> <text>` from the CLI.
-Editing preserves its ID, author, status and creation timestamp, and does not
-alter or resend existing handoffs. Its project selector
-switches between saved notebook scopes in the same window, retaining drafts.
+The HUD defaults to the cross-project Notepad master-detail workspace. Select
+a record to inspect its Markdown, source, status and actions. Project filters,
+search and selection operate within the same window. The sidebar exposes
+Activity, Notepad, Needs you, Issue Inbox, Tasks, Reports, Handoffs, Reviews,
+Artifacts and Settings. The project list and sidebar collapse independently;
+the list and inspector are resizable. Use Settings for light and dark themes
+and display preferences. Each note's **⧉ ID** and **⧉ Ref** copy its full UUID
+and project scope; use both for CLI operations. **Edit note** preserves record
+identity and sent handoffs.
+
+Use **Needs you** only for eligible unfinished work requiring explicit user
+input: `notes attention <id> <approval|question|decision> --scope /repo`.
+Clear the flag with `notes attention <id> none --scope /repo`; this neither
+completes the note nor sends feedback.
+Use **Artifacts** to browse registered reviews and explicit file evidence.
+Register with `human-review notes attach <file> --scope /repo`, optionally
+`--note <id>`, `--report <id>` or `--handoff <id>`. Use the exact owner scope.
+Files are live references, not immutable snapshots; preserve originals when
+version identity matters. Pin, archive and local gallery comments are separate
+from task status and agent feedback. Open the native editor for annotations
+and explicit Send. Do not crawl files or use artifacts to bypass the admission gate.
 To move selected notes, check their boxes, press **Move**, choose an existing
 destination notebook, and confirm **Move here**. **Move all** moves every note
 in the current notebook regardless of selection, completion status, or filter.

@@ -1,3 +1,4 @@
+import { REVIEW_THEME, REVIEW_THEME_SCRIPT } from "./review-theme.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
@@ -18,52 +19,62 @@ const sectionsFor = input => Array.isArray(input.questions)
   }))
   : input.groups.map(group => ({ ...group, type: "multiple" }));
 
-export const CHECKLIST_CSS = `
-:root { color-scheme: dark; font-family: ui-sans-serif, system-ui, sans-serif; background: #101720; color: #eaf1fb; }
+export const CHECKLIST_CSS = `${REVIEW_THEME}
+
+:root {  font-family: ui-sans-serif, system-ui, sans-serif; background: var(--background); color: var(--foreground); }
 * { box-sizing: border-box; }
 body { margin: 0; padding: clamp(1rem, 3vw, 2.5rem); }
 main { margin-inline: auto; max-width: 860px; }
-header { padding-block: .75rem 1.25rem; border-bottom: 1px solid #475a70; }
+header { padding-block: .75rem 1.25rem; border-bottom: 1px solid var(--border); }
 h1 { margin: .5rem 0; font-size: clamp(1.5rem, 3vw, 2.25rem); }
-.eyebrow { color: #a8c8f3; font-weight: 700; font-size: .8rem; letter-spacing: .08em; }
-.intro, .hint, footer { color: #c6d4e7; line-height: 1.55; }
+.eyebrow { color: var(--primary); font-weight: 700; font-size: .8rem; letter-spacing: .08em; }
+.intro, .hint, footer { color: var(--muted-foreground); line-height: 1.55; }
 .hint, footer { font-size: .875rem; }
 .checklist { display: grid; gap: 1.25rem; padding-block: 1.5rem; }
-fieldset { min-width: 0; padding: 1rem; margin: 0; border: 1px solid #465e78; border-radius: 12px; background: #172435; }
-legend { padding-inline: .5rem; color: #f4f7ff; font-size: 1.1rem; font-weight: 700; }
+fieldset { min-width: 0; padding: 1rem; margin: 0; border: 1px solid var(--border); border-radius: 12px; background: var(--card); }
+legend { padding-inline: .5rem; color: var(--foreground); font-size: 1.1rem; font-weight: 700; }
 .options { display: grid; gap: .6rem; }
 .group-actions { display: flex; justify-content: end; margin: -.25rem 0 .75rem; }
 .option-row { display: flex; align-items: center; gap: .65rem; min-width: 0; }
 .option { flex: 1; min-width: 0; display: flex; align-items: center; gap: 1rem; min-height: 3rem; padding: .85rem 1rem;
-  border: 1px solid #45617e; border-radius: 9px; background: #22334a; cursor: pointer; }
-.option:hover { border-color: #91bbef; }
-.option:has(input:checked) { border-color: #9dc8ff; background: #2b4e75; }
-.option:focus-within { outline: 2px solid #96c4ff; outline-offset: 2px; }
-.option input { flex: none; inline-size: 1.3rem; block-size: 1.3rem; accent-color: #7fb6ff; cursor: pointer; }
+  border: 1px solid var(--border); border-radius: 9px; background: var(--card); cursor: pointer; }
+.option:hover { border-color: var(--primary); }
+.option:has(input:checked) { border-color: var(--primary); background: var(--selection); }
+.option:focus-within { outline: 2px solid var(--ring); outline-offset: 2px; }
+.option input { flex: none; inline-size: 1.3rem; block-size: 1.3rem; accent-color: var(--primary); cursor: pointer; }
 .option-copy { display: grid; gap: .2rem; min-width: 0; overflow-wrap: anywhere; }
 .option-title { font-weight: 650; }
-.option-description { color: #cfdeef; line-height: 1.45; font-size: .875rem; }
-.question-hint { color: #bdd0e7; font-size: .86rem; margin: -.25rem 0 .85rem; }
-.question-number { color: #a8c8f3; margin-right: .4rem; }
+.option-description { color: var(--muted-foreground); line-height: 1.45; font-size: .875rem; }
+.question-hint { color: var(--muted-foreground); font-size: .86rem; margin: -.25rem 0 .85rem; }
+.question-number { color: var(--primary); margin-right: .4rem; }
 .question-nav { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; padding: 0 0 1.25rem; }
-.question-progress { margin: 0; color: #a8c8f3; font-size: .9rem; font-weight: 650; }
+.question-progress { margin: 0; color: var(--primary); font-size: .9rem; font-weight: 650; }
 .question-actions { display: flex; gap: .65rem; }
-.question-actions button { min-height: 2.75rem; padding: .65rem 1.25rem; border: 1px solid #5d81ad;
-  border-radius: 9px; background: #293c55; color: #eaf1fb; cursor: pointer; font: inherit; }
-.question-actions button:last-child { background: #2b4e75; border-color: #91bbef; }
-.question-actions button:hover { border-color: #b6d6ff; }
-.question-actions button:focus-visible { outline: 2px solid #96c4ff; outline-offset: 2px; }
-.question-complete { padding: 1.5rem; border: 1px solid #465e78; border-radius: 12px; background: #172435; }
+.question-actions button { min-height: 2.75rem; padding: .65rem 1.25rem; border: 1px solid var(--border);
+  border-radius: 9px; background: var(--muted); color: var(--foreground); cursor: pointer; font: inherit; }
+.question-actions button:last-child { background: var(--selection); border-color: var(--primary); }
+.question-actions button:hover { border-color: var(--primary); }
+.question-actions button:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.question-complete { padding: 1.5rem; border: 1px solid var(--border); border-radius: 12px; background: var(--card); }
 .question-complete h2 { margin-top: 0; }
 [hidden] { display: none !important; }
-.annotate { flex: none; min-height: 2.75rem; padding: .6rem .85rem; color: #e3efff;
-  background: #293c55; border: 1px solid #5d81ad; border-radius: 8px; cursor: pointer; font: inherit; font-size: .875rem; }
-.annotate:hover { background: #35547a; border-color: #97c5ff; }
-.annotate:focus-visible { outline: 2px solid #96c4ff; outline-offset: 2px; }
-.option-row[data-eh-el] .option, fieldset[data-eh-el] { border-color: #e5b369; }
+.annotate { flex: none; min-height: 2.75rem; padding: .6rem .85rem; color: var(--foreground);
+  background: var(--muted); border: 1px solid var(--border); border-radius: 8px; cursor: pointer; font: inherit; font-size: .875rem; }
+.annotate:hover { background: var(--muted); border-color: var(--primary); }
+.annotate:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.option-row[data-eh-el] .option, fieldset[data-eh-el] { border-color: var(--warning); }
 @media (max-width: 460px) { .option-row { flex-wrap: wrap; } .annotate { margin-inline-start: auto; } }
-footer { padding-block: 1rem; border-top: 1px solid #475a70; }
+footer { padding-block: 1rem; border-top: 1px solid var(--border); }
 @media (forced-colors: active) { .option:has(input:checked) { border: 2px solid Highlight; } }
+
+
+:root{font:14px/1.45 var(--font-sans);background:var(--background);color:var(--foreground)}
+body{padding:0 24px 32px}main{max-width:940px}header{padding:24px 0 16px}h1{font-size:24px;letter-spacing:-.03em}
+.checklist{gap:20px;padding-block:16px}fieldset{padding:0 12px 12px;border:1px solid var(--line);border-radius:7px}
+legend{font-size:14px;letter-spacing:-.01em}.options{gap:0}.option-row{border-bottom:1px solid var(--line);gap:8px}
+.option{min-height:50px;border:0;border-radius:6px;padding:10px 12px;background:transparent}.option:hover{background:var(--muted)}.option:has(input:checked){background:var(--selection);box-shadow:inset 2px 0 var(--primary)}
+.option input{inline-size:16px;block-size:16px}.option-title{font-size:14px}.option-description{font-size:12px}
+.annotate,.question-actions button{min-height:32px;padding:0 12px;border:1px solid var(--border);border-radius:7px;background:var(--card);color:var(--foreground);font-size:13px}.question-actions button:last-child{background:var(--primary);color:var(--primary-foreground);border-color:var(--primary)}
 `;
 
 const QUESTIONNAIRE_SCRIPT = `
@@ -166,7 +177,7 @@ export function createChecklistReviewHtml(input) {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${escapeHtml(checklist.title)} — ${questionnaire ? "Questionnaire" : "Checklist"} Review</title><style>${CHECKLIST_CSS}</style></head>
-<body><main><header><div class="eyebrow">HUMAN REVIEW / ${questionnaire ? "QUESTIONNAIRE" : "CHECKLIST"}</div>
+<body>${REVIEW_THEME_SCRIPT}<main><header><div class="eyebrow">HUMAN REVIEW / ${questionnaire ? "QUESTIONNAIRE" : "CHECKLIST"}</div>
 <h1>${escapeHtml(checklist.title)}</h1>
 ${checklist.description ? `<p class="intro">${escapeHtml(checklist.description)}</p>` : ""}
 <p class="hint">${questionnaire ? "Answer one question at a time." : "Check all that apply."} Use Send in Human Review to return your selections to the agent.</p>

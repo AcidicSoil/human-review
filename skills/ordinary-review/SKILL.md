@@ -11,6 +11,8 @@ Run the workflow yourself. Do not ask the user to run a Human Review CLI command
 
 Resolve the review target from the user's query and current project context. If a clear file or localhost URL is already given, do not ask the user to repeat it.
 
+Prefer the installed, current `human-review` command when available; use the npx form only when it resolves the compatible release. The shared feedback inspector supports light and dark themes and resize/collapse; preserve the reviewed HTML or localhost app’s original design.
+
 Open the target:
 
 ```sh

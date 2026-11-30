@@ -108,3 +108,18 @@ test("loa-review defaults to the approved prototype catalog contract", () => {
   assert.match(skill, /omit.*catalog/i);
   assert.doesNotMatch(skill, /"catalog"\s*:\s*\[\]/);
 });
+
+test("Notepad instructions describe the current workspace and explicit artifact and attention actions", () => {
+  for (const relative of ["src/SKILL.md", "src/setup.js", "skills/human-review-notepad/SKILL.md"]) {
+    const content = fs.readFileSync(path.join(root, relative), "utf8");
+    for (const feature of ["Needs you", "Artifacts", "notes attention", "notes attach", "native editor"]) {
+      assert.ok(content.includes(feature), relative + " missing " + feature);
+    }
+    assert.doesNotMatch(content, /Note and Issue Inbox cards start collapsed|Notes and incoming issue reports start collapsed/);
+  }
+  for (const relative of ["src/SKILL.md", "skills/planning-review/SKILL.md", "skills/loa-review/SKILL.md", "skills/checklist-review/SKILL.md", "skills/ordinary-review/SKILL.md"]) {
+    const content = fs.readFileSync(path.join(root, relative), "utf8");
+    assert.match(content, /light and dark themes/i);
+    assert.doesNotMatch(content, /Avoid plain white\/light review canvases/);
+  }
+});

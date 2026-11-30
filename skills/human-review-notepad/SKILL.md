@@ -68,13 +68,7 @@ Do not copy entire conversations, logs, or plans into a note.
 2. **Inbox-first gate, before new project work:** Verify the owning Git root of each repository you work in. Run `human-review notes reports --scope /actual/repository` (Issue Inbox) and `human-review notes inbox --scope /actual/repository` (sent handoffs) first; prioritize verified, authorized owner reports within the current assignment, then inspect `human-review notes list --scope /actual/repository` for promoted reports. Recheck at natural checkpoints. Acknowledge handoff receipt with `notes ack`; execute only authorized handoff work.
 3. Apply the mandatory admission gate before writing. Save only qualifying unfinished obligations with `human-review notes add` and explicit `--scope`; otherwise save nothing. Revise existing notes using `human-review notes edit <id> "Updated text"` instead of creating duplicates. In the HUD, use **Edit**, then **Save** or **Cancel**. Editing keeps the original note identity and completion state; sent handoffs remain historical snapshots.
 4. Use relevant notes to plan or continue authorized work in the active project. Apply the proactive maintenance workflow below at session start, after material changes, and before handoff or completion; verify resolutions before marking notes done.
-5. Keep the HUD open during the session. The saved-note list scrolls inside a bounded area, even with many notes; keyboard-focus the list to scroll older entries. Polling preserves the scroll position. Note and Issue Inbox cards start collapsed; activate their summary to reveal full Markdown, details, and controls. Expanded cards remain open during refresh. Each note shows a short display ID; **⧉ ID** copies its full UUID and **⧉ Ref** copies a reference with the full UUID and project scope. Always use the full UUID plus `--scope` for CLI operations, never the short prefix. Do not open another HUD to browse notes. Note review is non-blocking. The responsive sidebar also exposes **Tasks**
-(derived from pending/completed saved notes), **Reports** (received/promoted
-issues), and **Settings** (Appearance, Notepad, Inbox & reports, and
-Review workflow). These are views of existing project records, not separate
-agent queues or permissions. Timestamps render outside cards, and saved/inline
-tags appear below titles. Display preferences persist only in the browser;
-workflow and ownership rules are unchanged.
+5. Keep the HUD open during the session. Notepad defaults to the cross-project master-detail workspace. Select a record to inspect Markdown, owner, status and actions. Filter by project, status or search; selection is retained independently of filtering. Use **⧉ ID** or **⧉ Ref** to copy the full UUID and owner scope, never the short display ID. The sidebar exposes Activity, Notepad, Needs you, Issue Inbox, Tasks, Reports, Handoffs, Reviews, Artifacts and Settings. The sidebar and Projects disclosure collapse independently; the list and inspector are resizable. Settings holds display preferences and light and dark themes. These views do not create separate agent queues or permissions. Use the native editor for review feedback and keep note handoffs separate.
 
 ## Proactive maintenance loop
 
@@ -106,7 +100,12 @@ To associate it with an existing qualifying record, include
 registration does not complete, send, or otherwise mutate that record.
 Register only useful evidence explicitly; do not crawl project files.
 The artifact points to the current file, not a frozen copy. Preserve
-review evidence when its original version matters.
+review evidence when its original version matters. The Artifacts gallery
+provides date groups, project and file-type filters, search, pins, archiving,
+tile sizes, list mode and an attachment viewer. Gallery comments are local
+only. Use the native editor for anchored annotations and explicit Send.
+HTML previews are inert; localhost pages open in the native editor.
+Pinning or archiving does not change note status.
 
 ## CLI
 
@@ -118,6 +117,8 @@ human-review notes list --scope /actual/repository
 human-review notes open
 human-review notes add "$(printf 'Fix parser regression\nRequested: user requested parser fix\nRemaining: malformed input still fails\nNext: repair and rerun regression\nEvidence: failing parser regression test')" --scope /actual/repository
 human-review notes edit <note-id> "Revised parser edge case"
+human-review notes attention <note-id> approval --scope /actual/repository
+human-review notes attach ./evidence.png --note <note-id> --scope /actual/repository
 human-review notes report <note-id> --to /path/to/tool --expected "Expected" --actual "Failed" --steps "Reproduce"
 human-review notes promote <report-id> --scope /actual/repository
 human-review notes poll --timeout 30

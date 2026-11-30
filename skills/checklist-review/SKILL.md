@@ -70,6 +70,8 @@ press **Send** after the final question. Keep separate decisions in separate
 questions rather than cramming unrelated choices into one. Grouped checklists
 retain their all-groups view.
 
+Use the bundled generator and shared light and dark themes; keep native checkboxes/radios, explicit Send and stable annotation anchors.
+
 The reviewer can **Comment** on any question/group or individual option; annotations anchor to stable IDs in the same live feedback session. Generate either artifact with the installed runner:
 
 ```sh

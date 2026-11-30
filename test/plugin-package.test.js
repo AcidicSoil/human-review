@@ -83,3 +83,9 @@ test("plugin manifest and marketplace declare the skills-only package surface", 
   assert.equal(marketplace.plugins[0].policy.authentication, "ON_INSTALL");
   assert.equal(marketplace.plugins[0].category, "Productivity");
 });
+
+test("packaged review theme matches the canonical runtime", () => {
+  for (const [source, installed] of [["review-theme.js", "review-theme.mjs"], ["review-theme.css", "review-theme.css"]]) {
+    assert.equal(fs.readFileSync(path.join(skillDir, installed), "utf8"), fs.readFileSync(path.join(root, "src", source), "utf8"));
+  }
+});
