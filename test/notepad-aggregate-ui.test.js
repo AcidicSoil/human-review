@@ -160,7 +160,7 @@ test("approved Notepad opens as an inbox-first grouped master-detail view", asyn
     assert.equal(doc.getElementById("workspace-title").textContent, "Notepad");
     assert.equal(doc.getElementById("workspace-inspector").hidden, true);
     assert.equal(doc.querySelectorAll("#workspace-results > section").length, 1);
-    assert.match(doc.querySelector("#workspace-results .record-band").textContent, /Ungrouped/);
+    assert.equal(doc.querySelector("#workspace-results .record-band").textContent.trim(), "2");
     const grouping = doc.getElementById("workspace-note-grouping");
     grouping.value = "status";
     grouping.dispatchEvent(new window.Event("change"));
@@ -170,6 +170,52 @@ test("approved Notepad opens as an inbox-first grouped master-detail view", asyn
     assert.equal(doc.querySelector("[data-workspace-select]").checked, false);
     doc.querySelector("#workspace-inspector .detail-close").click();
     assert.equal(doc.getElementById("workspace-inspector").hidden, true);
+  } finally { window.close(); }
+});
+
+test("group names appear only for assigned groups in headers, details and selectors", async () => {
+  const owner = "/projects/abpt";
+  const makeNote = (id, groupId) => ({ id, groupId, text: id, author: "user", status: "pending", createdAt: "2026-11-25T00:00:00Z" });
+  const projects = [
+    { scope: owner, groups: [{ id: "design", name: "Design decisions" }], notes: [makeNote("Named note", "design"), makeNote("Loose note", null)], reports: [], handoffs: [] },
+    { scope: "/projects/other", groups: [], notes: [makeNote("Other note", null)], reports: [], handoffs: [] },
+  ];
+  const dom = new JSDOM(fs.readFileSync(new URL("../src/notepad/index.html", import.meta.url), "utf8"), {
+    url: "http://localhost/notepad/test?scope=" + encodeURIComponent(owner) + "&route=notepad", runScripts: "outside-only",
+  });
+  const { window } = dom;
+  const doc = window.document;
+  const flush = async () => { for (let i = 0; i < 8; i++) await new Promise(resolve => setImmediate(resolve)); };
+  try {
+    window.setInterval = () => 0;
+    window.fetch = async url => ({ ok: true, json: async () => String(url).endsWith("/workspace") ? { projects } : String(url).endsWith("/scopes") ? { scopes: projects.map(p => p.scope) } : projects[0] });
+    for (const dialog of doc.querySelectorAll("dialog")) {
+      dialog.showModal = () => { dialog.open = true; };
+      dialog.close = () => { dialog.open = false; };
+    }
+    window.eval(fs.readFileSync(new URL("../src/notepad/client.js", import.meta.url), "utf8"));
+    await flush();
+    const headers = [...doc.querySelectorAll("#workspace-results .record-band")].map(el => el.textContent.replace(/\s+/g, " ").trim());
+    assert.deepEqual(headers, ["abpt · Design decisions · 1", "abpt · 1", "other · 1"]);
+    const loose = [...doc.querySelectorAll("[data-workspace-record]")].find(el => el.textContent.includes("Loose note"));
+    loose.click();
+    const membership = doc.querySelector(".note-group-membership");
+    assert.equal(membership.querySelector("span"), null);
+    membership.querySelector("button").click();
+    const destination = doc.getElementById("workspace-group-destination");
+    assert.equal(destination.options[0].textContent, "");
+    assert.equal(destination.options[0].value, "");
+    assert.equal(destination.options[1].textContent, "Design decisions");
+    assert.equal(destination.value, "");
+    doc.getElementById("workspace-group-cancel").click();
+    const named = [...doc.querySelectorAll("[data-workspace-record]")].find(el => el.textContent.includes("Named note"));
+    named.click();
+    assert.equal(doc.querySelector(".note-group-membership span").textContent, "Group: Design decisions");
+    doc.getElementById("workspace-capture").click();
+    const capture = doc.getElementById("workspace-capture-group");
+    assert.equal(capture.options[0].textContent, "");
+    assert.equal(capture.options[0].value, "");
+    assert.doesNotMatch(doc.body.textContent, /Ungrouped/);
   } finally { window.close(); }
 });
 
