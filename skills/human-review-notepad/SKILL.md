@@ -12,7 +12,7 @@ Treat Notepad as an actively maintained project backlog, not passive storage. **
 Agent-created notes, substantive edits and reports first become reviewable
 submissions. Do not treat a successful CLI exit or submission ID as a saved
 note. Check `human-review notes submissions --scope /actual/repository`.
-Only a published proposal has a usable `noteId`; do not attach, send, edit,
+Only a published note proposal has a usable `noteId`; do not attach, send, edit,
 or promote a proposal as though it were published. Do not create duplicates
 when review is pending. The human can approve, decline or request regeneration
 in Submission review or the Windows companion. Regeneration arrives as a normal
@@ -22,6 +22,26 @@ receipt using notes ack, and submit the corrected text with
 Do not create a new note or treat acknowledgement as revision completion.
 Never obtain or use the human
 decision credential from an agent.
+
+## Agent Inbox decisions and replies
+
+Use `human-review notes message <message.json> --scope /actual/repository`
+for an authorized question or a genuinely necessary human decision with
+structured options. This passes the same independent admission gate and does
+not create a separate backlog note. Read approved threads with
+`human-review notes conversations --scope /actual/repository`.
+The message schema and examples are in `docs/notepad-agent-inbox.md` in the
+Human Review repository. Register option previews and attachments first
+using notes attach; refer to the returned artifact IDs.
+
+Preserve the requestId when retrying. For follow-up messages use the returned
+threadId; never create a new conversation to repeat an open question. Answers,
+skips, replies and re-asks arrive through the existing notes inbox/poll/ack
+handoff. For a re-ask, submit a new question in the same thread with replaces
+pointing to the old messageId and questionId. For an unapproved structured
+message regeneration, use notes revise-message <id> <revision> <message.json>
+with its existing requestId. Do not turn progress or routine validation into
+messages, and never assume approval of a submission is the human's answer.
 
 ## Mandatory admission gate
 

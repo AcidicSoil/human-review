@@ -126,6 +126,9 @@ export class NotepadStore {
         ["queued", "awaiting-human", "revising"].includes(item.state))) {
       throw new TypeError("Resolve pending submission reviews before deleting this notebook.");
     }
+    if (Object.values(this.admission.items).some(item => item.scope === scope && item.kind === "message" && item.state === "published")) {
+      throw new TypeError("This project has agent conversations. Retain its notebook to preserve conversation and delivery history.");
+    }
     this.notebooks.delete(scope);
     delete this.scopes[scope];
     delete this.groups[scope];

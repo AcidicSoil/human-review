@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { defaultReviewer, normalizeReviewer } from "./config.js";
+import { ConversationInbox, validateReplacement, normalizeMessage, messageReviewText } from "../conversations.js";
 
 export const defaults = {
   reviewer: defaultReviewer, reviewerVersion: 1, automatic: false, approveThreshold: 0.9, rejectThreshold: 0.95,
@@ -160,7 +161,7 @@ export class AdmissionQueue {
         "Reviewer feedback: " + (item.review?.summary || "No reviewer feedback."),
         "Human feedback: " + (feedback || "Revise using reviewer feedback."),
         "Original proposal:\n" + item.text,
-        "Resubmit with: human-review notes revise " + item.id + " " + revision + ' "<revised text>"',
+        (item.kind === "message" ? "Resubmit with: human-review notes revise-message " + item.id + " " + revision + " <message.json>" : "Resubmit with: human-review notes revise " + item.id + " " + revision + ' "<revised text>"'),
         "Use the original project scope. Do not create a separate note.",
       ].join("\n\n");
       this.items[id] = updated;
@@ -170,6 +171,16 @@ export class AdmissionQueue {
       return updated;
     }
     if (action !== "approve") return this.save(updated);
+    if (item.kind === "message") {
+      const thread = new ConversationInbox(this).list(item.scope).find(t => t.id === item.message.threadId);
+      if (item.message.threadId !== id && !thread) throw new TypeError("Original thread is unavailable");
+      if (thread?.messages.length >= 1000) throw new TypeError("Thread message limit reached");
+      validateReplacement(item.message, thread?.messages || []);
+      const existed = this.store.notebooks.has(item.scope);
+      this.store.notebooks.add(item.scope);
+      try { return this.save({ ...updated, publishedAt: now() }); }
+      catch (error) { if (!existed) this.store.notebooks.delete(item.scope); throw error; }
+    }
     if (item.kind) {
       const source = [...this.store.list(item.sourceScope), ...this.store.listReports(item.sourceScope)].find(note => note.id === item.sourceId);
       if (!source || source.updatedAt !== item.sourceUpdatedAt) throw new TypeError("Source note changed since review");
@@ -200,6 +211,15 @@ export class AdmissionQueue {
     const item = this.get(id, revision);
     if (scope !== (item.sourceScope || item.scope)) throw new TypeError("Wrong submission scope");
     if (item.state !== "revising") throw new TypeError("Submission is not awaiting a revision");
+    if (item.kind === "message") {
+      const message = normalizeMessage(text);
+      if (message.requestId !== item.message.requestId || message.agent !== item.message.agent ||
+          (message.threadId && message.threadId !== item.message.threadId)) throw new TypeError("Message identity cannot change");
+      message.threadId = item.message.threadId;
+      const thread = new ConversationInbox(this).list(scope).find(t => t.id === message.threadId);
+      validateReplacement(message, thread?.messages || []);
+      return this.save({ ...item, message, text: messageReviewText(message), revision: revision + 1, state: "queued", review: null, updatedAt: now() });
+    }
     if (typeof text !== "string" || !text.trim() || text.length > 4000) throw new TypeError("Invalid revision");
     const source = item.sourceId ? [...this.store.list(item.sourceScope), ...this.store.listReports(item.sourceScope)].find(note => note.id === item.sourceId) : null;
     if (item.sourceId && !source) throw new TypeError("Source note no longer exists");

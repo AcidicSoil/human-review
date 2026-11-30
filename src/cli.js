@@ -24,6 +24,9 @@ const HELP = `human-review ${pkg.version}
   human-review notes open             Focus/reuse the existing HUD, or open the first
   human-review notes widget           Launch the Windows review companion
   human-review notes submissions      Read admission proposals for this project
+  human-review notes message <file.json>  Submit a threaded message or decision cards
+  human-review notes conversations    List approved project threads
+  human-review notes revise-message <id> <revision> <file.json>  Revise a proposed message
   human-review notes revise <id> <revision> <text>  Resubmit requested revision
   human-review notes add <text>       Submit an agent note for admission review
       --attention <type>           Flag approval, question, or decision
@@ -359,7 +362,7 @@ function parseNotesArgs(args) {
       values.push(arg);
     }
   }
-  if (!["status", "open", "widget", "submissions", "revise", "add", "attach", "edit", "attention", "groups", "group-create", "group-rename", "group-remove", "group-assign", "report", "reports", "promote", "list", "done", "reopen", "delete", "inbox", "poll", "ack"].includes(action)) {
+  if (!["status", "open", "widget", "submissions", "message", "conversations", "revise-message", "revise", "add", "attach", "edit", "attention", "groups", "group-create", "group-rename", "group-remove", "group-assign", "report", "reports", "promote", "list", "done", "reopen", "delete", "inbox", "poll", "ack"].includes(action)) {
     throw new Error("Unknown notes command: " + action);
   }
   if ((["group-create","group-remove"].includes(action) && values.length !== 1) ||
@@ -370,7 +373,8 @@ function parseNotesArgs(args) {
   if (action === "attach" && values.length !== 1) throw new Error("Usage: human-review notes attach <file> [--note <id>|--report <id>|--handoff <id>] [--scope <workspace>]");
   if (action === "add" && values.length !== 1) throw new Error("Usage: human-review notes add <text> [--scope <workspace>]");
   if (action === "attention" && (values.length !== 2 || !["approval", "question", "decision", "none"].includes(values[1]))) throw new Error("Usage: human-review notes attention <id> <approval|question|decision|none>");
-  if (action === "revise" && (values.length !== 3 || !/^[1-4]$/.test(values[1]))) throw new Error("Usage: human-review notes revise <id> <revision> <text> [--scope <workspace>]");
+  if (action === "message" && values.length !== 1) throw new Error("Usage: human-review notes message <file.json> [--scope <workspace>]");
+  if (["revise", "revise-message"].includes(action) && (values.length !== 3 || !/^[1-4]$/.test(values[1]))) throw new Error("Usage: human-review notes revise <id> <revision> <text> [--scope <workspace>]");
   if (action === "edit" && values.length !== 2) {
     throw new Error("Usage: human-review notes edit <id> <text> [--scope <workspace>]");
   }
@@ -381,7 +385,7 @@ function parseNotesArgs(args) {
   if (["done", "reopen", "delete", "ack", "promote"].includes(action) && values.length !== 1) {
     throw new Error("Usage: human-review notes " + action + " <id> [--scope <workspace>]");
   }
-  if (["status", "open", "widget", "submissions", "list", "groups", "reports", "inbox", "poll"].includes(action) && values.length) {
+  if (["status", "open", "widget", "submissions", "conversations", "list", "groups", "reports", "inbox", "poll"].includes(action) && values.length) {
     throw new Error("Unexpected notes argument: " + values[0]);
   }
   if (timeoutSecs !== null && (action !== "poll" || !Number.isFinite(timeoutSecs) || timeoutSecs <= 0)) {
@@ -450,6 +454,11 @@ async function notesCommand(args) {
   let body;
   if (action === "open") route = "/api/notepad/open" + query;
   else if (action === "submissions") route = "/api/notepad/admission";
+  else if (action === "conversations") route = "/api/notepad/conversations" + query;
+  else if (action === "message") {
+    method = "POST"; route = "/api/notepad/conversations" + query;
+    body = JSON.parse(fs.readFileSync(path.resolve(value), "utf8"));
+  }
   else if (action === "groups") route = "/api/notepad/groups" + query;
   else if (action.startsWith("group-")) {
     method = "POST";
@@ -469,10 +478,10 @@ async function notesCommand(args) {
     method = "POST";
     route = "/api/notepad/reports/" + encodeURIComponent(value) + "/promote" + query;
   }
-  else if (action === "revise") {
+  else if (["revise", "revise-message"].includes(action)) {
     method = "POST";
     route = "/api/notepad/admission/" + encodeURIComponent(value) + "/revise" + query;
-    body = { revision: Number(editText), text: values[2] };
+    body = { revision: Number(editText), ...(action === "revise-message" ? { message: JSON.parse(fs.readFileSync(path.resolve(values[2]), "utf8")) } : { text: values[2] }) };
   } else if (action === "add") {
     method = "POST";
     body = { text: value, author: "agent", ...(attention ? { attention } : {}), ...(groupId ? { groupId } : {}) };
@@ -528,6 +537,7 @@ async function notesCommand(args) {
   } else {
     const output = action === "groups" ? payload.groups
       : action.startsWith("group-") ? payload
+      : action === "conversations" ? payload.threads
       : action === "submissions" ? payload.submissions.filter(item => item.scope === scope || item.sourceScope === scope)
       : action === "list" ? payload.notes
       : action === "reports" ? payload.reports

@@ -21,6 +21,7 @@
       <select id="project-notebooks" class="project-picker" title="Switch project notebook"></select>
       <nav class="workspace-nav" aria-label="Workspace navigation">
         <button class="workspace-link" data-route="workspace" type="button" aria-label="Activity" title="Activity"><span aria-hidden="true">◉</span><span class="nav-label">Activity</span></button>
+        <button class="workspace-link" data-route="conversations" type="button" aria-label="Agent Inbox" title="Agent Inbox"><span aria-hidden="true">✉</span><span class="nav-label">Agent Inbox</span><span id="conversation-count" class="nav-count" hidden>0</span></button>
         <button class="workspace-link" data-route="notepad" type="button" aria-current="page" aria-label="Notepad" title="Notepad"><span aria-hidden="true">▤</span><span class="nav-label">Notepad</span></button>
         <button class="workspace-link" data-route="needs-you" type="button" aria-label="Needs you" title="Needs you"><span aria-hidden="true">!</span><span class="nav-label">Needs you</span><span id="sidebar-needs-you-count" class="nav-count" aria-label="Items needing your attention">0</span></button>
         <button class="workspace-link" data-route="inbox" type="button" aria-label="Issue Inbox" title="Issue Inbox"><span aria-hidden="true">▢</span><span class="nav-label">Issue Inbox</span><span id="sidebar-inbox-count" class="nav-count">0</span></button>
@@ -32,12 +33,35 @@
         <button class="workspace-link" data-route="artifacts" type="button" aria-label="Artifacts" title="Artifacts"><span aria-hidden="true">♧</span><span class="nav-label">Artifacts</span></button>
 
       </nav>
+      <section id="conversation-agents" hidden aria-label="Agent conversations"><h2 class="project-list-heading">Agents</h2><nav id="conversation-agent-shortcuts" aria-label="Recent agent conversations"></nav></section>
       <button id="projects-toggle" class="project-list-heading" type="button" aria-expanded="true" aria-controls="notebook-project-list"><span>Projects</span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
       <nav id="notebook-project-list" aria-label="Project notebooks"></nav>
       <div class="workspace-sidebar-caption"><button class="workspace-link" data-route="settings" type="button" aria-label="Settings" title="Settings"><span aria-hidden="true">⚙</span><span class="nav-label">Settings</span></button></div>
       <div id="sidebar-resize" class="pane-resizer" data-resize="sidebar" role="separator" tabindex="0" aria-label="Resize sidebar" aria-controls="workspace-sidebar" aria-orientation="vertical" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50"></div>
     </aside>
     <div class="workspace-main">
+      <section id="conversations-page" class="workspace-page" hidden aria-label="Agent Inbox">
+        <section id="conversation-list-pane" aria-label="Conversations">
+          <header class="workspace-aggregate-heading"><button data-sidebar-toggle class="detail-close" type="button" aria-label="Toggle sidebar">▥</button><h1>Inbox</h1></header>
+          <div class="conversation-filters">
+            <input id="conversation-search" type="search" aria-keyshortcuts="Control+K Meta+K" placeholder="Search conversations…" aria-label="Search conversations">
+            <label class="sr-only" for="conversation-project">Filter project</label><select id="conversation-project"><option value="">All projects</option></select>
+            <label class="sr-only" for="conversation-agent">Filter agent</label><select id="conversation-agent"><option value="">All agents</option></select>
+          </div>
+          <div id="conversation-list"></div>
+        </section>
+        <section id="conversation-detail" aria-label="Selected conversation">
+          <header class="conversation-heading"><button id="conversation-back" type="button" class="status" hidden>‹ Inbox</button><div><h1 id="conversation-title">Select a conversation</h1><small id="conversation-meta"></small></div></header>
+          <div id="conversation-messages"></div>
+          <footer id="conversation-footer" hidden>
+            <div class="conversation-footer-actions"><button id="conversation-reply-toggle" class="status" type="button" aria-controls="conversation-reply" aria-expanded="false" aria-keyshortcuts="R">↩ Reply <small>R</small></button>
+              <details id="conversation-open-questions"><summary id="conversation-question-count" aria-keyshortcuts="Q">0 open questions</summary><div id="conversation-question-menu"></div></details>
+            </div>
+            <form id="conversation-reply" method="post" aria-label="Reply to agent" hidden><label for="conversation-reply-text" class="sr-only">Reply to agent</label><textarea id="conversation-reply-text" name="note" placeholder="Reply to this agent…" maxlength="4000" required></textarea><button class="primary" type="submit">Send reply</button></form>
+            <p id="conversation-status" role="status"></p>
+          </footer>
+        </section>
+      </section>
       <section id="workspace-page" class="workspace-page" aria-labelledby="workspace-title" hidden>
         <section id="workspace-record-list" class="workspace-aggregate-list" aria-label="Records">
           <header class="workspace-aggregate-heading">
@@ -426,6 +450,7 @@
 <div class="dialog-actions"><button id="artifact-register-cancel" type="button" class="status">Cancel</button><button class="primary" type="submit">Register</button></div></form></dialog>
   <script src="/notepad-artifacts.js"></script>
   <script src="/notepad-admission.js"></script>
+  <script src="/notepad-conversations.js"></script>
   <script type="module" src="/notepad.js"></script>
 </body>
 </html>

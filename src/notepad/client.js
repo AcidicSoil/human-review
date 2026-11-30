@@ -330,10 +330,12 @@ function renderProjects() {
 
 function renderProjectRoster() {
   const roster = document.getElementById("notebook-project-list");
-  const owners = [...new Set([scope, ...projects, ...workspaceProjects.map(project => project.scope), ...(route === "artifacts" ? window.hrArtifacts?.owners() || [] : [])])].filter(Boolean).sort((a, b) => a.localeCompare(b));
+  const owners = [...new Set([scope, ...projects, ...workspaceProjects.map(project => project.scope), ...(route === "artifacts" ? window.hrArtifacts?.owners() || [] : []), ...(route === "conversations" ? window.hrConversations?.projects() || [] : [])])].filter(Boolean).sort((a, b) => a.localeCompare(b));
   const aggregate = isAggregateRoute(route);
-  const filterable = aggregate || ["reviews","artifacts"].includes(route);
-  const signature = JSON.stringify([owners, scope, route, workspaceSelectedScopes && [...workspaceSelectedScopes], workspaceProjects.map(p => [p.scope,p.notes.filter(note => note.status === "pending").length])]);
+  const filterable = aggregate || ["reviews","artifacts","conversations"].includes(route);
+  const conversationProject = route === "conversations" ? window.hrConversations?.project() : null;
+  const conversationCounts = route === "conversations" ? owners.map(owner => window.hrConversations?.waiting(owner) || 0) : null;
+  const signature = JSON.stringify([conversationProject, conversationCounts, owners, scope, route, workspaceSelectedScopes && [...workspaceSelectedScopes], workspaceProjects.map(p => [p.scope,p.notes.filter(note => note.status === "pending").length])]);
   if (roster.dataset.signature === signature) return;
   roster.dataset.signature = signature;
   const buttons = owners.map(owner => {
@@ -343,12 +345,16 @@ function renderProjectRoster() {
     button.title = owner;
     button.setAttribute("aria-label", notebookName(owner) + " — " + owner);
     const project = workspaceProjects.find(item => item.scope === owner);
-    if (project) button.append(aggregateElement("span", String(project.notes.filter(n => n.status === "pending").length), "nav-count"));
-    if (filterable ? workspaceSelectedScopes?.size === 1 && workspaceSelectedScopes.has(owner) : owner === scope) button.setAttribute("aria-current", "page");
+    if (route === "conversations") {
+      const count = window.hrConversations?.waiting(owner) || 0;
+      if (count) button.append(aggregateElement("span", String(count), "nav-count"));
+    } else if (project) button.append(aggregateElement("span", String(project.notes.filter(n => n.status === "pending").length), "nav-count"));
+    if (route === "conversations" ? conversationProject === owner : filterable ? workspaceSelectedScopes?.size === 1 && workspaceSelectedScopes.has(owner) : owner === scope) button.setAttribute("aria-current", "page");
     button.addEventListener("click", () => {
       if (aggregate) projectScopeCommit([owner]);
       else if (route === "reviews") { workspaceSelectedScopes = new Set([owner]); renderProjectRoster(); renderReviewRows(); }
       else if (route === "artifacts") { workspaceSelectedScopes = new Set([owner]); renderProjectRoster(); window.hrArtifacts?.setScopes([owner]); }
+      else if (route === "conversations") window.hrConversations?.setProject(owner);
       else switchScope(owner);
     });
     return button;
@@ -356,9 +362,9 @@ function renderProjectRoster() {
   const all = aggregateElement("button", undefined, "workspace-link project-shortcut all-projects");
   all.append(aggregateElement("span", "All projects", "project-name"));
   all.type = "button";
-  all.append(aggregateElement("span", String(workspaceProjects.reduce((total,p) => total + p.notes.filter(n => n.status === "pending").length, 0)), "nav-count"));
-  if (workspaceSelectedScopes === null) all.setAttribute("aria-current", "page");
-  all.addEventListener("click", () => { if (route === "reviews") { workspaceSelectedScopes = null; renderProjectRoster(); renderReviewRows(); } else if (route === "artifacts") { workspaceSelectedScopes = null; renderProjectRoster(); window.hrArtifacts?.setScopes(null); } else projectScopeCommit([], true); });
+  all.append(aggregateElement("span", String(route === "conversations" ? window.hrConversations?.waiting() || 0 : workspaceProjects.reduce((total,p) => total + p.notes.filter(n => n.status === "pending").length, 0)), "nav-count"));
+  if (route === "conversations" ? !conversationProject : workspaceSelectedScopes === null) all.setAttribute("aria-current", "page");
+  all.addEventListener("click", () => { if (route === "reviews") { workspaceSelectedScopes = null; renderProjectRoster(); renderReviewRows(); } else if (route === "artifacts") { workspaceSelectedScopes = null; renderProjectRoster(); window.hrArtifacts?.setScopes(null); } else if (route === "conversations") window.hrConversations?.setProject(""); else projectScopeCommit([], true); });
   if (filterable) roster.replaceChildren(all, ...buttons);
   else roster.replaceChildren(...buttons);
   document.getElementById("workspace-scope-path").textContent = workspaceSelectedScopes === null ? "All projects" : [...workspaceSelectedScopes].map(notebookName).join(", ");
@@ -1376,10 +1382,10 @@ function renderWorkspace() {
   document.getElementById("workspace-capture").hidden = !["workspace", "notepad", "tasks"].includes(route);
   for (const id of ["workspace-note-group-tools", "workspace-assign-group"]) document.getElementById(id).hidden = !["workspace","notepad","tasks"].includes(route);
   document.getElementById("workspace-query").placeholder = "Search " + ({"needs-you":"requests", inbox:"issue reports", reports:"reports", handoffs:"handoffs", tasks:"tasks", workspace:"records"}[route] || "notes") + "…";
-  for (const key of ["workspace", "notes", "reviews", "admission", "artifacts", "settings"]) {
+  for (const key of ["workspace", "notes", "reviews", "admission", "conversations", "artifacts", "settings"]) {
     document.getElementById(key + "-page").hidden = key !== (aggregate ? "workspace" : route);
   }
-  projectPicker.hidden = aggregate || ["reviews","artifacts"].includes(route);
+  projectPicker.hidden = aggregate || ["reviews","artifacts","conversations"].includes(route);
   if (!aggregate) closeWorkspaceScope(false);
   document.getElementById("workspace-scope-filter").hidden = !aggregate;
   if (aggregate && !workspaceLoaded && !workspaceLoading) {
@@ -1405,6 +1411,7 @@ function renderWorkspace() {
   for (const key of ["appearance", "notepad", "inbox", "workflow", "views", "admission"]) {
     document.getElementById("settings-" + key).hidden = key !== settingsSection;
   }
+  window.hrConversations?.setVisible(route === "conversations");
   renderSettingsPreview();
 }
 
@@ -1439,6 +1446,7 @@ function navigateWorkspace(target) {
   }
   if (target === "reviews") void refreshReviews();
   if (target === "admission") window.hrAdmission?.refresh();
+  if (target === "conversations") window.hrConversations?.refresh();
   if (target === "artifacts") window.hrArtifacts?.setScopes(workspaceSelectedScopes ? [...workspaceSelectedScopes] : null);
 }
 
@@ -1449,7 +1457,7 @@ function syncSidebar() {
   projectsToggle.setAttribute("aria-expanded", String(!projectsCollapsed));
   document.getElementById("notebook-project-list").hidden = hideProjects;
   document.getElementById("workspace-scope-filter").hidden = !isAggregateRoute(route);
-  projectPicker.hidden = hideProjects || isAggregateRoute(route) || ["reviews","artifacts"].includes(route);
+  projectPicker.hidden = hideProjects || isAggregateRoute(route) || ["reviews","artifacts","conversations"].includes(route);
   for (const toggle of document.querySelectorAll("[data-sidebar-toggle]")) {
     toggle.setAttribute("aria-expanded", String(!collapsed));
     toggle.setAttribute("aria-label", collapsed ? "Expand sidebar" : "Collapse sidebar");
@@ -1520,6 +1528,7 @@ window.addEventListener("popstate", () => {
   if ((isAggregateRoute(target)) && workspaceLoaded) void refreshAggregate();
   if (target === "reviews") void refreshReviews();
   if (target === "admission") window.hrAdmission?.refresh();
+  if (target === "conversations") window.hrConversations?.refresh();
   if (target === "artifacts") window.hrArtifacts?.setScopes(workspaceSelectedScopes ? [...workspaceSelectedScopes] : null);
 });
 
@@ -3028,6 +3037,7 @@ document.addEventListener("keydown", event => {
 }, true);
 window.addEventListener("resize", projectScopePosition);
 
+window.hrConversations?.init({ roster: renderProjectRoster });
 window.hrArtifacts?.init({
   request, name: notebookName, scope: () => scope,
   owners: () => [...new Set([scope,...projects,...workspaceProjects.map(project=>project.scope)])],

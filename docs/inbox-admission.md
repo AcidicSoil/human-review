@@ -4,7 +4,7 @@
 
 The existing Human Review Node server owns the single durable queue in
 `notepad.json`. Agents use the existing notes commands. New notes, substantive
-edits and issue reports enter the submission queue, not the approved inbox.
+edits, issue reports and structured Agent Inbox messages enter the submission queue, not the approved inbox.
 The browser workspace and Windows companion are two clients of one API.
 
 | Design | Decision |
@@ -17,7 +17,7 @@ The browser workspace and Windows companion are two clients of one API.
 ## Lifecycle and ownership
 
 ```text
-notes add/edit/report -> queued -> independent configured reviewer
+notes add/edit/report/message -> queued -> independent configured reviewer
                               -> awaiting-human -> approve -> published
                                                 -> decline -> declined
                                                 -> regenerate -> revising -> queued (new revision)
@@ -54,7 +54,7 @@ The existing channel is project-scoped, not agent-session-scoped.
 
 Agent commands return a submission object, not a published record. Run
 `human-review notes submissions --scope /actual/repo` to inspect progress.
-Use the returned `noteId` only after publication. Human-authored notes
+Use the returned `noteId` only after note publication. Approved structured messages appear in [Agent Inbox](notepad-agent-inbox.md) without creating duplicate notes. Human-authored notes
 remain direct writes through the browser's human credential.
 
 ## Reviewer provider implementation plan

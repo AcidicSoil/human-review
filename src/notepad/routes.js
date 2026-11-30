@@ -1,6 +1,8 @@
 import fs from "node:fs";
 import { randomBytes } from "node:crypto";
 import { AdmissionQueue } from "./admission/queue.js";
+import { ConversationInbox, normalizeMessage, messageArtifactIds } from "./conversations.js";
+import { registeredArtifactRefs } from "./artifacts.js";
 import { createReviewer, checkReviewerConnection } from "./admission/reviewer.js";
 import { NotepadStore } from "./store.js";
 import { presentNote } from "./markdown.js";
@@ -190,6 +192,42 @@ export function createNotepadRoute({ token, viewToken, reviewRunner }) {
       return true;
     }
 
+    if (route === "/api/notepad/conversations" && req.method === "GET") {
+      const threads = new ConversationInbox(admission()).list(scope);
+      for (const thread of threads) {
+        const ids = [...new Set(thread.messages.flatMap(item => messageArtifactIds(item.message)))];
+        thread.artifacts = registeredArtifactRefs(thread.scope, ids, { strict: false });
+        const deliveries = new Map(notepad().outbox(thread.scope).map(h => [h.id, h.status]));
+        thread.deliveries = Object.fromEntries(thread.messages.flatMap(m => (m.events || []).map(e => [e.handoffId, deliveries.get(e.handoffId) || "unavailable"])));
+      }
+      json(res, 200, { threads });
+      return true;
+    }
+    if (route === "/api/notepad/conversations" && req.method === "POST") {
+      try {
+        const body = normalizeMessage(await readBody(req));
+        registeredArtifactRefs(scope, messageArtifactIds(body));
+        const submission = new ConversationInbox(admission()).submit(scope, body);
+        kickReview();
+        json(res, 202, { submission });
+      } catch (error) { badInput(error, res, json); }
+      return true;
+    }
+    const conversationRoute = route.match(/^\/api\/notepad\/conversations\/([a-f0-9-]+)\/action$/);
+    if (conversationRoute && req.method === "POST") {
+      if (!human(req)) { json(res, 403, { error: "Human review credential required." }); return true; }
+      try {
+        const inbox = new ConversationInbox(admission());
+        const result = inbox.act(conversationRoute[1], await readBody(req));
+        if (result.handoff?.status === "pending") {
+          const thread = inbox.list().find(t => t.id === conversationRoute[1]);
+          finish(thread.scope, { handoff: result.handoff }, json);
+        }
+        json(res, 200, result);
+      } catch (error) { badInput(error, res, json); }
+      return true;
+    }
+
     if (route === "/api/notepad/admission" && req.method === "GET") {
       kickReview();
       const gate = admission();
@@ -228,8 +266,14 @@ export function createNotepadRoute({ token, viewToken, reviewRunner }) {
     const revisionRoute = route.match(/^\/api\/notepad\/admission\/([a-f0-9-]+)\/revise$/);
     if (revisionRoute && req.method === "POST") {
       try {
-        const { revision, text } = await readBody(req);
-        const submission = admission().revise(revisionRoute[1], revision, text, scope);
+        const { revision, text, message } = await readBody(req);
+        const item = admission().get(revisionRoute[1], revision);
+        let content = text;
+        if (item.kind === "message") {
+          content = normalizeMessage(message);
+          registeredArtifactRefs(scope, messageArtifactIds(content));
+        }
+        const submission = admission().revise(revisionRoute[1], revision, content, scope);
         kickReview();
         json(res, 202, { submission });
       } catch (error) { badInput(error, res, json); }

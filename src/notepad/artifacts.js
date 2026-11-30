@@ -66,6 +66,20 @@ function rows(data,pages) {
       pinned:!!pref.pinned,archived:!!pref.archived,comments:pref.comments || []};
   });
 }
+export function registeredArtifactRefs(owner, ids, { strict = true } = {}) {
+  const files = load().files;
+  return ids.flatMap(id => {
+    const row = files.find(item => item.id === id && item.owner === owner);
+    if (!row) {
+      if (strict) throw new TypeError("Artifact is not registered in this project: " + id);
+      return [];
+    }
+    const [kind, mediaType] = classify(row.file);
+    let bytes = null;
+    try { bytes = fs.statSync(row.file).size; } catch {}
+    return [{ id, name: path.basename(row.file), kind, mediaType, bytes }];
+  });
+}
 function publicRow(row) {
   const {file,...rest}=row;
   return {...rest,hasFile:!!file,canReview:!!row.reviewKey || ["text/html","text/markdown"].includes(row.mediaType)};
@@ -145,6 +159,7 @@ export async function handleArtifacts({req,res,url,json,readBody,pages}) {
       const match=url.pathname.match(/^\/api\/notepad\/artifacts\/([\w-]+)(?:\/(content|preview|siblings))?$/);
       const row=match&&all.find(item=>item.id===match[1]);
       if(!row) json(res,404,{error:"Unknown artifact."});
+      else if(req.method==="GET"&&!match[2]) json(res,200,{artifact:publicRow(row)});
       else if(req.method==="PATCH"&&!match[2]) {update(row,body,data);json(res,200,{artifact:publicRow(rows(data,pages).find(item=>item.id===row.id))});}
       else if(req.method==="GET"&&match[2]==="siblings") json(res,200,{artifacts:all.filter(item=>item.owner===row.owner&&item.source.type===row.source.type&&item.source.id===row.source.id).sort(compare).map(publicRow)});
       else if(req.method==="GET"&&match[2]==="preview"&&["text/html","text/markdown"].includes(row.mediaType)) json(res,200,{html:previewHtml(row)});

@@ -138,6 +138,21 @@ retained attention flag. Existing unmarked notes are not classified from
 their wording. Use the project filter, search, and Refresh to review the queue.
 Clearing a flag does not submit an approval, send a handoff, or wake an agent.
 
+### Agent Inbox
+
+Use **Agent Inbox** in Notepad for admitted, project-scoped agent
+conversations with decision cards, optional image-backed choices, existing
+artifact attachments, and a navigator for open questions. Replies, answers,
+skips and re-asks use the same durable handoff channel.
+
+```sh
+human-review notes message message.json --scope /actual/repo
+human-review notes conversations --scope /actual/repo
+```
+
+See [Notepad Agent Inbox](docs/notepad-agent-inbox.md) for the message
+schema, agent workflow, and delivery boundaries.
+
 ### Submission review
 
 Agent-created notes, edits and issue reports are proposed before publication.

@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Human Review agent inbox message",
+  "type": "object",
+  "required": ["requestId", "agent", "title", "text"],
+  "additionalProperties": false,
+  "properties": {
+    "requestId": {"$ref":"#/$defs/id"},
+    "threadId": {"$ref":"#/$defs/id"},
+    "agent": {"type":"string","minLength":1,"maxLength":80},
+    "title": {"type":"string","minLength":1,"maxLength":180},
+    "text": {"type":"string","minLength":1,"maxLength":4000},
+    "attachments": {"type":"array","maxItems":16,"uniqueItems":true,"items":{"$ref":"#/$defs/id"}},
+    "questions": {"type":"array","maxItems":8,"items":{"$ref":"#/$defs/question"}}
+  },
+  "$defs": {
+    "id": {"type":"string","pattern":"^[a-zA-Z0-9_-]{1,100}$"},
+    "option": {
+      "type":"object","required":["id","label"],"additionalProperties":false,
+      "properties":{
+        "id":{"$ref":"#/$defs/id"},
+        "label":{"type":"string","minLength":1,"maxLength":150},
+        "description":{"type":"string","maxLength":1000},
+        "artifactId":{"$ref":"#/$defs/id"}
+      }
+    },
+    "question": {
+      "type":"object","required":["id","prompt"],"additionalProperties":false,
+      "properties":{
+        "id":{"$ref":"#/$defs/id"},
+        "kind":{"enum":["single","multiple","text"],"default":"single"},
+        "prompt":{"type":"string","minLength":1,"maxLength":1000},
+        "description":{"type":"string","maxLength":2000},
+        "options":{"type":"array","maxItems":8,"items":{"$ref":"#/$defs/option"}},
+        "replaces":{
+          "type":"object","required":["messageId","questionId"],"additionalProperties":false,
+          "properties":{"messageId":{"$ref":"#/$defs/id"},"questionId":{"$ref":"#/$defs/id"}}
+        }
+      },
+      "if":{"properties":{"kind":{"const":"text"}},"required":["kind"]},
+      "then":{"properties":{"options":{"maxItems":0}}},
+      "else":{"required":["options"],"properties":{"options":{"minItems":2}}}
+    }
+  }
+}

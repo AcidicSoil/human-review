@@ -294,5 +294,9 @@
     $("add").onclick=()=>attach(state.scopes?.[0]||hooks.scope());
     $("register-cancel").onclick=()=>$("register").close();$("register-form").onsubmit=register;
   }
-  window.hrArtifacts={init,setScopes,attach,owners:()=>state.owners};
+  window.hrArtifacts={init,setScopes,attach,owners:()=>state.owners,
+    async openById(id) {
+      const result = await hooks.request("GET", api + "/" + encodeURIComponent(id));
+      await openArtifact(result.artifact);
+    }};
 })();

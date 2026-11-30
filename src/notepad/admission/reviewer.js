@@ -87,7 +87,10 @@ function context(queue, item) {
     .filter(note => note.status === "pending").map(({ id, text }) => ({ id, text }));
   const proposals = queue.list().filter(other => other.scope === item.scope && other.id !== item.id &&
     ["queued", "awaiting-human", "revising"].includes(other.state)).map(({ id, text }) => ({ id, text }));
-  return JSON.stringify({ scope: item.scope, submission: item.text, source, existing: notes.slice(0, 100), proposals: proposals.slice(0, 100), contextTruncated: notes.length > 100 || proposals.length > 100 });
+  const conversations = queue.list().filter(other => other.kind === "message" && other.scope === item.scope && other.state === "published")
+    .map(({ id, message, events }) => ({ id, message, events: (events || []).map(({ action, questionId }) => ({ action, questionId })) }));
+  return JSON.stringify({ scope: item.scope, submission: item.text, message: item.message, source, existing: notes.slice(0, 100),
+    proposals: proposals.slice(0, 100), conversations: conversations.slice(-50), contextTruncated: notes.length > 100 || proposals.length > 100 || conversations.length > 50 });
 }
 
 export function createReviewer(queue, { run = runProvider } = {}) {
