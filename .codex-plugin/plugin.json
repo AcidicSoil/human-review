@@ -12,7 +12,7 @@
   "interface": {
     "displayName": "Human Review",
     "shortDescription": "Review pages, plans, questionnaires, and LOAs",
-    "longDescription": "Human Review provides focused skills for ordinary page review, planning documents, grouped checklist selections, structured LOA composition, and persistent cross-project Notepad, Needs you, and registered artifact evidence. Each workflow uses the existing browser or offline artifact runtime, while the original human-review skill remains available for backwards compatibility.",
+    "longDescription": "Human Review provides focused skills for ordinary page review, planning documents, grouped checklist selections, structured LOA composition, and persistent cross-project Notepad with project-scoped groups, Needs you, and registered artifact evidence. Each workflow uses the existing browser or offline artifact runtime, while the original human-review skill remains available for backwards compatibility.",
     "developerName": "AcidicSoil",
     "category": "Productivity",
     "capabilities": [
@@ -20,14 +20,14 @@
       "Edit content directly and send comments to your agent",
       "Review plans and structured Lists of Actions offline",
       "Answer multiple-choice questionnaires with single-answer radios or multi-answer checkboxes",
-      "Track unfinished project notes, explicit attention flags, registered artifacts, linked issue reports, and delivered handoffs"
+      "Track unfinished project notes in project-scoped groups, explicit attention flags, registered artifacts, linked issue reports, and delivered handoffs"
     ],
     "defaultPrompt": [
       "ordinary-review: Review this HTML, Markdown, or localhost page and apply my browser feedback.",
       "planning-review: Turn this plan, spec, PRD, or roadmap into an editable Human Review artifact.",
       "loa-review: Turn this task or LOA into a reviewable action list with plugin and skill references.",
       "checklist-review: Create a checklist or multiple-choice questionnaire with single/multi-answer questions, annotations, and structured answers.",
-      "human-review-notepad: Apply the admission gate: track only unfinished user-requested work and necessary blockers, deduplicate, triage authorized handoffs and reports, and verify closures."
+      "human-review-notepad: Apply the admission gate: track only unfinished user-requested work and necessary blockers, deduplicate, organize related notes in project-scoped groups, triage authorized handoffs and reports, and verify closures."
     ],
     "brandColor": "#E4572E",
     "brandColorDark": "#FF8A65",

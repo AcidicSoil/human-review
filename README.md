@@ -136,6 +136,28 @@ retained attention flag. Existing unmarked notes are not classified from
 their wording. Use the project filter, search, and Refresh to review the queue.
 Clearing a flag does not submit an approval, send a handoff, or wake an agent.
 
+### Note groups
+
+Create named Groups inside a project to organize related notes without
+changing their project ownership. Use **New group**, select notes and choose
+**Group selected**, or change a note's group from its inspector. New notes
+can be assigned during capture. Search includes group names; switch between
+Group, Project, Status and other grouping modes. Existing notes remain
+Ungrouped until assigned. Removing a group preserves its notes.
+
+```sh
+human-review notes groups --scope /actual/repo
+human-review notes group-create "Release preparation" --scope /actual/repo
+human-review notes group-assign <group-id> <note-id> --scope /actual/repo
+human-review notes add "Eligible unfinished work" --group <group-id> --scope /actual/repo
+human-review notes group-rename <group-id> "New name" --scope /actual/repo
+human-review notes group-assign none <note-id> --scope /actual/repo
+human-review notes group-remove <group-id> --scope /actual/repo
+```
+
+Groups are scoped to a single project. Moving notes to another project
+clears the source group; membership changes never send or complete notes.
+
 ### Artifacts
 
 ![Artifacts gallery with registered reviews and image previews](design-ref/current/artifacts.png)

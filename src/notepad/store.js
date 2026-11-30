@@ -49,6 +49,7 @@ export class NotepadStore {
         throw new Error("Unsupported notepad file format.");
       }
       this.scopes = Object.assign(Object.create(null), stored.scopes);
+      this.groups = Object.assign(Object.create(null), stored.groups || {});
       this.reports = Object.assign(Object.create(null), stored.reports || {});
       this.handoffs = Object.assign(Object.create(null), stored.handoffs || {});
       this.sendIntents = Object.assign(Object.create(null), stored.sendIntents || {});
@@ -69,6 +70,7 @@ export class NotepadStore {
     } catch (error) {
       if (error.code !== "ENOENT") throw error;
       this.scopes = Object.create(null);
+      this.groups = Object.create(null);
       this.reports = Object.create(null);
       this.handoffs = Object.create(null);
       this.sendIntents = Object.create(null);
@@ -120,6 +122,7 @@ export class NotepadStore {
     if (!this.notebooks.has(scope)) return null;
     this.notebooks.delete(scope);
     delete this.scopes[scope];
+    delete this.groups[scope];
     delete this.reports[scope];
     delete this.handoffs[scope];
     delete this.sendIntents[scope];
@@ -127,15 +130,77 @@ export class NotepadStore {
     return { scope, notesDeleted, reportsDeleted, handoffsDeleted };
   }
 
-  add(scope, text, author = "user", attention = null) {
+  add(scope, text, author = "user", attention = null, groupId = null) {
     validScope(scope);
     const notes = this.scopes[scope] || [];
     if (notes.length >= MAX_NOTES_PER_SCOPE) throw new RangeError("Notepad is full (1000 notes per scope).");
-    const note = createNote(text, author, attention === null ? {} : { attention: validAttention(attention) });
+    this.validateGroup(scope, groupId);
+    const note = createNote(text, author, { ...(attention === null ? {} : { attention: validAttention(attention) }), ...(groupId === null ? {} : { groupId }) });
     this.scopes[scope] = [...notes, note];
     this.notebooks.add(scope);
     this.save();
     return note;
+  }
+
+  listGroups(scope) {
+    return [...(this.groups[validScope(scope)] || [])];
+  }
+
+  validateGroup(scope, id) {
+    if (id !== null && !this.listGroups(scope).some(group => group.id === id)) {
+      throw new TypeError("Unknown group in this project.");
+    }
+  }
+
+  changeGroups(scope, { action, groupId, name, noteIds }) {
+    validScope(scope);
+    if (!["create", "assign", "rename", "remove"].includes(action)) throw new TypeError("Unknown group action.");
+    if (action === "assign" && name !== undefined && groupId !== undefined) throw new TypeError("Choose an existing group or a new name, not both.");
+    const groups = this.listGroups(scope);
+    const selected = action === "assign" ? this.selectedNotes(scope, noteIds) : [];
+    let group = null;
+    const create = action === "create" || (action === "assign" && name !== undefined);
+    if (create || action === "rename") {
+      if (typeof name !== "string" || !name.trim() || name.trim().length > 80 ||
+          name.trim().toLowerCase() === "ungrouped" ||
+          groups.some(g => g.id !== (action === "rename" ? groupId : undefined) && g.name.toLowerCase() === name.trim().toLowerCase())) {
+        throw new TypeError("Choose a unique group name (1–80 characters) within this project.");
+      }
+    }
+    if (!create) {
+      this.validateGroup(scope, groupId);
+      if (groupId === null && action !== "assign") throw new TypeError("Choose a named group.");
+      group = groups.find(g => g.id === groupId) || null;
+    }
+    if (create) {
+      if (groups.length >= 1000) throw new RangeError("Project group limit reached.");
+      group = { id: crypto.randomUUID(), name: name.trim() };
+    }
+    const previousGroups = this.groups[scope], previousNotes = this.scopes[scope];
+    const existed = this.notebooks.has(scope);
+    const ids = new Set(selected.map(note => note.id));
+    if (create) this.groups[scope] = [...groups, group];
+    if (action === "rename") {
+      group = { ...group, name: name.trim() };
+      this.groups[scope] = groups.map(g => g.id === groupId ? group : g);
+    }
+    if (action === "remove") this.groups[scope] = groups.filter(g => g.id !== groupId);
+    if (action === "assign" || action === "remove") {
+      this.scopes[scope] = this.list(scope).map(note => {
+        if (!(action === "assign" ? ids.has(note.id) : note.groupId === groupId)) return note;
+        const { groupId: old, ...rest } = note;
+        return action === "assign" && group ? { ...rest, groupId: group.id } : rest;
+      });
+    }
+    this.notebooks.add(scope);
+    try { this.save(); }
+    catch (error) {
+      if (previousGroups === undefined) delete this.groups[scope]; else this.groups[scope] = previousGroups;
+      if (previousNotes === undefined) delete this.scopes[scope]; else this.scopes[scope] = previousNotes;
+      if (!existed) this.notebooks.delete(scope);
+      throw error;
+    }
+    return { group, groups: this.listGroups(scope), assigned: selected.length };
   }
 
   setAttention(scope, id, attention) {
@@ -196,7 +261,7 @@ export class NotepadStore {
     if (scope === destination) throw new TypeError("Choose another project notebook.");
     if (!this.notebooks.has(destination)) throw new TypeError("Unknown destination notebook.");
     if (all && noteIds !== undefined) throw new TypeError("Move all does not accept selected note IDs.");
-    const moved = all ? this.list(scope) : this.selectedNotes(scope, noteIds);
+    const moved = (all ? this.list(scope) : this.selectedNotes(scope, noteIds)).map(({ groupId, ...note }) => note);
     if (!moved.length) throw new TypeError("No notes to move.");
     if (expectedNoteIds !== undefined && (!all || !Array.isArray(expectedNoteIds) ||
         expectedNoteIds.length !== moved.length || new Set(expectedNoteIds).size !== moved.length ||
@@ -396,7 +461,7 @@ export class NotepadStore {
     ensureStateDir();
     atomicWrite(FILE(), JSON.stringify({
       version: 1, notebooks: this.listScopes(), scopes: this.scopes,
-      reports: this.reports, handoffs: this.handoffs, sendIntents: this.sendIntents,
+      reports: this.reports, handoffs: this.handoffs, sendIntents: this.sendIntents, groups: this.groups,
     }, null, 2) + "\n");
   }
 }

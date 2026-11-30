@@ -159,6 +159,11 @@ test("approved Notepad opens as an inbox-first grouped master-detail view", asyn
     assert.equal(doc.getElementById("workspace-page").hidden, false);
     assert.equal(doc.getElementById("workspace-title").textContent, "Notepad");
     assert.equal(doc.getElementById("workspace-inspector").hidden, true);
+    assert.equal(doc.querySelectorAll("#workspace-results > section").length, 1);
+    assert.match(doc.querySelector("#workspace-results .record-band").textContent, /Ungrouped/);
+    const grouping = doc.getElementById("workspace-note-grouping");
+    grouping.value = "status";
+    grouping.dispatchEvent(new window.Event("change"));
     assert.equal(doc.querySelectorAll("#workspace-results > section").length, 2);
     doc.querySelector("[data-workspace-record]").click();
     assert.equal(doc.getElementById("workspace-inspector").hidden, false);

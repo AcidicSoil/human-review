@@ -123,3 +123,18 @@ test("Notepad instructions describe the current workspace and explicit artifact 
     assert.doesNotMatch(content, /Avoid plain white\/light review canvases/);
   }
 });
+
+test("Notepad group guidance is discoverable and preserves project ownership", () => {
+  for (const relative of ["src/SKILL.md", "src/setup.js", "skills/human-review/SKILL.md", "skills/human-review-notepad/SKILL.md"]) {
+    const content = fs.readFileSync(path.join(root, relative), "utf8");
+    for (const command of ["notes groups", "notes group-create", "notes group-assign", "notes group-rename", "notes group-remove", "--group <group-id>"]) {
+      assert.ok(content.includes(command), relative + " missing " + command);
+    }
+    assert.match(content, /without deleting notes|without deleting them|preserves all notes/);
+  }
+  const metadata = fs.readFileSync(path.join(skillsRoot, "human-review-notepad", "agents/openai.yaml"), "utf8");
+  assert.match(metadata, /project-scoped groups/i);
+  const manifest = JSON.parse(fs.readFileSync(path.join(root, ".codex-plugin/plugin.json"), "utf8"));
+  assert.match(manifest.interface.capabilities.join(" "), /project-scoped groups/i);
+  assert.match(manifest.interface.defaultPrompt.join(" "), /project-scoped groups/i);
+});

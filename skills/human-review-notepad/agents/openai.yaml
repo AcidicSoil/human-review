@@ -1,7 +1,7 @@
 interface:
   display_name: "Human Review Notepad"
   short_description: "Track unfinished user-requested work only"
-  default_prompt: "Use $human-review-notepad at project start and checkpoints: apply the mandatory admission gate before saving or reporting; retain only unfinished user-requested obligations and necessary blockers, deduplicate, triage authorized handoffs, flag explicit user decisions in Needs you, register relevant artifact evidence, verify closures, and request approval before permanent pruning."
+  default_prompt: "Use $human-review-notepad at project start and checkpoints: apply the mandatory admission gate before saving or reporting; retain only unfinished user-requested obligations and necessary blockers, deduplicate, organize related notes in project-scoped groups, triage authorized handoffs, flag explicit user decisions in Needs you, register relevant artifact evidence, verify closures, and request approval before permanent pruning."
 policy:
   products: [CHAT, CODEX]
   allow_implicit_invocation: true

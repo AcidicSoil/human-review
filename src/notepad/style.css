@@ -731,3 +731,19 @@ footer { border-top: 1px solid var(--pn-line); padding-top: 11px; display: flex;
 
 .inspector-attention { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-block: 16px; font-size: 13px; color: var(--muted-foreground); }
 .inspector-attention select { border: 1px solid var(--border); border-radius: 7px; background: var(--background); color: var(--foreground); padding: 6px 9px; font: inherit; }
+
+/* Note groups retain the workspace row and disclosure styling. */
+#workspace-note-group-mode { display: flex; align-items: center; gap: 6px; font-size: 12px; }
+#workspace-note-group-mode[hidden] { display: none; }
+.note-group-actions { display: flex; align-items: center; justify-content: flex-end; gap: 6px; padding: 4px 6px; }
+.note-group-actions span { margin-inline-end: auto; color: var(--muted-foreground); font-size: 12px; }
+.note-group-actions button { min-block-size: 26px; font-size: 12px; }
+.group-collapsed > .note-group-actions { display: none; }
+.note-group-membership { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px; margin-block: 16px; border: 1px solid var(--border); border-radius: 8px; font-size: 13px; }
+#workspace-group-dialog label, #workspace-capture-group-label { display: grid; gap: 6px; }
+#workspace-group-dialog label[hidden], #workspace-capture-group-label[hidden] { display: none; }
+
+#workspace-note-group-tools[hidden] { display: none; }
+#workspace-note-group-tools { padding-block-end: 8px; }
+#workspace-note-group-tools #workspace-note-group-mode { flex: none; max-inline-size: none; white-space: nowrap; }
+#workspace-note-grouping { inline-size: auto; }

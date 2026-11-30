@@ -48,12 +48,17 @@
           <label><select aria-label="Status" id="workspace-status"><option value="all">All statuses</option><option value="pending">Pending</option><option value="done">Completed</option><option value="sent">Sent</option></select></label>
           <button id="workspace-reset" type="button" class="status">Reset</button>
         </div>
+        <div id="workspace-note-group-tools" class="workspace-aggregate-filters">
+          <label id="workspace-note-group-mode">Group by <select id="workspace-note-grouping"><option value="group">Group</option><option value="project">Project</option><option value="status">Status</option><option value="type">Type</option><option value="none">None</option></select></label>
+          <button id="workspace-create-group" type="button" class="status">＋ New group</button>
+        </div>
           <section id="workspace-ledger" aria-label="Selected records">
             <div class="workspace-ledger-actions">
               <label><input id="workspace-select-filtered" type="checkbox"> Select filtered</label>
               <span id="workspace-selection-summary" role="status">0 selected</span>
               <span class="toolbar-spacer"></span>
               <button id="workspace-clear-selection" type="button" class="status" disabled>Clear</button>
+              <button id="workspace-assign-group" type="button" class="status" disabled>Group selected</button>
               <button id="workspace-move" type="button" class="status" disabled>Move</button>
               <button id="workspace-send" type="button" class="primary" disabled>Send to agent</button>
             </div>
@@ -244,7 +249,7 @@
               <h2 id="workspace-views-heading">Workspace views</h2>
               <p>Manage saved views and record presentation outside the main toolbar.</p>
               <div class="workspace-ledger-actions"><label>Type <select id="workspace-kind"><option value="all">All records</option><option value="notes">Notes</option><option value="reports">Reports (including promoted)</option><option value="handoffs">Handoffs</option></select></label>
-          <label>Group <select id="workspace-group"><option value="project">Project</option><option value="type">Type</option><option value="none">None</option><option value="status">Status</option></select></label>
+          <label>Group <select id="workspace-group"><option value="group">Group</option><option value="project" selected>Project</option><option value="type">Type</option><option value="none">None</option><option value="status">Status</option></select></label>
           <label>Sort <select id="workspace-sort"><option value="oldest">Oldest first</option><option value="newest">Newest first</option><option value="title">Title</option></select></label></div>
               <form id="workspace-save-view" class="workspace-ledger-actions">
           <label>Saved views <select id="workspace-saved-views"><option value="">Choose view</option></select></label>
@@ -284,6 +289,7 @@
       <h2 id="workspace-note-title">Capture note</h2>
       <label for="workspace-note-owner">Project (required)</label>
       <select id="workspace-note-owner" name="scope" class="project-picker" required></select>
+      <label id="workspace-capture-group-label">Group <select id="workspace-capture-group"><option value="">Ungrouped</option></select></label>
       <label for="workspace-note-text">Note (required)</label>
       <textarea id="workspace-note-text" name="text" maxlength="4000" rows="6" required aria-describedby="workspace-note-help"></textarea>
       <p id="workspace-note-help">Up to 4000 characters. Drafts are saved for each project; unsynced text is retained in this browser.</p>
@@ -293,6 +299,17 @@
         <button id="workspace-note-discard" type="button" class="status">Discard draft</button>
         <button id="workspace-note-save" type="submit" class="primary">Save note</button>
       </div>
+    </form>
+  </dialog>
+  <dialog id="workspace-group-dialog" class="workspace-dialog" aria-labelledby="workspace-group-title">
+    <form id="workspace-group-form">
+      <h2 id="workspace-group-title">Group notes</h2>
+      <p id="workspace-group-summary"></p>
+      <label id="workspace-group-owner-label">Project <select id="workspace-group-owner" required></select></label>
+      <label id="workspace-group-destination-label">Group <select id="workspace-group-destination"></select></label>
+      <label id="workspace-group-name-label">Name <input id="workspace-group-name" maxlength="80"></label>
+      <p id="workspace-group-error" role="alert"></p>
+      <div class="dialog-actions"><button id="workspace-group-cancel" type="button" class="status">Cancel</button><button id="workspace-group-confirm" type="submit" class="primary">Save</button></div>
     </form>
   </dialog>
   <dialog id="workspace-report-dialog" class="workspace-dialog" aria-labelledby="workspace-report-title">

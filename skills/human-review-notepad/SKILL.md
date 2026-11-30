@@ -1,6 +1,6 @@
 ---
 name: human-review-notepad
-description: Use when maintaining project notebooks; save only unfinished user-requested project work and its necessary blockers; reject speculative notes, deduplicate, triage authorized handoffs and reports, and verify closures.
+description: Use when maintaining project notebooks; save only unfinished user-requested project work and its necessary blockers; reject speculative notes, deduplicate, organize related notes in project-scoped groups, triage authorized handoffs and reports, and verify closures.
 ---
 
 # Human Review Notepad
@@ -91,6 +91,33 @@ Clear the flag with `notes attention <id> none --scope /actual/repository`
 only after the required input is resolved. Clearing attention is not task
 completion, explicit approval, or handoff delivery. Do not flag ordinary
 pending work or create duplicate notes merely to populate the queue.
+
+## Groups within projects
+
+Use Groups to organize related eligible notes within the same project, not
+as new projects or separate task queues. Each note may belong to one named
+group or remain Ungrouped. Existing notes are never classified automatically.
+List groups and existing notes before assigning; reuse the relevant group when
+its purpose is established. Never create speculative work or duplicate notes
+to populate a group. A note can be ungrouped without deleting it. Use the exact verified owner scope and
+full group/note IDs. The HUD supports Group by, New group, Group selected,
+Change group, Rename and Remove group. Removing a group preserves all notes,
+clearing only membership. Cross-project moves clear the old membership;
+handoff snapshots and task status stay unchanged.
+
+```sh
+human-review notes groups --scope /actual/repository
+human-review notes group-create "Release preparation" --scope /actual/repository
+human-review notes add "<eligible unfinished obligation>" --group <group-id> --scope /actual/repository
+human-review notes group-assign <group-id> <note-id> [<note-id> ...] --scope /actual/repository
+human-review notes group-assign none <note-id> --scope /actual/repository
+human-review notes group-rename <group-id> "New name" --scope /actual/repository
+human-review notes group-remove <group-id> --scope /actual/repository
+```
+
+Do not remove an existing group without user authorization. Grouping changes
+organization only; it is not permission to execute, send, complete or delete
+notes. For mixed-owner selections, assign separately within each project.
 
 ## Artifact evidence
 

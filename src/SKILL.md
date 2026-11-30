@@ -265,6 +265,15 @@ Use **Needs you** only for eligible unfinished work requiring explicit user
 input: `notes attention <id> <approval|question|decision> --scope /repo`.
 Clear the flag with `notes attention <id> none --scope /repo`; this neither
 completes the note nor sends feedback.
+Use named **Groups** within each project to organize related eligible notes.
+List existing groups with `human-review notes groups --scope /repo`, create
+with `notes group-create <name>`, and assign using
+`notes group-assign <group-id|none> <note-id> [<note-id> ...]`. New notes accept
+`--group <group-id>`. Rename with `notes group-rename <group-id> <name>`;
+`notes group-remove <group-id>` clears membership without deleting notes.
+Use full IDs and explicit owner scope. Do not infer grouping or change task
+status, handoff history or project ownership. See human-review-notepad for
+the admission gate and complete Groups workflow.
 Use **Artifacts** to browse registered reviews and explicit file evidence.
 Register with `human-review notes attach <file> --scope /repo`, optionally
 `--note <id>`, `--report <id>` or `--handoff <id>`. Use the exact owner scope.

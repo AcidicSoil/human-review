@@ -23,6 +23,12 @@ const HELP = `human-review ${pkg.version}
   human-review notes open             Focus/reuse the existing HUD, or open the first
   human-review notes add <text>       Capture a note without interrupting review
       --attention <type>           Flag approval, question, or decision
+      --group <id>                 Assign the new note to an existing group
+  human-review notes groups           List groups for the selected project
+  human-review notes group-create <name>   Create a named group
+  human-review notes group-rename <id> <name> Rename a group
+  human-review notes group-remove <id>     Remove group, preserve notes
+  human-review notes group-assign <group-id|none> <note-id> [<note-id> ...]
   human-review notes attention <id> <type|none>  Update the Needs you flag
   human-review notes attach <file>    Register a project artifact
       --note <id> | --report <id> | --handoff <id>  Attach to an existing record
@@ -314,6 +320,7 @@ function parseNotesArgs(args) {
   let timeoutSecs = null;
   let attention;
   let artifactSource;
+  let groupId;
   const report = {};
   const reportOptions = {
     "--to": "destination", "--expected": "expected", "--actual": "actual", "--steps": "steps",
@@ -324,6 +331,9 @@ function parseNotesArgs(args) {
       const value = args[++index];
       if (!value || value.startsWith("--")) throw new Error("--scope requires a value.");
       explicitScope = value;
+    } else if (arg === "--group") {
+      groupId = args[++index];
+      if (action !== "add" || !groupId || groupId.startsWith("--")) throw new Error("--group requires an existing group ID with notes add.");
     } else if (arg === "--attention") {
       attention = args[++index];
       if (action !== "add" || !["approval", "question", "decision"].includes(attention)) throw new Error("--attention requires approval, question, or decision with notes add.");
@@ -345,8 +355,13 @@ function parseNotesArgs(args) {
       values.push(arg);
     }
   }
-  if (!["status", "open", "add", "attach", "edit", "attention", "report", "reports", "promote", "list", "done", "reopen", "delete", "inbox", "poll", "ack"].includes(action)) {
+  if (!["status", "open", "add", "attach", "edit", "attention", "groups", "group-create", "group-rename", "group-remove", "group-assign", "report", "reports", "promote", "list", "done", "reopen", "delete", "inbox", "poll", "ack"].includes(action)) {
     throw new Error("Unknown notes command: " + action);
+  }
+  if ((["group-create","group-remove"].includes(action) && values.length !== 1) ||
+      (action === "group-rename" && values.length !== 2) ||
+      (action === "group-assign" && values.length < 2)) {
+    throw new Error("Invalid group arguments. See human-review --help.");
   }
   if (action === "attach" && values.length !== 1) throw new Error("Usage: human-review notes attach <file> [--note <id>|--report <id>|--handoff <id>] [--scope <workspace>]");
   if (action === "add" && values.length !== 1) throw new Error("Usage: human-review notes add <text> [--scope <workspace>]");
@@ -361,13 +376,13 @@ function parseNotesArgs(args) {
   if (["done", "reopen", "delete", "ack", "promote"].includes(action) && values.length !== 1) {
     throw new Error("Usage: human-review notes " + action + " <id> [--scope <workspace>]");
   }
-  if (["status", "open", "list", "reports", "inbox", "poll"].includes(action) && values.length) {
+  if (["status", "open", "list", "groups", "reports", "inbox", "poll"].includes(action) && values.length) {
     throw new Error("Unexpected notes argument: " + values[0]);
   }
   if (timeoutSecs !== null && (action !== "poll" || !Number.isFinite(timeoutSecs) || timeoutSecs <= 0)) {
     throw new Error("--timeout requires a positive number and is only available with notes poll.");
   }
-  return { action, scope: resolveNotesScope({ explicitScope }), value: values[0], editText: values[1], report, timeoutSecs, attention, artifactSource };
+  return { action, scope: resolveNotesScope({ explicitScope }), value: values[0], editText: values[1], report, timeoutSecs, attention, artifactSource, groupId, values };
 }
 
 /** The agent opts into listening. No incoming handoff automatically starts a task. */
@@ -402,7 +417,7 @@ async function pollNotes(scope, timeoutSecs) {
 }
 
 async function notesCommand(args) {
-  const { action, scope, value, editText, report, timeoutSecs, attention, artifactSource } = parseNotesArgs(args);
+  const { action, scope, value, editText, report, timeoutSecs, attention, artifactSource, groupId, values } = parseNotesArgs(args);
   if (action === "status") {
     const server = readServerRecord();
     let state = { open: false, opening: false, scopes: [] };
@@ -424,6 +439,19 @@ async function notesCommand(args) {
   let route = "/api/notepad" + query;
   let body;
   if (action === "open") route = "/api/notepad/open" + query;
+  else if (action === "groups") route = "/api/notepad/groups" + query;
+  else if (action.startsWith("group-")) {
+    method = "POST";
+    route = "/api/notepad/groups" + query;
+    const operation = action.slice(6);
+    body = { action: operation };
+    if (operation === "create") body.name = value;
+    else {
+      body.groupId = operation === "assign" && value === "none" ? null : value;
+      if (operation === "rename") body.name = editText;
+      if (operation === "assign") body.noteIds = values.slice(1);
+    }
+  }
   else if (action === "inbox") route = "/api/notepad/inbox" + query;
   else if (action === "reports") route = "/api/notepad/reports" + query;
   else if (action === "promote") {
@@ -432,7 +460,7 @@ async function notesCommand(args) {
   }
   else if (action === "add") {
     method = "POST";
-    body = { text: value, author: "agent", ...(attention ? { attention } : {}) };
+    body = { text: value, author: "agent", ...(attention ? { attention } : {}), ...(groupId ? { groupId } : {}) };
   } else if (action === "attach") {
     method = "POST";
     route = "/api/notepad/artifacts";
@@ -483,7 +511,9 @@ async function notesCommand(args) {
       : action === "opening" ? "Notepad opening: " : "Notepad: ";
     process.stdout.write(label + url + "\n");
   } else {
-    const output = action === "list" ? payload.notes
+    const output = action === "groups" ? payload.groups
+      : action.startsWith("group-") ? payload
+      : action === "list" ? payload.notes
       : action === "reports" ? payload.reports
       : action === "inbox" ? payload.handoffs
       : action === "delete" ? payload

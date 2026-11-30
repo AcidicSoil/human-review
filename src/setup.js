@@ -181,6 +181,13 @@ record identity and sent handoffs. Settings holds display preferences.
 Use Needs you for eligible blocked obligations with
 \`notes attention <id> <approval|question|decision> --scope /repo\`;
 clear with \`notes attention <id> none --scope /repo\`.
+Organize related eligible notes in project-scoped Groups:
+\`notes groups --scope /repo\`, \`notes group-create <name>\`,
+\`notes group-assign <group-id|none> <note-id> [<note-id> ...]\`.
+New notes accept \`--group <group-id>\`. Rename with \`notes group-rename\`;
+remove only with authorization using \`notes group-remove <group-id>\`, which
+ungroups notes without deleting them. Use explicit owner scope; membership
+does not change task status, delivery or ownership.
 Register relevant evidence in Artifacts with
 \`notes attach <file> --scope /repo\`, optionally with
 \`--note <id>\`, \`--report <id>\` or \`--handoff <id>\`.

@@ -241,6 +241,21 @@ test("CLI adds, lists, completes and reopens notes through the authenticated ser
   assert.equal(flagged.attention, "question");
   assert.equal((await run("delete", flagged.id, "--scope", scope)).code, 0);
 
+  const createdGroup = await run("group-create", "Release", "--scope", scope);
+  assert.equal(createdGroup.code, 0, createdGroup.stderr);
+  const group = JSON.parse(createdGroup.stdout).group;
+  const assigned = await run("group-assign", group.id, note.id, "--scope", scope);
+  assert.equal(assigned.code, 0, assigned.stderr);
+  const grouped = await run("add", "Grouped note", "--group", group.id, "--scope", scope);
+  assert.equal(grouped.code, 0, grouped.stderr);
+  assert.equal(JSON.parse(grouped.stdout).groupId, group.id);
+  assert.equal((await run("group-rename", group.id, "Renamed", "--scope", scope)).code, 0);
+  const groups = await run("groups", "--scope", scope);
+  assert.equal(JSON.parse(groups.stdout)[0].name, "Renamed");
+  assert.equal((await run("group-assign", "none", note.id, "--scope", scope)).code, 0);
+  assert.equal((await run("group-remove", group.id, "--scope", scope)).code, 0);
+  assert.equal((await run("delete", JSON.parse(grouped.stdout).id, "--scope", scope)).code, 0);
+
   const artifactPath = path.join(tmp, "verification.md");
   fs.writeFileSync(artifactPath, "# Verified");
   const attached = await run("attach", artifactPath, "--note", note.id, "--scope", scope);

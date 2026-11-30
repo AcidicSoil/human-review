@@ -97,6 +97,7 @@ export function createNotepadRoute({ token, viewToken }) {
           workspaceState: { ...workspaceState, drafts: workspaceState.drafts.filter(draft => scopes.includes(draft.owner)) },
           projects: scopes.map(owner => ({
             scope: owner,
+            groups: store.listGroups(owner),
             notes: store.listWithReports(owner).map(presentNote),
             reports: store.listReports(owner).map(presentNote),
             handoffs: store.outbox(owner),
@@ -150,9 +151,21 @@ export function createNotepadRoute({ token, viewToken }) {
       return true;
     }
 
+    if (route === "/api/notepad/groups" && ["GET", "POST"].includes(req.method)) {
+      try {
+        if (req.method === "GET") json(res, 200, { groups: notepad().listGroups(scope) });
+        else {
+          const body = await readBody(req);
+          json(res, 200, notepad().changeGroups(scope, body));
+        }
+      } catch (error) { badInput(error, res, json); }
+      return true;
+    }
+
     if (route === "/api/notepad" && req.method === "GET") {
       try {
         json(res, 200, {
+          groups: notepad().listGroups(scope),
           notes: notepad().listWithReports(scope).map(presentNote),
           reports: notepad().listReports(scope).map(presentNote),
           handoffs: notepad().outbox(scope),
@@ -172,7 +185,7 @@ export function createNotepadRoute({ token, viewToken }) {
           json(res, 409, { error: "Project notebook no longer exists. Refresh before capturing." });
           return true;
         }
-        json(res, 201, { note: presentNote(store.add(scope, body.text, body.author || "user", body.attention)) });
+        json(res, 201, { note: presentNote(store.add(scope, body.text, body.author || "user", body.attention, body.groupId)) });
       } catch (error) {
         badInput(error, res, json);
       }

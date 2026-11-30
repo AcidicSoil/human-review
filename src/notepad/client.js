@@ -112,7 +112,7 @@ let activityKind = "all";
 function isAggregateRoute(value) { return Object.hasOwn(routeKinds, value); }
 function routeDefaults(value) {
   return { kind: routeKinds[value] || "all", query: "", status: "all",
-    group: value === "workspace" ? "project" : "status", sort: value === "workspace" ? "oldest" : "newest" };
+    group: value === "notepad" ? "group" : value === "workspace" ? "project" : "status", sort: value === "workspace" ? "oldest" : "newest" };
 }
 if (isAggregateRoute(initialRoute) && initialRoute !== "workspace") {
   workspaceInspectorOpen = !preferences.startCollapsed;
@@ -1371,6 +1371,7 @@ function renderWorkspace() {
   workspace.dataset.route = route;
   document.getElementById("workspace-title").textContent = routeTitles[route] || "Activity";
   document.getElementById("workspace-capture").hidden = !["workspace", "notepad", "tasks"].includes(route);
+  for (const id of ["workspace-note-group-tools", "workspace-assign-group"]) document.getElementById(id).hidden = !["workspace","notepad","tasks"].includes(route);
   document.getElementById("workspace-query").placeholder = "Search " + ({"needs-you":"requests", inbox:"issue reports", reports:"reports", handoffs:"handoffs", tasks:"tasks", workspace:"records"}[route] || "notes") + "…";
   for (const key of ["workspace", "notes", "reviews", "artifacts", "settings"]) {
     document.getElementById(key + "-page").hidden = key !== (aggregate ? "workspace" : route);
@@ -1785,12 +1786,36 @@ function aggregateRecords(project) {
       && (route !== "inbox" || record.kind === "reports")
       && (kind === "all" || kind === record.kind || (kind === "reports" && !!record.item.bugReport))
       && (status === "all" || status === state)
-      && (!query || [record.owner, aggregateRecordLabel(record), record.item.text || ""].join(" ").toLowerCase().includes(query));
+      && (!query || [record.owner, aggregateRecordLabel(record), record.item.text || "", project.groups?.find(group => group.id === record.item.groupId)?.name || ""].join(" ").toLowerCase().includes(query));
   });
 }
 
 function aggregateKey(record) {
   return JSON.stringify([record.owner, record.kind, record.item.id]);
+}
+
+function noteGroups(owner) {
+  return workspaceProjects.find(project => project.scope === owner)?.groups || [];
+}
+
+function groupedNoteSections(records) {
+  const query = document.getElementById("workspace-query").value.trim();
+  const filtered = query || document.getElementById("workspace-status").value !== "all";
+  const projects = workspaceProjects.filter(project => workspaceSelectedScopes === null || workspaceSelectedScopes.has(project.scope));
+  const result = [];
+  for (const project of projects) {
+    const owner = project.scope;
+    const items = records.filter(record => record.owner === owner);
+    for (const group of noteGroups(owner)) {
+      const members = items.filter(record => record.kind === "notes" && record.item.groupId === group.id);
+      if (members.length || (!filtered && ["notes","all"].includes(document.getElementById("workspace-kind").value))) {
+        result.push({ owner: JSON.stringify(["group",owner,group.id]), project: owner, group, records: members, label: group.name });
+      }
+    }
+    const rest = items.filter(record => record.kind !== "notes" || !noteGroups(owner).some(group => group.id === record.item.groupId));
+    if (rest.length) result.push({ owner: JSON.stringify(["group",owner,null]), project: owner, group: null, records: rest, label: "Ungrouped" });
+  }
+  return result;
 }
 
 function renderAggregateRecords() {
@@ -1809,7 +1834,8 @@ function renderAggregateRecords() {
     if (!byGroup.has(group)) byGroup.set(group, []);
     byGroup.get(group).push(record);
   }
-  const groups = [...byGroup].map(([owner, records]) => ({ owner, records }));
+  const groups = grouping === "group" ? groupedNoteSections(all) : [...byGroup].map(([owner, records]) => ({ owner, records }));
+  document.getElementById("workspace-note-grouping").value = document.getElementById("workspace-group").value;
   if (grouping === "attention") groups.sort((a,b) => Object.keys(attentionLabels).indexOf(a.owner) - Object.keys(attentionLabels).indexOf(b.owner));
   if (grouping === "project") groups.sort((a, b) => a.owner.localeCompare(b.owner));
   if (grouping === "status") groups.sort((a,b) => ["pending","sent","done"].indexOf(a.owner)-["pending","sent","done"].indexOf(b.owner));
@@ -1830,7 +1856,22 @@ function renderAggregateRecords() {
       band.addEventListener("click", () => { const collapsed = section.classList.toggle("group-collapsed"); band.setAttribute("aria-expanded", String(!collapsed)); });
       section.append(band);
     }
-    section.firstChild.textContent = (grouping === "attention" ? attentionLabels[group.owner] : grouping === "project" ? aggregateScopeLabel(group.owner) : grouping === "status" ? ({pending:"Pending",sent:"Sent to agent",done:"Completed"}[group.owner]) : group.owner) + "  " + group.records.length;
+    section.firstChild.textContent = (grouping === "group" ? (workspaceWholeOwner() ? "" : aggregateScopeLabel(group.project) + " · ") + group.label : grouping === "attention" ? attentionLabels[group.owner] : grouping === "project" ? aggregateScopeLabel(group.owner) : grouping === "status" ? ({pending:"Pending",sent:"Sent to agent",done:"Completed"}[group.owner]) : group.owner) + "  ·  " + group.records.length;
+    const actionBar = section.querySelector(":scope > .note-group-actions");
+    const actionSignature = group.group ? JSON.stringify([group.group, group.records.length === 0]) : "";
+    if (actionBar && actionBar.dataset.signature !== actionSignature) actionBar.remove();
+    if (group.group && (!actionBar || !actionBar.isConnected)) {
+      const actions = aggregateElement("div", undefined, "note-group-actions");
+      actions.dataset.signature = actionSignature;
+      for (const [action, label] of [["rename","Rename"],["remove","Remove group"]]) {
+        const control = aggregateElement("button", label, "status");
+        control.type = "button";
+        control.addEventListener("click", () => openGroupDialog(action, group.project, group.group));
+        actions.append(control);
+      }
+      if (!group.records.length) actions.prepend(aggregateElement("span", "No notes in this group."));
+      section.append(actions);
+    }
     for (const record of group.records) {
       const key = aggregateKey(record);
       const previous = workspaceRows.get(key);
@@ -1890,7 +1931,7 @@ function renderAggregateRecords() {
   for (const [key, row] of nextRows) workspaceRows.set(key, row);
   result.querySelector(":scope > p")?.remove();
   if (active?.isConnected && result.contains(active) && document.activeElement !== active) active.focus({ preventScroll: true });
-  if (!records.length) result.append(aggregateElement("p", route === "needs-you" ? "No requests need your attention in this view." : "No matching records."));
+  if (!records.length && !groups.length) result.append(aggregateElement("p", route === "needs-you" ? "No requests need your attention in this view." : "No matching records."));
   document.getElementById("workspace-record-count").textContent = String(records.length);
   renderAggregateInspector(inspected);
   renderAggregateSelection();
@@ -1966,6 +2007,14 @@ function renderAggregateInspector(record) {
   }
   article.append(actions);
   if (record.kind === "notes") {
+    const membership = aggregateElement("div", undefined, "note-group-membership");
+    const group = noteGroups(record.owner).find(item => item.id === record.item.groupId);
+    membership.append(aggregateElement("span", "Group: " + (group?.name || "Ungrouped")));
+    const change = aggregateElement("button", "Change group", "status");
+    change.type = "button";
+    change.addEventListener("click", () => openGroupDialog("assign", record.owner, null, [record]));
+    membership.append(change);
+    article.append(membership);
     const edit = aggregateElement("button", "Edit note", "status");
     edit.type = "button";
     edit.addEventListener("click", () => openWorkspaceNote(record));
@@ -2359,6 +2408,8 @@ function renderAggregateSelection() {
   if (stale) summary.textContent += " · unavailable records";
   if (uncertain) summary.textContent += " · delivery uncertain; verify receipts";
   const blocked = !count || workspaceBusy || workspaceLoading || workspaceReadFailed || stale || uncertain;
+  document.getElementById("workspace-assign-group").disabled = blocked;
+  document.getElementById("workspace-create-group").disabled = workspaceBusy || workspaceLoading || workspaceReadFailed;
   document.getElementById("workspace-send").disabled = blocked;
   document.getElementById("workspace-send").textContent = count ? "Send to agent (" + count + ")" : "Send to agent";
   const groups = aggregateOwnerGroups();
@@ -2596,6 +2647,7 @@ function openWorkspaceNote(record = null) {
   workspaceNoteOwner.value = record?.owner || (route === "notepad" ? workspaceWholeOwner()?.scope || (!owners.length ? workspaceNewOwner : "") || "" : "");
   workspaceNoteOwner.disabled = !!record;
   restoreWorkspaceDraft();
+  syncCaptureGroup();
   workspaceNoteDialog.showModal();
   (record ? workspaceNoteText : workspaceNoteOwner).focus();
 }
@@ -2626,7 +2678,7 @@ async function saveWorkspaceNote(event) {
   workspaceNoteOwner.disabled = workspaceNoteText.disabled = true;
   try {
     await workspaceDraftWrites;
-    const result = await request(record ? "PATCH" : "POST", path, record ? { text, expectedUpdatedAt: workspaceDraftBase } : { text, author: "user", existingScope: owner !== workspaceNewOwner });
+    const result = await request(record ? "PATCH" : "POST", path, record ? { text, expectedUpdatedAt: workspaceDraftBase } : { text, author: "user", existingScope: owner !== workspaceNewOwner, groupId: document.getElementById("workspace-capture-group").value || null });
     persistWorkspaceDraft(null);
     await workspaceDraftWrites;
     workspaceInspected = aggregateKey({ owner, kind: "notes", item: result.note });
@@ -2649,7 +2701,7 @@ async function saveWorkspaceNote(event) {
 }
 
 document.getElementById("workspace-capture").addEventListener("click", () => openWorkspaceNote());
-workspaceNoteOwner.addEventListener("change", restoreWorkspaceDraft);
+workspaceNoteOwner.addEventListener("change", () => { restoreWorkspaceDraft(); syncCaptureGroup(); });
 workspaceNoteText.addEventListener("input", () => {
   workspaceNoteText.setCustomValidity("");
   persistWorkspaceDraft(workspaceNoteText.value);
@@ -2965,3 +3017,91 @@ window.hrArtifacts?.init({
   setScopes: scopes => { workspaceSelectedScopes = scopes ? new Set(scopes) : null; renderProjectRoster(); },
 });
 if (route === "artifacts") window.hrArtifacts?.setScopes(workspaceSelectedScopes ? [...workspaceSelectedScopes] : null);
+
+const groupControl = id => document.getElementById("workspace-group-" + id);
+let groupOperation = null;
+let groupSaving = false;
+
+function syncCaptureGroup() {
+  const select = document.getElementById("workspace-capture-group");
+  select.replaceChildren(new Option("Ungrouped", ""), ...noteGroups(workspaceNoteOwner.value).map(group => new Option(group.name, group.id)));
+  document.getElementById("workspace-capture-group-label").hidden = !!workspaceEditing;
+  select.disabled = !!workspaceEditing;
+}
+
+function groupDestinationChanged() {
+  const creating = groupControl("destination").value === "new";
+  groupControl("name-label").hidden = !creating;
+  groupControl("name").required = creating;
+}
+
+function openGroupDialog(action, owner = "", group = null, records = []) {
+  if (workspaceBusy || workspaceLoading || workspaceReadFailed || groupSaving) return;
+  groupOperation = { action, group, records };
+  groupControl("title").textContent = ({create:"New group",assign:"Group notes",rename:"Rename group",remove:"Remove group"})[action];
+  groupControl("summary").textContent = action === "remove" ? "Remove “" + group.name + "”? Every note remains in this project and becomes Ungrouped." : action === "assign" ? records.length + " selected notes. Project ownership stays unchanged." : "";
+  groupControl("error").textContent = "";
+  groupControl("confirm").textContent = action === "remove" ? "Remove group" : "Save";
+  groupControl("confirm").disabled = false;
+  const owners = [...new Set(records.map(record => record.owner))];
+  const projects = [...new Set([...workspaceProjects.map(project => project.scope), scope])];
+  renderScopeOptions(groupControl("owner"), projects, true);
+  groupControl("owner").value = owner || workspaceWholeOwner()?.scope || (projects.length === 1 ? projects[0] : "");
+  groupControl("owner").disabled = action !== "create";
+  groupControl("owner-label").hidden = false;
+  groupControl("destination-label").hidden = action !== "assign";
+  groupControl("destination").disabled = action !== "assign";
+  groupControl("destination").replaceChildren(new Option("Ungrouped",""), ...noteGroups(owner).map(item => new Option(item.name,item.id)), new Option("＋ Create new group","new"));
+  if (action === "assign" && records.length && records.every(record => record.item.groupId === records[0].item.groupId)) groupControl("destination").value = records[0].item.groupId || "";
+  groupControl("name").value = action === "rename" ? group.name : "";
+  groupControl("name-label").hidden = !["create","rename"].includes(action);
+  groupControl("name").required = ["create","rename"].includes(action);
+  if (action === "assign") groupDestinationChanged();
+  if (owners.length > 1) {
+    groupControl("summary").textContent = "Select notes from one project at a time. No notes will be changed.";
+    groupControl("confirm").disabled = true;
+    groupControl("destination-label").hidden = true;
+    groupControl("name-label").hidden = true;
+    groupControl("name").required = false;
+  }
+  groupControl("dialog").showModal();
+}
+
+async function saveNoteGroup(event) {
+  event.preventDefault();
+  if (groupSaving || !groupOperation) return;
+  const { action, group, records } = groupOperation;
+  if (new Set(records.map(record => record.owner)).size > 1) return;
+  const owner = groupControl("owner").value;
+  const destination = groupControl("destination").value;
+  const body = { action };
+  if (["create","rename"].includes(action) || action === "assign" && destination === "new") body.name = groupControl("name").value.trim();
+  if (["rename","remove"].includes(action)) body.groupId = group.id;
+  if (action === "assign") {
+    body.noteIds = records.map(record => record.item.id);
+    if (destination !== "new") body.groupId = destination || null;
+  }
+  groupSaving = true;
+  groupControl("confirm").disabled = groupControl("cancel").disabled = true;
+  try {
+    await request("POST", "/api/notepad/groups?scope=" + encodeURIComponent(owner), body);
+    groupControl("dialog").close();
+    await refreshAggregate();
+    document.getElementById("workspace-read-status").textContent = workspaceReadFailed ? "Group saved; refresh to see it." : "Group updated";
+  } catch (error) { groupControl("error").textContent = error.message; }
+  finally { groupSaving = false; groupControl("confirm").disabled = groupControl("cancel").disabled = false; }
+}
+
+document.getElementById("workspace-note-grouping").addEventListener("change", event => {
+  document.getElementById("workspace-group").value = event.target.value;
+  renderAggregateRecords();
+});
+document.getElementById("workspace-create-group").addEventListener("click", () => openGroupDialog("create"));
+document.getElementById("workspace-assign-group").addEventListener("click", () => {
+  const records = [...workspaceSelection.values()];
+  if (records.length) openGroupDialog("assign", records[0].owner, null, records);
+});
+groupControl("destination").addEventListener("change", groupDestinationChanged);
+groupControl("form").addEventListener("submit", saveNoteGroup);
+groupControl("cancel").addEventListener("click", () => groupControl("dialog").close());
+groupControl("dialog").addEventListener("cancel", event => { if (groupSaving) event.preventDefault(); });
