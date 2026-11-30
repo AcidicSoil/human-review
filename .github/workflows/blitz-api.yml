@@ -1,0 +1,33 @@
+name: Optional Blitz API verification
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  api-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+      - uses: jdx/mise-action@v5
+      - run: npm install
+      - name: Install checksum-verified Blitz
+        shell: bash
+        run: |
+          set -euo pipefail
+          bin="$(mktemp -d "$RUNNER_TEMP/blitz.XXXXXX")"
+          curl -fsSL --retry 3 https://github.com/h3ma209/Blitz/releases/download/v0.2.30/blitz-linux-x86_64.tar.gz -o "$bin/blitz.tar.gz"
+          printf '%s  %s\n' f20bc55f4ddfa112c44cd79f88630bd690d0dabf730a142e66aa290e9df5d365 "$bin/blitz.tar.gz" | sha256sum -c -
+          tar -xzf "$bin/blitz.tar.gz" -C "$bin" blitz
+          chmod 0755 "$bin/blitz"
+          printf '%s\n' "$bin" >> "$GITHUB_PATH"
+      - name: Verify isolated API contracts
+        run: mise run api:offline

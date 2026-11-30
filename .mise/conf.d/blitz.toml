@@ -1,0 +1,11 @@
+[tasks."api:doctor"]
+description = "Check local Blitz API verification readiness"
+run = "python3 scripts/blitz-verify.py doctor"
+
+[tasks."api:verify"]
+description = "Verify a reviewed API collection; pass its path and optional --env"
+run = "python3 scripts/blitz-verify.py verify"
+
+[tasks."api:smoke"]
+description = "Run the project's API smoke collection"
+run = "python3 scripts/blitz-verify.py verify api/collections/smoke.json"

@@ -1,0 +1,8 @@
+[tasks."api:offline"]
+description = "Run isolated Blitz API smoke"
+run = """
+set -eu
+root=$(mktemp -d)
+trap 'rm -rf "$root"' EXIT
+env -i PATH="$PATH" HOME="$root" XDG_CONFIG_HOME="$root/config" XDG_DATA_HOME="$root/data" XDG_CACHE_HOME="$root/cache" BLITZ_FIXTURE_ROOT="$root" NO_PROXY=127.0.0.1 no_proxy=127.0.0.1 node scripts/blitz-offline-smoke.mjs
+"""

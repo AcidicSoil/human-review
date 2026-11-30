@@ -1,0 +1,35 @@
+{
+  "info": {
+    "name": "Human Review isolated status",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Idle review",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/status?target={{target}}",
+        "header": [
+          {
+            "key": "x-human-review-token",
+            "value": "{{token}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+              "pm.test(\"idle\", function () { var b = pm.response.json(); pm.expect(b.status === \"idle\").to.equal(true); });",
+              "pm.test(\"no feedback or listener\", function () { var b = pm.response.json(); pm.expect(b.feedback_waiting === false && b.agent_listening === false).to.equal(true); });",
+              "pm.test(\"server running\", function () { var b = pm.response.json(); pm.expect(b.server_running === true).to.equal(true); });"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}
