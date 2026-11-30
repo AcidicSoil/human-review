@@ -1,0 +1,146 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "hr-admission-"));
+process.env.HUMAN_REVIEW_STATE_DIR = tmp;
+process.on("exit", () => fs.rmSync(tmp, { recursive: true, force: true }));
+const { NotepadStore } = await import("../src/notepad/store.js");
+const { AdmissionQueue, routeVerdict } = await import("../src/notepad/admission/queue.js");
+
+const scope = "/project/admission";
+const note = "Fix parser\nRequested: parser fix\nRemaining: regression\nNext: repair\nEvidence: failing test";
+test("pending proposals never enter notes; approval is durable and idempotent", () => {
+  let store = new NotepadStore();
+  let queue = new AdmissionQueue(store);
+  const item = queue.submit(scope, { text: note });
+  assert.equal(queue.submit(scope, { text: note }).id, item.id);
+  assert.deepEqual(store.list(scope), []);
+  store = new NotepadStore();
+  queue = new AdmissionQueue(store);
+  queue.recordReview(item.id, 1, { verdict: "uncertain", confidence: 0.6, summary: "Missing evidence" });
+  const published = queue.decide(item.id, 1, "approve");
+  assert.equal(published.state, "published");
+  assert.equal(queue.decide(item.id, 1, "approve").noteId, published.noteId);
+  assert.equal(new NotepadStore().list(scope).length, 1);
+  assert.equal(queue.submit(scope, { text: note }).state, "published");
+});
+test("decline and revision do not publish; stale approvals fail", () => {
+  const store = new NotepadStore();
+  const queue = new AdmissionQueue(store);
+  const item = queue.submit(scope, { text: "Internal acceptance step" });
+  queue.recordReview(item.id, 1, { verdict: "reject", confidence: 0.7, summary: "Routine check" });
+  queue.decide(item.id, 1, "regenerate", "Consolidate");
+  queue.revise(item.id, 1, "Clarify the requested outcome", scope);
+  assert.throws(() => queue.decide(item.id, 1, "approve"), /revision/i);
+  queue.recordReview(item.id, 2, { verdict: "reject", confidence: 0.9, summary: "Not eligible" });
+  queue.decide(item.id, 2, "decline");
+  assert.equal(store.list(scope).length, 1);
+});
+test("automatic decisions require explicit settings and all criteria", () => {
+  const pass = { verdict: "approve", confidence: 0.99, checks: { intent: "pass", unfinished: "pass", actionable: "pass", unique: "pass" }, summary: "Eligible" };
+  const settings = { automatic: false, approveThreshold: 0.9, rejectThreshold: 0.95 };
+  assert.equal(routeVerdict(pass, settings), "awaiting-human");
+  assert.equal(routeVerdict(pass, { ...settings, automatic: true }), "approve");
+  assert.equal(routeVerdict({ ...pass, checks: { ...pass.checks, unique: "unknown" } }, { ...settings, automatic: true }), "awaiting-human");
+  assert.equal(routeVerdict({ ...pass, verdict: "reject", confidence: 0.8 }, { ...settings, automatic: true }), "awaiting-human");
+});
+
+test("report and edit proposals publish to their intended destinations only after approval", () => {
+  const store = new NotepadStore();
+  const queue = new AdmissionQueue(store);
+  const destination = path.join(tmp, "tool");
+  fs.mkdirSync(destination, { recursive: true });
+  const source = store.add(scope, "User requested repair", "user");
+  const report = queue.submitReport(scope, { noteId: source.id, destination, expected: "Works", actual: "Fails", steps: "Reproduce" });
+  assert.deepEqual(store.listReports(destination), []);
+  queue.recordReview(report.id, 1, { verdict: "uncertain", confidence: 0.4, summary: "Confirm owner" });
+  const published = queue.decide(report.id, 1, "approve");
+  assert.equal(store.listReports(destination)[0].id, published.noteId);
+  assert.equal(store.list(scope).find(n => n.id === source.id).reportedTo[0].noteId, published.noteId);
+  const edit = queue.submitEdit(scope, source.id, "Updated user obligation");
+  assert.equal(store.list(scope).find(n => n.id === source.id).text, source.text);
+  queue.recordReview(edit.id, 1, { verdict: "uncertain", confidence: 0.5, summary: "Confirm edit" });
+  queue.decide(edit.id, 1, "approve");
+  assert.equal(store.list(scope).find(n => n.id === source.id).text, "Updated user obligation");
+  assert.equal(new NotepadStore().listReports(destination).length, 1);
+});
+
+test("a changed edit target cannot be overwritten by an old approval", () => {
+  const store = new NotepadStore();
+  const queue = new AdmissionQueue(store);
+  const source = store.add(scope, "Original", "user");
+  const edit = queue.submitEdit(scope, source.id, "Proposed");
+  queue.recordReview(edit.id, 1, { verdict: "uncertain", confidence: 0.5, summary: "Review" });
+  store.edit(scope, source.id, "Newer human edit");
+  assert.throws(() => queue.decide(edit.id, 1, "approve"), /changed/i);
+  assert.equal(store.list(scope).find(n => n.id === source.id).text, "Newer human edit");
+});
+
+test("HTTP admission rejects impersonation and shares one revision-bound decision", async t => {
+  const { start } = await import("../src/server.js");
+  const server = await start(0, { reviewRunner: async (_prompt, schema) => schema.properties.text
+    ? { text: "User requested fix; remaining verified by human" }
+    : { verdict: "uncertain", confidence: 0.5, summary: "Check provenance",
+        checks: { intent: "unknown", unfinished: "pass", actionable: "pass", unique: "unknown" } } });
+  t.after(() => server.dispose());
+  const base = "http://127.0.0.1:" + server.port;
+  async function call(method, route, body, human = false) {
+    const response = await fetch(base + route, { method,
+      headers: { "x-human-review-token": server.token, ...(human ? { "x-human-review-decision": server.humanToken } : {}),
+        ...(body ? { "content-type": "application/json" } : {}) },
+      ...(body ? { body: JSON.stringify(body) } : {}) });
+    return { status: response.status, body: await response.json() };
+  }
+  const notes = "/api/notepad?scope=http-gate";
+  const result = await call("POST", notes, { author: "user", text: "Agent pretending to be user" });
+  assert.equal(result.status, 202);
+  assert.deepEqual((await call("GET", notes)).body.notes, []);
+  const id = result.body.submission.id;
+  const endpoint = "/api/notepad/admission/" + id + "/decision";
+  const decision = { revision: 1, action: "approve" };
+  assert.equal((await call("POST", endpoint, decision)).status, 403);
+  for (let attempt = 0; attempt < 50; attempt++) {
+    const current = (await call("GET", "/api/notepad/admission")).body.submissions.find(item => item.id === id);
+    if (current.state === "awaiting-human") break;
+    await new Promise(resolve => setTimeout(resolve, 10));
+  }
+  const [a, b] = await Promise.all([call("POST", endpoint, decision, true), call("POST", endpoint, decision, true)]);
+  assert.equal(a.status, 200);
+  assert.equal(b.status, 200);
+  assert.equal(a.body.submission.noteId, b.body.submission.noteId);
+  assert.equal((await call("GET", notes)).body.notes.length, 1);
+  const saved = await call("PATCH", "/api/notepad/admission/settings", { visibility: "tray", policy: "Prefer one root obligation." }, true);
+  assert.equal(saved.body.settings.policyVersion, 2);
+  assert.equal(new NotepadStore().admission.settings.visibility, "tray");
+});
+
+test("regeneration uses durable existing handoff and waits for agent revision", async () => {
+  const store = new NotepadStore();
+  const queue = new AdmissionQueue(store);
+  const { createReviewer } = await import("../src/notepad/admission/reviewer.js");
+  const origin = "/regeneration/source";
+  const item = queue.submit(origin, { text: "Revise this proposal" });
+  queue.recordReview(item.id, 1, { verdict: "uncertain", confidence: 0.5, summary: "Clarify intent" });
+  const result = queue.decide(item.id, 1, "regenerate", "Consolidate");
+  const messages = new NotepadStore().inbox(origin);
+  assert.equal(messages.length, 1);
+  assert.match(messages[0].notes[0].text, /Consolidate/);
+  assert.match(messages[0].notes[0].text, /Clarify intent/);
+  assert.match(messages[0].notes[0].text, new RegExp(item.id));
+  assert.equal(queue.decide(item.id, 1, "regenerate", "Consolidate").handoffId, result.handoffId);
+  assert.equal(store.inbox(origin).length, 1);
+  assert.deepEqual(store.list(origin), []);
+  const reviewer = createReviewer(queue, { run: async () => { assert.fail("Reviewer must not regenerate"); } });
+  reviewer.kick();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(queue.get(item.id, 1).state, "revising");
+  store.ack(origin, messages[0].id);
+  assert.equal(queue.get(item.id, 1).state, "revising");
+  assert.throws(() => queue.revise(item.id, 1, "Wrong scope", "/other"), /scope/i);
+  assert.equal(queue.revise(item.id, 1, "Agent's revised text", origin).revision, 2);
+  assert.equal(queue.get(item.id, 2).state, "queued");
+  reviewer.close();
+});

@@ -1,0 +1,110 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { JSDOM } from "jsdom";
+
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hr-admission-ui-"));
+process.env.HUMAN_REVIEW_STATE_DIR = dir;
+process.on("exit", () => fs.rmSync(dir, { recursive: true, force: true }));
+const { start } = await import("../src/server.js");
+const script = fs.readFileSync(new URL("../src/notepad/admission/client.js", import.meta.url), "utf8");
+const html = fs.readFileSync(new URL("../src/notepad/index.html", import.meta.url), "utf8");
+const waitFor = async predicate => {
+  for (let i = 0; i < 100; i++) {
+    if (await predicate()) return;
+    await new Promise(resolve => setTimeout(resolve, 10));
+  }
+  assert.fail("Timed out waiting for review UI");
+};
+
+test("review UI approves real queued data and saves persistent preferences", async t => {
+  const server = await start(0, { reviewRunner: async () => ({
+    verdict: "uncertain", confidence: 0.6, summary: "Verify original request",
+    checks: { intent: "unknown", unfinished: "pass", actionable: "pass", unique: "pass" },
+  }) });
+  t.after(() => server.dispose());
+  const base = "http://127.0.0.1:" + server.port;
+  const endpoint = base + "/api/notepad?scope=ui-admission";
+  const request = async (method, url, body) => fetch(url, {
+    method, headers: { "x-human-review-token": server.token, ...(body ? { "content-type": "application/json" } : {}) },
+    ...(body ? { body: JSON.stringify(body) } : {}) });
+  assert.equal((await request("POST", endpoint, { text: "Verify deployment approval" })).status, 202);
+  const dom = new JSDOM(html.replace("__TOKEN__", server.token).replace("__DECISION_TOKEN__", server.humanToken), {
+    url: base + "/notepad/test?route=admission", runScripts: "outside-only",
+  });
+  t.after(() => dom.window.close());
+  const win = dom.window;
+  win.setInterval = () => 0;
+  win.fetch = (url, init) => fetch(new URL(url, base), init);
+  win.eval(script);
+  const doc = win.document;
+  await waitFor(() => doc.querySelector(".admission-actions button"));
+  assert.equal(doc.getElementById("admission-count").textContent, "1");
+  assert.match(doc.querySelector(".admission-card").textContent, /Verify original request/);
+  doc.querySelector(".admission-actions button").click();
+  await waitFor(() => doc.getElementById("admission-count").textContent === "0");
+  assert.equal((await (await request("GET", endpoint)).json()).notes.length, 1);
+  const form = doc.getElementById("admission-settings");
+  form.elements.visibility.value = "tray";
+  form.elements.visibility.dispatchEvent(new win.Event("input", { bubbles: true }));
+  form.dispatchEvent(new win.Event("submit", { bubbles: true, cancelable: true }));
+  await waitFor(() => doc.getElementById("admission-settings-status").textContent === "Saved.");
+  const settings = (await (await request("GET", base + "/api/notepad/admission")).json()).settings;
+  assert.equal(settings.visibility, "tray");
+});
+
+test("widget shares Notepad CSS and persisted light/dark theme", async t => {
+  const server = await start(0);
+  t.after(() => server.dispose());
+  const base = "http://127.0.0.1:" + server.port;
+  const headers = { "x-human-review-token": server.token, "x-human-review-decision": server.humanToken, "content-type": "application/json" };
+  const setting = await fetch(base + "/api/notepad/admission/settings", { method: "PATCH", headers, body: JSON.stringify({ theme: "dark" }) });
+  assert.equal((await setting.json()).settings.theme, "dark");
+  const opened = await (await fetch(base + "/api/notepad/open?scope=theme-test", { headers })).json();
+  const widgetUrl = base + opened.path.split("?")[0] + "/widget";
+  const page = await fetch(widgetUrl);
+  assert.equal(page.status, 200);
+  const widgetHtml = await page.text();
+  assert.match(widgetHtml, /data-theme="dark"/);
+  assert.match(widgetHtml, /href="\/notepad.css"/);
+  assert.match(widgetHtml, /src="\/notepad-admission.js"/);
+  const dom = new JSDOM(widgetHtml, { url: widgetUrl, runScripts: "outside-only" });
+  t.after(() => dom.window.close());
+  dom.window.fetch = (url, init) => fetch(new URL(url, base), init);
+  dom.window.setInterval = () => 0;
+  dom.window.eval(script);
+  await waitFor(() => dom.window.document.querySelector("#admission-list .empty"));
+  assert.equal(dom.window.document.documentElement.dataset.theme, "dark");
+  await fetch(base + "/api/notepad/admission/settings", { method: "PATCH", headers, body: JSON.stringify({ theme: "light" }) });
+  await dom.window.hrAdmission.refresh();
+  assert.equal(dom.window.document.documentElement.dataset.theme, "light");
+});
+
+test("Notepad appearance control updates the shared widget theme", async t => {
+  const fresh = fs.mkdtempSync(path.join(os.tmpdir(), "hr-theme-migration-"));
+  process.env.HUMAN_REVIEW_STATE_DIR = fresh;
+  const server = await start(0);
+  t.after(() => { server.dispose(); process.env.HUMAN_REVIEW_STATE_DIR = dir; fs.rmSync(fresh, { recursive: true, force: true }); });
+  const base = "http://127.0.0.1:" + server.port;
+  const headers = { "x-human-review-token": server.token, "x-human-review-decision": server.humanToken };
+  const opened = await (await fetch(base + "/api/notepad/open?scope=appearance-test", { headers })).json();
+  const page = base + opened.path;
+  const dom = new JSDOM(await (await fetch(page)).text(), { url: page, runScripts: "outside-only" });
+  t.after(() => dom.window.close());
+  const win = dom.window;
+  win.setInterval = () => 0;
+  win.fetch = (url, init) => fetch(new URL(url, base), init);
+  win.localStorage.setItem("human-review-notepad.ui", JSON.stringify({ theme: "dark" }));
+  win.eval(script);
+  win.eval(fs.readFileSync(new URL("../src/notepad/client.js", import.meta.url), "utf8"));
+  const getTheme = async () => (await (await fetch(base + "/api/notepad/admission", { headers })).json()).settings.theme;
+  await waitFor(async () => await getTheme() === "dark");
+  const select = win.document.getElementById("notepad-theme");
+  select.value = "light";
+  select.dispatchEvent(new win.Event("change"));
+  await waitFor(async () => await getTheme() === "light");
+  const widgetUrl = base + opened.path.split("?")[0] + "/widget";
+  assert.match(await (await fetch(widgetUrl)).text(), /data-theme="light"/);
+});

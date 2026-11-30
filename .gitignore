@@ -20,3 +20,7 @@ output/
 .claude/
 .instance/
 .worktrees/
+
+# Native review widget build output
+src/notepad/admission/desktop/bin/
+src/notepad/admission/desktop/obj/

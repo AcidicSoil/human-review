@@ -91,7 +91,7 @@ The existing `human-review` skill remains as a backwards-compatible umbrella and
 
 The Notepad HUD is a compact, workspace-scoped notebook for the user and agent.
 It uses Human Review's authenticated local server and a **separate,
-durable note handoff channel**. Capturing a note saves it immediately; only
+durable note handoff channel**. Human-authored capture saves immediately. Agent submissions require admission review; only
 pressing **Send to agent** on selected notes creates a notification. Nothing
 is executed or scheduled automatically, and ordinary review Send/Poll remains
 independent. Agents must apply the mandatory admission gate in
@@ -105,6 +105,8 @@ notes remain under user control.
 ```sh
 human-review notes status
 human-review notes open
+human-review notes widget                         # Windows/WSL review companion
+human-review notes submissions                    # pending proposals and history
 human-review notes add "<eligible unfinished user obligation>" --scope /actual/repo
 human-review notes edit <note-id> "Revised investigation"
 human-review notes report <note-id> --to /path/to/tool-project \
@@ -135,6 +137,19 @@ underlying task. Completed records are excluded; reopening restores any
 retained attention flag. Existing unmarked notes are not classified from
 their wording. Use the project filter, search, and Refresh to review the queue.
 Clearing a flag does not submit an approval, send a handoff, or wake an agent.
+
+### Submission review
+
+Agent-created notes, edits and issue reports are proposed before publication.
+An independent Codex reviewer evaluates the existing admission policy and
+current records. Uncertain proposals appear in **Submission review** and the
+optional Windows companion. Approve, decline or regenerate them from either
+interface. Regenerate sends a normal handoff to the originating project;
+the submitting agent revises with `notes revise <id> <revision> <text>`.
+The reviewer never generates a replacement. Automatic decisions are opt-in after calibration; review settings
+are shared across both clients. A submission ID is not a saved note ID: use
+the published `noteId` from `notes submissions`. See
+[Inbox admission gateway](docs/inbox-admission.md) for architecture and setup.
 
 ### Note groups
 

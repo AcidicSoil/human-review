@@ -2,6 +2,7 @@
 <html lang="en" data-theme="light">
 <head>
   <meta charset="utf-8">
+  <meta name="color-scheme" content="light dark">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Notepad · Human Review</title>
   <link rel="icon" href="/hr-brand/light/favicon.ico" sizes="any">
@@ -11,7 +12,7 @@
   <link rel="stylesheet" href="/notepad.css">
   <link rel="stylesheet" href="/notepad-artifacts.css">
 </head>
-<body data-token="__TOKEN__">
+<body data-token="__TOKEN__" data-decision-token="__DECISION_TOKEN__">
   <main class="hud">
     <aside id="workspace-sidebar" class="workspace-sidebar" aria-label="Workspace">
       <div class="workspace-brand"><button id="sidebar-brand-toggle" class="brand-mark" data-sidebar-toggle type="button" aria-label="Collapse sidebar" aria-controls="workspace-sidebar" aria-expanded="true" title="Collapse sidebar"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg></button>
@@ -26,6 +27,7 @@
         <button class="workspace-link" data-route="tasks" type="button" aria-label="Tasks" title="Tasks"><span aria-hidden="true">☑</span><span class="nav-label">Tasks</span></button>
         <button class="workspace-link" data-route="reports" type="button" aria-label="Reports" title="Reports"><span aria-hidden="true">▥</span><span class="nav-label">Reports</span></button>
         <button class="workspace-link" data-route="handoffs" type="button" aria-label="Handoffs" title="Handoffs"><span aria-hidden="true">⇄</span><span class="nav-label">Handoffs</span></button>
+        <button class="workspace-link" data-route="admission" type="button" aria-label="Submission review" title="Submission review"><span aria-hidden="true">◇</span><span class="nav-label">Submission review</span><span id="admission-count" class="nav-count" hidden>0</span></button>
         <button class="workspace-link" data-route="reviews" type="button" aria-label="Reviews" title="Reviews"><span aria-hidden="true">▧</span><span class="nav-label">Reviews</span></button>
         <button class="workspace-link" data-route="artifacts" type="button" aria-label="Artifacts" title="Artifacts"><span aria-hidden="true">♧</span><span class="nav-label">Artifacts</span></button>
 
@@ -188,6 +190,12 @@
     </footer>
 
       </div>
+      <section id="admission-page" class="workspace-page" hidden aria-labelledby="admission-title">
+        <header class="workspace-aggregate-heading"><button data-sidebar-toggle type="button" class="detail-close" aria-label="Toggle sidebar">▥</button><h1 id="admission-title">Submission review</h1></header>
+        <p class="hint">Only approved submissions enter the notepad or Issue Inbox.</p>
+        <label>Show <select id="admission-filter"><option value="pending">Pending review</option><option value="history">History</option><option value="all">All submissions</option></select></label>
+        <div id="admission-list"></div><p id="admission-status" role="status"></p>
+      </section>
       <section id="reviews-page" class="workspace-page" aria-labelledby="reviews-title" hidden>
         <section id="review-record-list" class="workspace-aggregate-list" aria-label="Registered reviews">
           <header class="workspace-aggregate-heading"><button data-sidebar-toggle aria-controls="workspace-sidebar" class="detail-close" type="button" aria-label="Toggle sidebar" aria-expanded="true">▥</button>
@@ -216,6 +224,7 @@
             <button type="button" data-settings-view="notepad">Notepad</button>
             <button type="button" data-settings-view="inbox">Inbox &amp; reports</button>
             <button type="button" data-settings-view="workflow">Review workflow</button>
+            <button type="button" data-settings-view="admission">Submission review</button>
             <button type="button" data-settings-view="views">Workspace views</button>
           </nav>
           <div class="settings-panels">
@@ -258,6 +267,22 @@
           <button type="submit" class="status">Save view</button>
         </form>
               <p id="workspace-view-status" role="status"></p>
+            </section>
+            <section id="settings-admission" class="settings-panel" hidden>
+              <h2>Submission review</h2><p id="admission-policy-version" class="hint"></p>
+              <form id="admission-settings">
+                <label class="preference-row"><span>Automatic decisions<small>Enable only after calibrating against human decisions.</small></span><input name="automatic" type="checkbox"></label>
+                <label class="preference-row">Auto-approve confidence (%) <input name="approveThreshold" type="number" min="50" max="100" required></label>
+                <label class="preference-row">Auto-decline confidence (%) <input name="rejectThreshold" type="number" min="50" max="100" required></label>
+                <label>Additional admission policy<textarea name="policy" maxlength="12000" rows="5"></textarea></label>
+                <h3>Desktop preferences</h3>
+                <label class="preference-row">Visibility <select name="visibility"><option value="always">Always visible</option><option value="pending">When reviews are pending</option><option value="tray">Tray only</option></select></label>
+                <label class="preference-row">Position <select name="position"><option value="bottom-right">Bottom right</option><option value="bottom-left">Bottom left</option><option value="top-right">Top right</option><option value="top-left">Top left</option></select></label>
+                <label class="preference-row">Always on top <input name="alwaysOnTop" type="checkbox"></label>
+                <label class="preference-row">Notify on new reviews <input name="notifications" type="checkbox"></label>
+                <label class="preference-row">Show count badge <input name="badge" type="checkbox"></label>
+                <button class="primary" type="submit">Save preferences</button><p id="admission-settings-status" role="status"></p>
+              </form>
             </section>
             <section id="settings-workflow" class="settings-panel" aria-labelledby="workflow-settings-heading" hidden>
               <h2 id="workflow-settings-heading">Review workflow</h2><p>Available Human Review variants and shared feedback behavior.</p>
@@ -380,6 +405,7 @@
 <p id="artifact-register-source"></p><p id="artifact-register-status" role="status"></p>
 <div class="dialog-actions"><button id="artifact-register-cancel" type="button" class="status">Cancel</button><button class="primary" type="submit">Register</button></div></form></dialog>
   <script src="/notepad-artifacts.js"></script>
+  <script src="/notepad-admission.js"></script>
   <script type="module" src="/notepad.js"></script>
 </body>
 </html>

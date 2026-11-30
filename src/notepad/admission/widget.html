@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en" data-theme="__THEME__">
+<head>
+  <meta charset="utf-8">
+  <meta name="color-scheme" content="light dark">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Human Review widget</title>
+  <link rel="stylesheet" href="/notepad.css">
+</head>
+<body data-token="__TOKEN__" data-decision-token="__DECISION_TOKEN__" data-widget>
+  <button class="status widget-toggle" id="widget-toggle" type="button" aria-controls="widget-panel" aria-expanded="false">
+    <img id="widget-brand" src="/hr-brand/__BRAND_THEME__/favicon-32x32.png" alt="" width="20" height="20"> Review <span id="admission-count" class="count" hidden>0</span>
+  </button>
+  <section id="widget-panel" aria-label="Pending submission reviews" hidden>
+    <header class="heading"><h1>Submission review</h1><button id="widget-open" class="status" type="button">Open Notepad</button></header>
+    <div id="admission-list"></div>
+    <p id="admission-status" class="hint" role="status"></p>
+  </section>
+  <script src="/notepad-admission.js"></script>
+</body>
+</html>

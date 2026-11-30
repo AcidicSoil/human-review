@@ -37,10 +37,10 @@ export function createNotepadWindowRegistry({ now = Date.now, launchGraceMs = 20
     });
   }
 
-  function activate(scope) {
+  function activate(scope, route) {
     const active = connections.get(scope) || connections.values().next().value;
     if (active?.size) {
-      active.values().next().value.write(JSON.stringify({ event: "focus", scope }) + "\n");
+      active.values().next().value.write(JSON.stringify({ event: "focus", scope, ...(route ? { route } : {}) }) + "\n");
       return { action: "reused" };
     }
     if (launchingUntil > now()) return { action: "opening" };

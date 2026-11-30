@@ -19,7 +19,7 @@ function request(server, route, method = "GET", body, token = server.token) {
     const req = http.request({
       host: "127.0.0.1", port: server.port, method, path: route,
       headers: {
-        ...(token ? { "x-human-review-token": token } : {}),
+        ...(token ? { "x-human-review-token": token, "x-human-review-decision": server.humanToken } : {}),
         ...(body ? { "content-type": "application/json" } : {}),
       },
     }, res => {
@@ -200,4 +200,48 @@ test("a newer agent poll supersedes the old listener without consuming its notif
   const sent = (await request(server, base + "/send?scope=" + scope, "POST", { noteIds: [note.id] })).body.handoff;
   assert.equal((await second).body.handoff.id, sent.id);
   assert.deepEqual((await request(server, base + "/inbox?scope=" + scope)).body.handoffs.map(h => h.id), [sent.id]);
+});
+
+test("regenerate reaches the existing agent poll and CLI resubmits for independent review", async t => {
+  const server = await start(0, { reviewRunner: async (_prompt, schema) => {
+    assert.ok(schema.properties.verdict);
+    return { verdict: "uncertain", confidence: 0.5, summary: "Clarify the request",
+      checks: { intent: "unknown", unfinished: "pass", actionable: "pass", unique: "pass" } };
+  } });
+  t.after(() => server.dispose());
+  const scope = path.join(directory, "revision-origin");
+  const query = "?scope=" + encodeURIComponent(scope);
+  const created = await runCli("add", "Initial proposal", "--scope", scope);
+  assert.equal(created.code, 0, created.stderr);
+  const item = JSON.parse(created.stdout);
+  const admission = "/api/notepad/admission";
+  const decision = admission + "/" + item.id + "/decision";
+  for (let i = 0; i < 50; i++) {
+    const current = (await request(server, admission)).body.submissions.find(s => s.id === item.id);
+    if (current.state === "awaiting-human") break;
+    await new Promise(resolve => setTimeout(resolve, 10));
+  }
+  const poll = request(server, "/api/notepad/poll" + query + "&timeout=3000");
+  await new Promise(resolve => setTimeout(resolve, 50));
+  const result = await request(server, decision, "POST", { revision: 1, action: "regenerate", feedback: "Explain the remaining blocker" });
+  assert.equal(result.status, 200);
+  const { handoff } = (await poll).body;
+  assert.equal(handoff.id, result.body.submission.handoffId);
+  assert.match(handoff.notes[0].text, /Explain the remaining blocker/);
+  assert.equal((await runCli("ack", handoff.id, "--scope", scope)).code, 0);
+  assert.equal((await runCli("list", "--scope", scope)).stdout.trim(), "[]");
+  const revised = await runCli("revise", item.id, "1", "Revised by submitting agent", "--scope", scope);
+  assert.equal(revised.code, 0, revised.stderr);
+  assert.equal(JSON.parse(revised.stdout).revision, 2);
+  let current;
+  for (let i = 0; i < 50; i++) {
+    current = (await request(server, admission)).body.submissions.find(s => s.id === item.id);
+    if (current.state === "awaiting-human") break;
+    await new Promise(resolve => setTimeout(resolve, 10));
+  }
+  assert.equal(current.state, "awaiting-human");
+  assert.equal(current.text, "Revised by submitting agent");
+  assert.equal((await request(server, decision, "POST", { revision: 1, action: "approve" })).status, 400);
+  assert.equal((await request(server, decision, "POST", { revision: 2, action: "approve" })).status, 200);
+  assert.equal(JSON.parse((await runCli("list", "--scope", scope)).stdout)[0].text, "Revised by submitting agent");
 });

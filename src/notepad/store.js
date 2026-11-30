@@ -53,6 +53,7 @@ export class NotepadStore {
       this.reports = Object.assign(Object.create(null), stored.reports || {});
       this.handoffs = Object.assign(Object.create(null), stored.handoffs || {});
       this.sendIntents = Object.assign(Object.create(null), stored.sendIntents || {});
+      this.admission = { items: Object.assign(Object.create(null), stored.admission?.items || {}), settings: stored.admission?.settings || {}, policyHistory: stored.admission?.policyHistory || {} };
       // Existing reports were stored as ordinary notes. Preserve their IDs
       // and source links while migrating them into their owner's inbox.
       for (const [scope, notes] of Object.entries(this.scopes)) {
@@ -74,6 +75,7 @@ export class NotepadStore {
       this.reports = Object.create(null);
       this.handoffs = Object.create(null);
       this.sendIntents = Object.create(null);
+      this.admission = { items: Object.create(null), settings: {}, policyHistory: {} };
       this.notebooks = new Set();
     }
   }
@@ -120,6 +122,10 @@ export class NotepadStore {
     const handoffsDeleted = this.handoffs[scope]?.length || 0;
     const reportsDeleted = this.reports[scope]?.length || 0;
     if (!this.notebooks.has(scope)) return null;
+    if (Object.values(this.admission.items).some(item => (item.scope === scope || item.sourceScope === scope) &&
+        ["queued", "awaiting-human", "revising"].includes(item.state))) {
+      throw new TypeError("Resolve pending submission reviews before deleting this notebook.");
+    }
     this.notebooks.delete(scope);
     delete this.scopes[scope];
     delete this.groups[scope];
@@ -130,15 +136,23 @@ export class NotepadStore {
     return { scope, notesDeleted, reportsDeleted, handoffsDeleted };
   }
 
-  add(scope, text, author = "user", attention = null, groupId = null) {
+  add(scope, text, author = "user", attention = null, groupId = null, admissionId = null) {
     validScope(scope);
     const notes = this.scopes[scope] || [];
     if (notes.length >= MAX_NOTES_PER_SCOPE) throw new RangeError("Notepad is full (1000 notes per scope).");
     this.validateGroup(scope, groupId);
     const note = createNote(text, author, { ...(attention === null ? {} : { attention: validAttention(attention) }), ...(groupId === null ? {} : { groupId }) });
+    if (admissionId) note.id = admissionId;
+    const existed = this.notebooks.has(scope);
+    const previous = this.scopes[scope];
     this.scopes[scope] = [...notes, note];
     this.notebooks.add(scope);
-    this.save();
+    try { this.save(); } catch (error) {
+      if (previous === undefined) delete this.scopes[scope];
+      else this.scopes[scope] = previous;
+      if (!existed) this.notebooks.delete(scope);
+      throw error;
+    }
     return note;
   }
 
@@ -225,7 +239,7 @@ export class NotepadStore {
     const updatedAt = new Date(Math.max(Date.now(), Date.parse(notes[index].updatedAt) + 1)).toISOString();
     const note = { ...notes[index], ...changes, updatedAt };
     bucket[scope] = notes.map((item, at) => at === index ? note : item);
-    this.save();
+    try { this.save(); } catch (error) { bucket[scope] = notes; throw error; }
     return note;
   }
 
@@ -307,7 +321,7 @@ export class NotepadStore {
   }
 
   /** Report a tool failure without moving the originating note or sending a handoff. */
-  reportIssue(scope, noteId, destination, { expected, actual, steps } = {}) {
+  previewReport(scope, noteId, destination, { expected, actual, steps } = {}) {
     validScope(scope);
     validScope(destination);
     if (!path.isAbsolute(destination) || !fs.existsSync(destination) ||
@@ -321,18 +335,32 @@ export class NotepadStore {
     const source = this.list(scope);
     const original = source.find(note => note.id === noteId);
     if (!original) return null;
-    const target = this.listReports(destination);
     const existing = original.reportedTo?.find(link => link.scope === destination);
     if (existing) {
       const current = this.findNote(existing.noteId);
-      if (current) return current.note;
+      if (current) return { destination, original, details, existing: current.note };
     }
+    return { destination, original, details };
+  }
+
+  reportIssue(scope, noteId, destination, body, admissionId = null, revisedText = null) {
+    const preview = this.previewReport(scope, noteId, destination, body);
+    if (!preview) return null;
+    if (preview.existing) return preview.existing;
+    const { original, details } = preview;
+    destination = preview.destination;
+    const target = this.listReports(destination);
+    const source = this.list(scope);
     if (target.length >= MAX_NOTES_PER_SCOPE) {
       throw new RangeError("Destination inbox is full (1000 reports per scope).");
     }
-    const report = createNote(original.text, "agent", {
+    const report = createNote(revisedText ?? original.text, "agent", {
       bugReport: { sourceScope: scope, sourceNoteId: noteId, ...details },
     });
+    if (admissionId) report.id = admissionId;
+    const hadDestination = this.notebooks.has(destination);
+    const previousTarget = this.reports[destination];
+    const previousSource = this.scopes[scope];
     this.reports[destination] = [...target, report];
     this.scopes[scope] = source.map(note => note.id === noteId ? {
       ...note,
@@ -340,7 +368,14 @@ export class NotepadStore {
         { scope: destination, noteId: report.id }],
     } : note);
     this.notebooks.add(destination);
-    this.save();
+    try { this.save(); }
+    catch (error) {
+      if (previousTarget === undefined) delete this.reports[destination];
+      else this.reports[destination] = previousTarget;
+      this.scopes[scope] = previousSource;
+      if (!hadDestination) this.notebooks.delete(destination);
+      throw error;
+    }
     return report;
   }
 
@@ -412,9 +447,15 @@ export class NotepadStore {
       throw new TypeError("Selected notes have a prepared delivery. Resolve that delivery first.");
     }
     const selected = prepared?.notes || this.selectedNotes(scope, noteIds);
+    return this.sendSnapshots(scope, selected, { operationId, prepared });
+  }
+
+  // Admission feedback uses the same durable handoff, without publishing a note.
+  sendSnapshots(scope, selected, { operationId, prepared, id = crypto.randomUUID() } = {}) {
+    validScope(scope);
     const now = new Date().toISOString();
     const handoff = {
-      id: crypto.randomUUID(),
+      id,
       status: "pending",
       createdAt: now,
       acknowledgedAt: null,
@@ -425,6 +466,8 @@ export class NotepadStore {
     };
     const previous = this.handoffs[scope];
     const previousIntents = this.sendIntents[scope];
+    const existed = this.notebooks.has(scope);
+    this.notebooks.add(scope);
     if (prepared) this.sendIntents[scope] = pending.filter(intent => intent.operationId !== operationId);
     this.handoffs[scope] = [...this.outbox(scope), handoff];
     try { this.save(); }
@@ -433,6 +476,7 @@ export class NotepadStore {
       else this.handoffs[scope] = previous;
       if (previousIntents === undefined) delete this.sendIntents[scope];
       else this.sendIntents[scope] = previousIntents;
+      if (!existed) this.notebooks.delete(scope);
       throw error;
     }
     return handoff;
@@ -461,7 +505,7 @@ export class NotepadStore {
     ensureStateDir();
     atomicWrite(FILE(), JSON.stringify({
       version: 1, notebooks: this.listScopes(), scopes: this.scopes,
-      reports: this.reports, handoffs: this.handoffs, sendIntents: this.sendIntents, groups: this.groups,
+      reports: this.reports, handoffs: this.handoffs, sendIntents: this.sendIntents, groups: this.groups, admission: this.admission,
     }, null, 2) + "\n");
   }
 }

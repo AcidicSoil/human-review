@@ -160,7 +160,7 @@ function sweepStagedPastes(store) {
   }
 }
 
-export function createServer() {
+export function createServer({ reviewRunner } = {}) {
   const store = new Store();
   sweepStagedPastes(store);
   const cliInvocation = invocation();
@@ -185,7 +185,7 @@ export function createServer() {
   );
   /** Unguessable path segment for the artifact route, which the iframe cannot send a header to. */
   const viewToken = crypto.randomBytes(8).toString("hex");
-  const notepadRoute = createNotepadRoute({ token, viewToken });
+  const notepadRoute = createNotepadRoute({ token, viewToken, reviewRunner });
   /** The localhost page most recently served, for proxying its app's own requests. */
   let lastUrlPageKey = null;
   const watched = new Map(); // key -> { file }
@@ -811,6 +811,7 @@ export function createServer() {
     "/notepad-artifacts.js": ["notepad/artifacts-client.js", null],
     "/notepad-artifacts.css": ["notepad/artifacts.css", null],
     "/notepad.js": ["notepad/client.js", null],
+    "/notepad-admission.js": ["notepad/admission/client.js", null],
     "/notepad.css": ["notepad/style.css", null],
   };
 
@@ -870,7 +871,7 @@ export function createServer() {
 
       // Our own callers always send the token; an app under review never
       // does. Anything else it asks for is its own, and goes to the app.
-      const ours = STATIC[route] || route.startsWith("/artifact/") || route.startsWith("/s/") || route.startsWith("/events/");
+      const ours = STATIC[route] || route.startsWith("/artifact/") || route.startsWith("/s/") || route.startsWith("/events/") || route.startsWith("/notepad/");
       if (!ours && !req.headers["x-human-review-token"]) {
         const appPage = appPageFor(req);
         if (appPage) return proxyToApp(req, res, new URL(`${route}${url.search}`, appPage.url));
@@ -1527,7 +1528,7 @@ export function createServer() {
     server.close();
   };
 
-  return { server, store, token, viewToken, dispose };
+  return { server, store, token, viewToken, humanToken: notepadRoute.humanToken, dispose };
 }
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -1651,14 +1652,14 @@ function readServerRecord() {
 
 process.on("exit", releaseServerSlot);
 
-export async function start(port = 0) {
+export async function start(port = 0, options = {}) {
   const claim = await claimServerSlot();
   if (!claim.proceed) {
     const err = new Error("a human-review server is already running for this state directory");
     err.code = "EALREADY";
     throw err;
   }
-  const { server, store, token, viewToken, dispose } = createServer();
+  const { server, store, token, viewToken, humanToken, dispose } = createServer(options);
   return new Promise((resolve, reject) => {
     // Without this, a busy HUMAN_REVIEW_PORT dies as an uncaught exception.
     server.once("error", (err) => {
@@ -1674,7 +1675,7 @@ export async function start(port = 0) {
       } catch {
         // Windows has no meaningful chmod; the state dir mode covers it.
       }
-      resolve({ server, store, port: actual, token, viewToken, dispose });
+      resolve({ server, store, port: actual, token, viewToken, humanToken, dispose });
     });
   });
 }

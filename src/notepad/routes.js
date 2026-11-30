@@ -1,16 +1,28 @@
 import fs from "node:fs";
+import { randomBytes } from "node:crypto";
+import { AdmissionQueue } from "./admission/queue.js";
+import { createReviewer } from "./admission/reviewer.js";
 import { NotepadStore } from "./store.js";
 import { presentNote } from "./markdown.js";
 import { createNotepadWindowRegistry } from "./windows.js";
 import { readWorkspaceState, writeWorkspaceDraft, writeWorkspaceView } from "./workspace-state.js";
 
 const template = new URL("./index.html", import.meta.url);
+const widgetTemplate = new URL("./admission/widget.html", import.meta.url);
 const MAX_WAIT_MS = 25000;
 
 /** Notepad delivery is independent of review Send/Poll/Ack and feedback batches. */
-export function createNotepadRoute({ token, viewToken }) {
+export function createNotepadRoute({ token, viewToken, reviewRunner }) {
   let store;
   const notepad = () => (store ||= new NotepadStore());
+  const humanToken = randomBytes(24).toString("hex");
+  let queue, reviewer;
+  const admission = () => (queue ||= new AdmissionQueue(notepad()));
+  const kickReview = () => {
+    reviewer ||= createReviewer(admission(), reviewRunner ? { run: reviewRunner } : {});
+    reviewer.kick();
+  };
+  const human = req => req.headers["x-human-review-decision"] === humanToken;
   const waiting = new Map();
   const windows = createNotepadWindowRegistry();
 
@@ -31,6 +43,22 @@ export function createNotepadRoute({ token, viewToken }) {
     const route = url.pathname;
     const scope = url.searchParams.get("scope");
 
+    if (route === "/notepad/" + viewToken + "/admission-session" && req.method === "GET") {
+      if (req.headers["x-human-review-token"] !== token) { json(res, 401, { error: "Missing API credential." }); return true; }
+      res.setHeader("cache-control", "no-store");
+      json(res, 200, { decisionToken: humanToken });
+      return true;
+    }
+
+    if (route === "/notepad/" + viewToken + "/widget" && req.method === "GET") {
+      const theme = admission().settings.theme === "dark" ? "dark" : "light";
+      const html = fs.readFileSync(widgetTemplate, "utf8");
+      res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store",
+        "x-content-type-options": "nosniff", "x-frame-options": "DENY" });
+      res.end(html.replace("__TOKEN__", token).replace("__DECISION_TOKEN__", humanToken).replace("__THEME__", theme).replace("__BRAND_THEME__", theme));
+      return true;
+    }
+
     if (route === "/notepad/" + viewToken && req.method === "GET") {
       const html = fs.readFileSync(template, "utf8");
       res.writeHead(200, {
@@ -39,7 +67,7 @@ export function createNotepadRoute({ token, viewToken }) {
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY",
       });
-      res.end(html.replace("__TOKEN__", token));
+      res.end(html.replace("__TOKEN__", token).replace("__DECISION_TOKEN__", humanToken));
       return true;
     }
 
@@ -61,7 +89,7 @@ export function createNotepadRoute({ token, viewToken }) {
     if (route === "/api/notepad/window/activate" && req.method === "POST") {
       try {
         notepad().list(scope);
-        json(res, 200, windows.activate(scope));
+        json(res, 200, windows.activate(scope, url.searchParams.get("route") === "admission" ? "admission" : undefined));
       } catch (error) {
         badInput(error, res, json);
       }
@@ -162,6 +190,46 @@ export function createNotepadRoute({ token, viewToken }) {
       return true;
     }
 
+    if (route === "/api/notepad/admission" && req.method === "GET") {
+      kickReview();
+      const gate = admission();
+      json(res, 200, { submissions: gate.list(), settings: gate.settings });
+      return true;
+    }
+    if (route === "/api/notepad/admission/settings" && req.method === "PATCH") {
+      if (!human(req)) { json(res, 403, { error: "Human review credential required." }); return true; }
+      try { json(res, 200, { settings: admission().configure(await readBody(req)) }); }
+      catch (error) { badInput(error, res, json); }
+      return true;
+    }
+    const decisionRoute = route.match(/^\/api\/notepad\/admission\/([a-f0-9-]+)\/decision$/);
+    if (decisionRoute && req.method === "POST") {
+      if (!human(req)) { json(res, 403, { error: "Human review credential required." }); return true; }
+      try {
+        const { revision, action, feedback } = await readBody(req);
+        const submission = admission().decide(decisionRoute[1], revision, action, feedback);
+        if (action === "regenerate") {
+          const origin = submission.sourceScope || submission.scope;
+          const handoff = notepad().inbox(origin).find(item => item.id === submission.handoffId);
+          if (handoff) finish(origin, { handoff }, json);
+        }
+        kickReview();
+        json(res, 200, { submission });
+      } catch (error) { badInput(error, res, json); }
+      return true;
+    }
+
+    const revisionRoute = route.match(/^\/api\/notepad\/admission\/([a-f0-9-]+)\/revise$/);
+    if (revisionRoute && req.method === "POST") {
+      try {
+        const { revision, text } = await readBody(req);
+        const submission = admission().revise(revisionRoute[1], revision, text, scope);
+        kickReview();
+        json(res, 202, { submission });
+      } catch (error) { badInput(error, res, json); }
+      return true;
+    }
+
     if (route === "/api/notepad" && req.method === "GET") {
       try {
         json(res, 200, {
@@ -185,7 +253,13 @@ export function createNotepadRoute({ token, viewToken }) {
           json(res, 409, { error: "Project notebook no longer exists. Refresh before capturing." });
           return true;
         }
-        json(res, 201, { note: presentNote(store.add(scope, body.text, body.author || "user", body.attention, body.groupId)) });
+        if (!human(req) || body.author === "agent") {
+          const submission = admission().submit(scope, body);
+          kickReview();
+          json(res, 202, { submission });
+        } else {
+          json(res, 201, { note: presentNote(store.add(scope, body.text, body.author || "user", body.attention, body.groupId)) });
+        }
       } catch (error) {
         badInput(error, res, json);
       }
@@ -195,8 +269,14 @@ export function createNotepadRoute({ token, viewToken }) {
     if (route === "/api/notepad/report" && req.method === "POST") {
       try {
         const body = await readBody(req);
-        const report = notepad().reportIssue(scope, body.noteId, body.destination, body);
-        json(res, report ? 201 : 404, report ? { report: presentNote(report) } : { error: "Unknown source note." });
+        if (!human(req)) {
+          const submission = admission().submitReport(scope, body);
+          kickReview();
+          json(res, 202, { submission });
+        } else {
+          const report = notepad().reportIssue(scope, body.noteId, body.destination, body);
+          json(res, report ? 201 : 404, report ? { report: presentNote(report) } : { error: "Unknown source note." });
+        }
       } catch (error) {
         badInput(error, res, json);
       }
@@ -235,6 +315,7 @@ export function createNotepadRoute({ token, viewToken }) {
     }
 
     if (route === "/api/notepad/send/cancel" && req.method === "POST") {
+      if (!human(req)) { json(res, 403, { error: "Human review credential required." }); return true; }
       try {
         const body = await readBody(req);
         const cancelled = notepad().cancelPreparedSend(scope, body.operationId);
@@ -244,6 +325,7 @@ export function createNotepadRoute({ token, viewToken }) {
     }
 
     if (route === "/api/notepad/send/prepare" && req.method === "POST") {
+      if (!human(req)) { json(res, 403, { error: "Human review credential required." }); return true; }
       try {
         const body = await readBody(req);
         json(res, 200, { intent: notepad().prepareSend(scope, body.noteIds, body.operationId) });
@@ -254,6 +336,7 @@ export function createNotepadRoute({ token, viewToken }) {
     }
 
     if (route === "/api/notepad/send" && req.method === "POST") {
+      if (!human(req)) { json(res, 403, { error: "Human review credential required." }); return true; }
       try {
         const body = await readBody(req);
         const store = notepad();
@@ -330,6 +413,12 @@ export function createNotepadRoute({ token, viewToken }) {
         if (Object.hasOwn(body, "attention") && (Object.hasOwn(body, "text") || Object.hasOwn(body, "status"))) {
           throw new TypeError("Update attention separately from note text and completion.");
         }
+        if (Object.hasOwn(body, "text") && !human(req)) {
+          const submission = admission().submitEdit(scope, noteRoute[1], body.text);
+          kickReview();
+          json(res, 202, { submission });
+          return true;
+        }
         const note = Object.hasOwn(body, "attention") ? store.setAttention(scope, noteRoute[1], body.attention)
           : Object.hasOwn(body, "text") ? store.edit(scope, noteRoute[1], body.text)
           : store.setStatus(scope, noteRoute[1], body.status);
@@ -353,5 +442,8 @@ export function createNotepadRoute({ token, viewToken }) {
     return false;
   };
 
-  return { handle, hasOpenWindows: windows.hasOpenWindows, close: windows.close };
+  const resume = setImmediate(() => {
+    try { kickReview(); } catch (error) { console.error("Admission recovery unavailable:", error.message); }
+  });
+  return { handle, humanToken, hasOpenWindows: () => windows.hasOpenWindows() || !!reviewer?.busy(), close() { clearImmediate(resume); reviewer?.close(); windows.close(); } };
 }

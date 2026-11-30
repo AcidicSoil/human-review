@@ -18,7 +18,7 @@ function request(server, method, route, body, authenticated = true) {
     const req = http.request({
       hostname: "127.0.0.1", port: server.port, method, path: route,
       headers: {
-        ...(authenticated ? { "x-human-review-token": server.token } : {}),
+        ...(authenticated ? { "x-human-review-token": server.token, "x-human-review-decision": server.humanToken } : {}),
         ...(body ? { "content-type": "application/json" } : {}),
       },
     }, res => {

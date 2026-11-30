@@ -1,5 +1,6 @@
 let scope = new URL(location.href).searchParams.get("scope") || "";
 const token = document.body.dataset.token;
+const decisionToken = document.body.dataset.decisionToken;
 const endpoint = () => `/api/notepad?scope=${encodeURIComponent(scope)}`;
 
 const projectPicker = document.getElementById("project-notebooks");
@@ -420,6 +421,7 @@ async function request(method, path, body) {
     method,
     headers: {
       "x-human-review-token": token,
+      "x-human-review-decision": decisionToken,
       ...(body ? { "content-type": "application/json" } : {}),
     },
     ...(body ? { body: JSON.stringify(body) } : {}),
@@ -1288,6 +1290,7 @@ async function observeWindow(viewedScope, signal) {
               if (route === "notepad" && workspaceLoaded && event.scope && workspaceProjects.some(project => project.scope === event.scope)) {
                 projectScopeCommit([event.scope]);
               }
+              if (event.route === "admission") navigateWorkspace("admission");
               window.focus();
             }
           }
@@ -1373,7 +1376,7 @@ function renderWorkspace() {
   document.getElementById("workspace-capture").hidden = !["workspace", "notepad", "tasks"].includes(route);
   for (const id of ["workspace-note-group-tools", "workspace-assign-group"]) document.getElementById(id).hidden = !["workspace","notepad","tasks"].includes(route);
   document.getElementById("workspace-query").placeholder = "Search " + ({"needs-you":"requests", inbox:"issue reports", reports:"reports", handoffs:"handoffs", tasks:"tasks", workspace:"records"}[route] || "notes") + "…";
-  for (const key of ["workspace", "notes", "reviews", "artifacts", "settings"]) {
+  for (const key of ["workspace", "notes", "reviews", "admission", "artifacts", "settings"]) {
     document.getElementById(key + "-page").hidden = key !== (aggregate ? "workspace" : route);
   }
   projectPicker.hidden = aggregate || ["reviews","artifacts"].includes(route);
@@ -1399,7 +1402,7 @@ function renderWorkspace() {
       link.removeAttribute("aria-current");
     }
   }
-  for (const key of ["appearance", "notepad", "inbox", "workflow", "views"]) {
+  for (const key of ["appearance", "notepad", "inbox", "workflow", "views", "admission"]) {
     document.getElementById("settings-" + key).hidden = key !== settingsSection;
   }
   renderSettingsPreview();
@@ -1435,6 +1438,7 @@ function navigateWorkspace(target) {
     void refreshAggregate();
   }
   if (target === "reviews") void refreshReviews();
+  if (target === "admission") window.hrAdmission?.refresh();
   if (target === "artifacts") window.hrArtifacts?.setScopes(workspaceSelectedScopes ? [...workspaceSelectedScopes] : null);
 }
 
@@ -1473,8 +1477,21 @@ for (const link of settingsLinks) {
     renderWorkspace();
   });
 }
+window.addEventListener("hr-theme", event => {
+  const theme = event.detail;
+  if (theme === null) {
+    window.hrAdmission?.setTheme(preferences.theme).catch(error => { message.textContent = error.message; });
+    return;
+  }
+  if (!["light", "dark"].includes(theme) || theme === preferences.theme) return;
+  preferences.theme = theme;
+  document.documentElement.dataset.theme = theme;
+  document.getElementById("notepad-theme").value = theme;
+  try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(preferences)); } catch {}
+});
 document.getElementById("notepad-theme").addEventListener("change", (event) => {
   preferences.theme = event.target.value;
+  window.hrAdmission?.setTheme(preferences.theme).catch(error => { message.textContent = error.message; });
   try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(preferences)); } catch { message.textContent = "Settings could not be saved in this browser."; }
   renderWorkspace();
 });
@@ -1502,6 +1519,7 @@ window.addEventListener("popstate", () => {
   render();
   if ((isAggregateRoute(target)) && workspaceLoaded) void refreshAggregate();
   if (target === "reviews") void refreshReviews();
+  if (target === "admission") window.hrAdmission?.refresh();
   if (target === "artifacts") window.hrArtifacts?.setScopes(workspaceSelectedScopes ? [...workspaceSelectedScopes] : null);
 });
 

@@ -10,14 +10,23 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "human-review-notepad-"));
 process.env.HUMAN_REVIEW_STATE_DIR = path.join(tmp, "state");
 process.on("exit", () => fs.rmSync(tmp, { recursive: true, force: true }));
 const { NotepadStore } = await import("../src/notepad/store.js");
-const { start } = await import("../src/server.js");
+const { start: startServer } = await import("../src/server.js");
+const humanTokens = new Map();
+async function start(port) {
+  const server = await startServer(port, { reviewRunner: async () => ({
+    verdict: "uncertain", confidence: 0.5, summary: "Test reviewer",
+    checks: { intent: "unknown", unfinished: "unknown", actionable: "unknown", unique: "unknown" },
+  }) });
+  humanTokens.set(server.port, server.humanToken);
+  return server;
+}
 
 function call(port, token, method, route, body) {
   return new Promise((resolve, reject) => {
     const req = http.request({
       host: "127.0.0.1", port, method, path: route,
       headers: {
-        ...(token ? { "x-human-review-token": token } : {}),
+        ...(token ? { "x-human-review-token": token, "x-human-review-decision": humanTokens.get(port) } : {}),
         ...(body ? { "content-type": "application/json" } : {}),
       },
     }, res => {
@@ -213,8 +222,21 @@ test("CLI adds, lists, completes and reopens notes through the authenticated ser
   const scope = "notepad-cli-tests";
   const added = await run("add", "Investigate caching", "--scope", scope);
   assert.equal(added.code, 0, added.stderr);
-  const note = JSON.parse(added.stdout);
-  assert.equal(note.text, "Investigate caching");
+  const submitted = JSON.parse(added.stdout);
+  assert.equal(submitted.text, "Investigate caching");
+  assert.equal((await run("list", "--scope", scope)).stdout.trim(), "[]");
+  async function approve(item) {
+    for (let attempt = 0; attempt < 50; attempt++) {
+      const current = (await call(server.port, server.token, "GET", "/api/notepad/admission")).body.submissions.find(value => value.id === item.id);
+      if (current?.state === "awaiting-human") break;
+      await new Promise(resolve => setTimeout(resolve, 10));
+    }
+    const result = await call(server.port, server.token, "POST", "/api/notepad/admission/" + item.id + "/decision", { action: "approve", revision: item.revision });
+    assert.equal(result.status, 200, JSON.stringify(result.body));
+    return result.body.submission;
+  }
+  const approved = await approve(submitted);
+  const note = JSON.parse((await run("list", "--scope", scope)).stdout).find(value => value.id === approved.noteId);
   assert.equal(note.author, "agent");
   const listed = await run("list", "--scope", scope);
   assert.equal(listed.code, 0, listed.stderr);
@@ -222,6 +244,7 @@ test("CLI adds, lists, completes and reopens notes through the authenticated ser
   const edited = await run("edit", note.id, "  Investigate reuse  ", "--scope", scope);
   assert.equal(edited.code, 0, edited.stderr);
   assert.equal(JSON.parse(edited.stdout).text, "Investigate reuse");
+  await approve(JSON.parse(edited.stdout));
   const completed = await run("done", note.id, "--scope", scope);
   assert.equal(completed.code, 0, completed.stderr);
   assert.equal(JSON.parse(completed.stdout).status, "done");
@@ -237,9 +260,9 @@ test("CLI adds, lists, completes and reopens notes through the authenticated ser
   assert.equal(JSON.parse(cleared.stdout).status, "pending");
   const question = await run("add", "Which option?", "--attention", "question", "--scope", scope);
   assert.equal(question.code, 0, question.stderr);
-  const flagged = JSON.parse(question.stdout);
+  const flagged = await approve(JSON.parse(question.stdout));
   assert.equal(flagged.attention, "question");
-  assert.equal((await run("delete", flagged.id, "--scope", scope)).code, 0);
+  assert.equal((await run("delete", flagged.noteId, "--scope", scope)).code, 0);
 
   const createdGroup = await run("group-create", "Release", "--scope", scope);
   assert.equal(createdGroup.code, 0, createdGroup.stderr);
@@ -248,13 +271,14 @@ test("CLI adds, lists, completes and reopens notes through the authenticated ser
   assert.equal(assigned.code, 0, assigned.stderr);
   const grouped = await run("add", "Grouped note", "--group", group.id, "--scope", scope);
   assert.equal(grouped.code, 0, grouped.stderr);
-  assert.equal(JSON.parse(grouped.stdout).groupId, group.id);
+  const groupedNote = await approve(JSON.parse(grouped.stdout));
+  assert.equal(groupedNote.groupId, group.id);
   assert.equal((await run("group-rename", group.id, "Renamed", "--scope", scope)).code, 0);
   const groups = await run("groups", "--scope", scope);
   assert.equal(JSON.parse(groups.stdout)[0].name, "Renamed");
   assert.equal((await run("group-assign", "none", note.id, "--scope", scope)).code, 0);
   assert.equal((await run("group-remove", group.id, "--scope", scope)).code, 0);
-  assert.equal((await run("delete", JSON.parse(grouped.stdout).id, "--scope", scope)).code, 0);
+  assert.equal((await run("delete", groupedNote.noteId, "--scope", scope)).code, 0);
 
   const artifactPath = path.join(tmp, "verification.md");
   fs.writeFileSync(artifactPath, "# Verified");
@@ -270,7 +294,8 @@ test("CLI adds, lists, completes and reopens notes through the authenticated ser
   const reported = await run("report", note.id, "--to", owner, "--expected", "Works",
     "--actual", "Throws", "--steps", "Run tool", "--scope", scope);
   assert.equal(reported.code, 0, reported.stderr);
-  const report = JSON.parse(reported.stdout);
+  const approvedReport = await approve(JSON.parse(reported.stdout));
+  const report = JSON.parse((await run("reports", "--scope", owner)).stdout).find(value => value.id === approvedReport.noteId);
   assert.equal(report.bugReport.sourceNoteId, note.id);
   assert.deepEqual(JSON.parse((await run("list", "--scope", owner)).stdout), []);
   assert.equal(JSON.parse((await run("reports", "--scope", owner)).stdout)[0].id, report.id);

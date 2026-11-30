@@ -8,6 +8,7 @@ import { canonicalTarget, ensureStateDir, SERVER_PROTOCOL, serverPath, statePath
 import { installSkills, shellQuote } from "./setup.js";
 import { resolveNotesScope } from "./notepad/scope.js";
 import { openBrowser } from "./browser-open.js";
+import { launchWidget } from "./notepad/admission/desktop-launch.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const pkg = JSON.parse(fs.readFileSync(path.join(here, "..", "package.json"), "utf8"));
@@ -21,7 +22,10 @@ const HELP = `human-review ${pkg.version}
   human-review status <target>        Report whether feedback is waiting, without blocking
   human-review notes status           Check for an existing HUD without opening one
   human-review notes open             Focus/reuse the existing HUD, or open the first
-  human-review notes add <text>       Capture a note without interrupting review
+  human-review notes widget           Launch the Windows review companion
+  human-review notes submissions      Read admission proposals for this project
+  human-review notes revise <id> <revision> <text>  Resubmit requested revision
+  human-review notes add <text>       Submit an agent note for admission review
       --attention <type>           Flag approval, question, or decision
       --group <id>                 Assign the new note to an existing group
   human-review notes groups           List groups for the selected project
@@ -355,7 +359,7 @@ function parseNotesArgs(args) {
       values.push(arg);
     }
   }
-  if (!["status", "open", "add", "attach", "edit", "attention", "groups", "group-create", "group-rename", "group-remove", "group-assign", "report", "reports", "promote", "list", "done", "reopen", "delete", "inbox", "poll", "ack"].includes(action)) {
+  if (!["status", "open", "widget", "submissions", "revise", "add", "attach", "edit", "attention", "groups", "group-create", "group-rename", "group-remove", "group-assign", "report", "reports", "promote", "list", "done", "reopen", "delete", "inbox", "poll", "ack"].includes(action)) {
     throw new Error("Unknown notes command: " + action);
   }
   if ((["group-create","group-remove"].includes(action) && values.length !== 1) ||
@@ -366,6 +370,7 @@ function parseNotesArgs(args) {
   if (action === "attach" && values.length !== 1) throw new Error("Usage: human-review notes attach <file> [--note <id>|--report <id>|--handoff <id>] [--scope <workspace>]");
   if (action === "add" && values.length !== 1) throw new Error("Usage: human-review notes add <text> [--scope <workspace>]");
   if (action === "attention" && (values.length !== 2 || !["approval", "question", "decision", "none"].includes(values[1]))) throw new Error("Usage: human-review notes attention <id> <approval|question|decision|none>");
+  if (action === "revise" && (values.length !== 3 || !/^[1-4]$/.test(values[1]))) throw new Error("Usage: human-review notes revise <id> <revision> <text> [--scope <workspace>]");
   if (action === "edit" && values.length !== 2) {
     throw new Error("Usage: human-review notes edit <id> <text> [--scope <workspace>]");
   }
@@ -376,7 +381,7 @@ function parseNotesArgs(args) {
   if (["done", "reopen", "delete", "ack", "promote"].includes(action) && values.length !== 1) {
     throw new Error("Usage: human-review notes " + action + " <id> [--scope <workspace>]");
   }
-  if (["status", "open", "list", "groups", "reports", "inbox", "poll"].includes(action) && values.length) {
+  if (["status", "open", "widget", "submissions", "list", "groups", "reports", "inbox", "poll"].includes(action) && values.length) {
     throw new Error("Unexpected notes argument: " + values[0]);
   }
   if (timeoutSecs !== null && (action !== "poll" || !Number.isFinite(timeoutSecs) || timeoutSecs <= 0)) {
@@ -434,11 +439,17 @@ async function notesCommand(args) {
   }
   if (action === "poll") return pollNotes(scope, timeoutSecs);
   const server = await ensureServer();
+  if (action === "widget") {
+    await launchWidget(scope);
+    process.stdout.write("Windows review widget launched.\n");
+    return;
+  }
   const query = "?scope=" + encodeURIComponent(scope);
   let method = "GET";
   let route = "/api/notepad" + query;
   let body;
   if (action === "open") route = "/api/notepad/open" + query;
+  else if (action === "submissions") route = "/api/notepad/admission";
   else if (action === "groups") route = "/api/notepad/groups" + query;
   else if (action.startsWith("group-")) {
     method = "POST";
@@ -458,7 +469,11 @@ async function notesCommand(args) {
     method = "POST";
     route = "/api/notepad/reports/" + encodeURIComponent(value) + "/promote" + query;
   }
-  else if (action === "add") {
+  else if (action === "revise") {
+    method = "POST";
+    route = "/api/notepad/admission/" + encodeURIComponent(value) + "/revise" + query;
+    body = { revision: Number(editText), text: values[2] };
+  } else if (action === "add") {
     method = "POST";
     body = { text: value, author: "agent", ...(attention ? { attention } : {}), ...(groupId ? { groupId } : {}) };
   } else if (action === "attach") {
@@ -513,14 +528,15 @@ async function notesCommand(args) {
   } else {
     const output = action === "groups" ? payload.groups
       : action.startsWith("group-") ? payload
+      : action === "submissions" ? payload.submissions.filter(item => item.scope === scope || item.sourceScope === scope)
       : action === "list" ? payload.notes
       : action === "reports" ? payload.reports
       : action === "inbox" ? payload.handoffs
       : action === "delete" ? payload
       : action === "ack" ? payload.handoff
       : action === "attach" ? payload.artifact
-      : action === "report" ? payload.report
-      : payload.note;
+      : action === "report" ? payload.submission || payload.report
+      : payload.submission || payload.note;
     process.stdout.write(JSON.stringify(output, null, 2) + "\n");
   }
 }

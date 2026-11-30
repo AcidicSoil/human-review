@@ -20,7 +20,7 @@ function call(server, method, route, body, token = server.token) {
   return new Promise((resolve, reject) => {
     const req = http.request({
       hostname: "127.0.0.1", port: server.port, method, path: route,
-      headers: { ...(token ? { "x-human-review-token": token } : {}),
+      headers: { ...(token ? { "x-human-review-token": token, "x-human-review-decision": server.humanToken } : {}),
         ...(body ? { "content-type": "application/json" } : {}) },
     }, res => {
       let raw = "";

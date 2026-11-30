@@ -7,6 +7,22 @@ description: Use when maintaining project notebooks; save only unfinished user-r
 
 Treat Notepad as an actively maintained project backlog, not passive storage. **Check applicable inboxes before new project work, respond to incoming items, and clean up stale state at natural checkpoints.** Run the CLI yourself—reading requires no permission.
 
+## Submission review contract
+
+Agent-created notes, substantive edits and reports first become reviewable
+submissions. Do not treat a successful CLI exit or submission ID as a saved
+note. Check `human-review notes submissions --scope /actual/repository`.
+Only a published proposal has a usable `noteId`; do not attach, send, edit,
+or promote a proposal as though it were published. Do not create duplicates
+when review is pending. The human can approve, decline or request regeneration
+in Submission review or the Windows companion. Regeneration arrives as a normal
+handoff in the originating project: read it using notes inbox/poll, acknowledge
+receipt using notes ack, and submit the corrected text with
+`human-review notes revise <submission-id> <revision> "<revised text>" --scope /actual/repository`.
+Do not create a new note or treat acknowledgement as revision completion.
+Never obtain or use the human
+decision credential from an agent.
+
 ## Mandatory admission gate
 
 The notepad is a backlog of unfinished user obligations, not an agent diary,
