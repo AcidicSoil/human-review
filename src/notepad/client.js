@@ -329,9 +329,9 @@ function renderProjects() {
 
 function renderProjectRoster() {
   const roster = document.getElementById("notebook-project-list");
-  const owners = [...new Set([scope, ...projects, ...workspaceProjects.map(project => project.scope)])].filter(Boolean).sort((a, b) => a.localeCompare(b));
+  const owners = [...new Set([scope, ...projects, ...workspaceProjects.map(project => project.scope), ...(route === "artifacts" ? window.hrArtifacts?.owners() || [] : [])])].filter(Boolean).sort((a, b) => a.localeCompare(b));
   const aggregate = isAggregateRoute(route);
-  const filterable = aggregate || route === "reviews";
+  const filterable = aggregate || ["reviews","artifacts"].includes(route);
   const signature = JSON.stringify([owners, scope, route, workspaceSelectedScopes && [...workspaceSelectedScopes], workspaceProjects.map(p => [p.scope,p.notes.filter(note => note.status === "pending").length])]);
   if (roster.dataset.signature === signature) return;
   roster.dataset.signature = signature;
@@ -347,6 +347,7 @@ function renderProjectRoster() {
     button.addEventListener("click", () => {
       if (aggregate) projectScopeCommit([owner]);
       else if (route === "reviews") { workspaceSelectedScopes = new Set([owner]); renderProjectRoster(); renderReviewRows(); }
+      else if (route === "artifacts") { workspaceSelectedScopes = new Set([owner]); renderProjectRoster(); window.hrArtifacts?.setScopes([owner]); }
       else switchScope(owner);
     });
     return button;
@@ -356,7 +357,7 @@ function renderProjectRoster() {
   all.type = "button";
   all.append(aggregateElement("span", String(workspaceProjects.reduce((total,p) => total + p.notes.filter(n => n.status === "pending").length, 0)), "nav-count"));
   if (workspaceSelectedScopes === null) all.setAttribute("aria-current", "page");
-  all.addEventListener("click", () => { if (route === "reviews") { workspaceSelectedScopes = null; renderProjectRoster(); renderReviewRows(); } else projectScopeCommit([], true); });
+  all.addEventListener("click", () => { if (route === "reviews") { workspaceSelectedScopes = null; renderProjectRoster(); renderReviewRows(); } else if (route === "artifacts") { workspaceSelectedScopes = null; renderProjectRoster(); window.hrArtifacts?.setScopes(null); } else projectScopeCommit([], true); });
   if (filterable) roster.replaceChildren(all, ...buttons);
   else roster.replaceChildren(...buttons);
   document.getElementById("workspace-scope-path").textContent = workspaceSelectedScopes === null ? "All projects" : [...workspaceSelectedScopes].map(notebookName).join(", ");
@@ -1371,10 +1372,10 @@ function renderWorkspace() {
   document.getElementById("workspace-title").textContent = routeTitles[route] || "Activity";
   document.getElementById("workspace-capture").hidden = !["workspace", "notepad", "tasks"].includes(route);
   document.getElementById("workspace-query").placeholder = "Search " + ({"needs-you":"requests", inbox:"issue reports", reports:"reports", handoffs:"handoffs", tasks:"tasks", workspace:"records"}[route] || "notes") + "…";
-  for (const key of ["workspace", "notes", "reviews", "settings"]) {
+  for (const key of ["workspace", "notes", "reviews", "artifacts", "settings"]) {
     document.getElementById(key + "-page").hidden = key !== (aggregate ? "workspace" : route);
   }
-  projectPicker.hidden = aggregate || route === "reviews";
+  projectPicker.hidden = aggregate || ["reviews","artifacts"].includes(route);
   if (!aggregate) closeWorkspaceScope(false);
   document.getElementById("workspace-scope-filter").hidden = !aggregate;
   if (aggregate && !workspaceLoaded && !workspaceLoading) {
@@ -1404,6 +1405,11 @@ function renderWorkspace() {
 }
 
 function applyAggregateRouteKind(target) {
+  if (route === "artifacts" && isAggregateRoute(target) && workspaceSelectedScopes) {
+    const known = new Set(workspaceProjects.map(project => project.scope));
+    const valid = [...workspaceSelectedScopes].filter(owner => known.has(owner));
+    workspaceSelectedScopes = valid.length ? new Set(valid) : null;
+  }
   if (target === route) return;
   if (route === "workspace") activityKind = document.getElementById("workspace-kind").value;
   if (!isAggregateRoute(target)) return;
@@ -1428,6 +1434,7 @@ function navigateWorkspace(target) {
     void refreshAggregate();
   }
   if (target === "reviews") void refreshReviews();
+  if (target === "artifacts") window.hrArtifacts?.setScopes(workspaceSelectedScopes ? [...workspaceSelectedScopes] : null);
 }
 
 function syncSidebar() {
@@ -1437,7 +1444,7 @@ function syncSidebar() {
   projectsToggle.setAttribute("aria-expanded", String(!projectsCollapsed));
   document.getElementById("notebook-project-list").hidden = hideProjects;
   document.getElementById("workspace-scope-filter").hidden = !isAggregateRoute(route);
-  projectPicker.hidden = hideProjects || isAggregateRoute(route) || route === "reviews";
+  projectPicker.hidden = hideProjects || isAggregateRoute(route) || ["reviews","artifacts"].includes(route);
   for (const toggle of document.querySelectorAll("[data-sidebar-toggle]")) {
     toggle.setAttribute("aria-expanded", String(!collapsed));
     toggle.setAttribute("aria-label", collapsed ? "Expand sidebar" : "Collapse sidebar");
@@ -1494,6 +1501,7 @@ window.addEventListener("popstate", () => {
   render();
   if ((isAggregateRoute(target)) && workspaceLoaded) void refreshAggregate();
   if (target === "reviews") void refreshReviews();
+  if (target === "artifacts") window.hrArtifacts?.setScopes(workspaceSelectedScopes ? [...workspaceSelectedScopes] : null);
 });
 
 function aggregateElement(tag, text, className) {
@@ -1950,6 +1958,12 @@ function renderAggregateInspector(record) {
   });
   const actions = aggregateElement("div", undefined, "inspector-extra-actions");
   actions.append(open);
+  if (window.hrArtifacts) {
+    const attach = aggregateElement("button", "Attach artifact", "status");
+    attach.type = "button";
+    attach.addEventListener("click", () => window.hrArtifacts.attach(record.owner, { type: record.kind === "reports" ? "report" : record.kind === "handoffs" ? "handoff" : "note", id: record.item.id }));
+    actions.append(attach);
+  }
   article.append(actions);
   if (record.kind === "notes") {
     const edit = aggregateElement("button", "Edit note", "status");
@@ -2943,3 +2957,11 @@ document.addEventListener("keydown", event => {
   }
 }, true);
 window.addEventListener("resize", projectScopePosition);
+
+window.hrArtifacts?.init({
+  request, name: notebookName, scope: () => scope,
+  owners: () => [...new Set([scope,...projects,...workspaceProjects.map(project=>project.scope)])],
+  roster: renderProjectRoster, navigate: navigateWorkspace,
+  setScopes: scopes => { workspaceSelectedScopes = scopes ? new Set(scopes) : null; renderProjectRoster(); },
+});
+if (route === "artifacts") window.hrArtifacts?.setScopes(workspaceSelectedScopes ? [...workspaceSelectedScopes] : null);

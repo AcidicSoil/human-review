@@ -134,6 +134,30 @@ retained attention flag. Existing unmarked notes are not classified from
 their wording. Use the project filter, search, and Refresh to review the queue.
 Clearing a flag does not submit an approval, send a handoff, or wake an agent.
 
+### Artifacts
+
+Open **Artifacts** from the Notepad sidebar to browse existing review
+targets and explicitly registered files. The gallery supports date groups,
+project and type filters, search, pins, archiving, tile sizes and list view.
+Use **Attach artifact** in a note, report or handoff, or register a file from
+the gallery. Agents can register files without opening a review:
+
+```sh
+human-review notes attach ./release-plan.md --scope /actual/repo
+human-review notes attach ./verification.png --note <note-id> --scope /actual/repo
+```
+
+Use `--report <id>` or `--handoff <id>` for those source records instead.
+Artifacts reference current local files, not immutable copies. Pins, archive
+preferences and gallery comments persist separately from task status.
+Gallery comments are local only; use the native editor to annotate and
+explicitly send review feedback. HTML previews are inert and cannot execute
+scripts or load remote resources. Localhost pages open in their native
+editor. Files over 4 MiB use typed thumbnail placeholders; content downloads
+and media previews are limited to 64 MiB, HTML/Markdown previews to 1 MiB.
+Other formats can be downloaded. Missing files and changed symlink targets
+are reported rather than silently substituted.
+
 By default, commands run within a Git checkout share one notebook keyed by the
 repository root, even when invoked from subdirectories. Outside a Git checkout,
 the current working directory is the scope. Set `HUMAN_REVIEW_DEFAULT_SCOPE` to

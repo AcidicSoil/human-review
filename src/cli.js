@@ -24,6 +24,8 @@ const HELP = `human-review ${pkg.version}
   human-review notes add <text>       Capture a note without interrupting review
       --attention <type>           Flag approval, question, or decision
   human-review notes attention <id> <type|none>  Update the Needs you flag
+  human-review notes attach <file>    Register a project artifact
+      --note <id> | --report <id> | --handoff <id>  Attach to an existing record
   human-review notes edit <id> <text> Update existing note text
   human-review notes report <id>      Report a tool failure to its owning project
       --to <project-path> --expected <text> --actual <text> --steps <text>
@@ -311,6 +313,7 @@ function parseNotesArgs(args) {
   let explicitScope;
   let timeoutSecs = null;
   let attention;
+  let artifactSource;
   const report = {};
   const reportOptions = {
     "--to": "destination", "--expected": "expected", "--actual": "actual", "--steps": "steps",
@@ -324,6 +327,10 @@ function parseNotesArgs(args) {
     } else if (arg === "--attention") {
       attention = args[++index];
       if (action !== "add" || !["approval", "question", "decision"].includes(attention)) throw new Error("--attention requires approval, question, or decision with notes add.");
+    } else if (["--note","--report","--handoff"].includes(arg)) {
+      const id = args[++index];
+      if (action !== "attach" || artifactSource || !id || id.startsWith("--")) throw new Error("Specify one existing source with notes attach.");
+      artifactSource = { type: arg.slice(2), id };
     } else if (arg === "--timeout") {
       timeoutSecs = Number(args[++index]);
     } else if (Object.hasOwn(reportOptions, arg)) {
@@ -338,9 +345,10 @@ function parseNotesArgs(args) {
       values.push(arg);
     }
   }
-  if (!["status", "open", "add", "edit", "attention", "report", "reports", "promote", "list", "done", "reopen", "delete", "inbox", "poll", "ack"].includes(action)) {
+  if (!["status", "open", "add", "attach", "edit", "attention", "report", "reports", "promote", "list", "done", "reopen", "delete", "inbox", "poll", "ack"].includes(action)) {
     throw new Error("Unknown notes command: " + action);
   }
+  if (action === "attach" && values.length !== 1) throw new Error("Usage: human-review notes attach <file> [--note <id>|--report <id>|--handoff <id>] [--scope <workspace>]");
   if (action === "add" && values.length !== 1) throw new Error("Usage: human-review notes add <text> [--scope <workspace>]");
   if (action === "attention" && (values.length !== 2 || !["approval", "question", "decision", "none"].includes(values[1]))) throw new Error("Usage: human-review notes attention <id> <approval|question|decision|none>");
   if (action === "edit" && values.length !== 2) {
@@ -359,7 +367,7 @@ function parseNotesArgs(args) {
   if (timeoutSecs !== null && (action !== "poll" || !Number.isFinite(timeoutSecs) || timeoutSecs <= 0)) {
     throw new Error("--timeout requires a positive number and is only available with notes poll.");
   }
-  return { action, scope: resolveNotesScope({ explicitScope }), value: values[0], editText: values[1], report, timeoutSecs, attention };
+  return { action, scope: resolveNotesScope({ explicitScope }), value: values[0], editText: values[1], report, timeoutSecs, attention, artifactSource };
 }
 
 /** The agent opts into listening. No incoming handoff automatically starts a task. */
@@ -394,7 +402,7 @@ async function pollNotes(scope, timeoutSecs) {
 }
 
 async function notesCommand(args) {
-  const { action, scope, value, editText, report, timeoutSecs, attention } = parseNotesArgs(args);
+  const { action, scope, value, editText, report, timeoutSecs, attention, artifactSource } = parseNotesArgs(args);
   if (action === "status") {
     const server = readServerRecord();
     let state = { open: false, opening: false, scopes: [] };
@@ -425,6 +433,10 @@ async function notesCommand(args) {
   else if (action === "add") {
     method = "POST";
     body = { text: value, author: "agent", ...(attention ? { attention } : {}) };
+  } else if (action === "attach") {
+    method = "POST";
+    route = "/api/notepad/artifacts";
+    body = { owner: scope, file: path.resolve(value), ...(artifactSource ? { source: artifactSource } : {}) };
   } else if (action === "report") {
     method = "POST";
     route = "/api/notepad/report" + query;
@@ -476,6 +488,7 @@ async function notesCommand(args) {
       : action === "inbox" ? payload.handoffs
       : action === "delete" ? payload
       : action === "ack" ? payload.handoff
+      : action === "attach" ? payload.artifact
       : action === "report" ? payload.report
       : payload.note;
     process.stdout.write(JSON.stringify(output, null, 2) + "\n");

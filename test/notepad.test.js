@@ -241,6 +241,15 @@ test("CLI adds, lists, completes and reopens notes through the authenticated ser
   assert.equal(flagged.attention, "question");
   assert.equal((await run("delete", flagged.id, "--scope", scope)).code, 0);
 
+  const artifactPath = path.join(tmp, "verification.md");
+  fs.writeFileSync(artifactPath, "# Verified");
+  const attached = await run("attach", artifactPath, "--note", note.id, "--scope", scope);
+  assert.equal(attached.code, 0, attached.stderr);
+  const artifact = JSON.parse(attached.stdout);
+  assert.equal(artifact.owner, scope);
+  assert.equal(artifact.source.id, note.id);
+  assert.equal(artifact.name, "verification.md");
+
   const owner = path.join(tmp, "tool-owner");
   fs.mkdirSync(owner, { recursive: true });
   const reported = await run("report", note.id, "--to", owner, "--expected", "Works",

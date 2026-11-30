@@ -98,6 +98,16 @@ only after the required input is resolved. Clearing attention is not task
 completion, explicit approval, or handoff delivery. Do not flag ordinary
 pending work or create duplicate notes merely to populate the queue.
 
+## Artifact evidence
+
+Register a relevant file with `human-review notes attach <file> --scope /actual/repository`.
+To associate it with an existing qualifying record, include
+`--note <id>`, `--report <id>` or `--handoff <id>`. Use the exact owner scope;
+registration does not complete, send, or otherwise mutate that record.
+Register only useful evidence explicitly; do not crawl project files.
+The artifact points to the current file, not a frozen copy. Preserve
+review evidence when its original version matters.
+
 ## CLI
 
 ```sh

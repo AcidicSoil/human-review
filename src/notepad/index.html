@@ -9,6 +9,7 @@
   <link rel="icon" type="image/png" sizes="32x32" href="/hr-brand/dark/favicon-32x32.png" media="(prefers-color-scheme: dark)">
   <link rel="apple-touch-icon" sizes="180x180" href="/hr-brand/light/apple-touch-icon.png">
   <link rel="stylesheet" href="/notepad.css">
+  <link rel="stylesheet" href="/notepad-artifacts.css">
 </head>
 <body data-token="__TOKEN__">
   <main class="hud">
@@ -26,6 +27,7 @@
         <button class="workspace-link" data-route="reports" type="button" aria-label="Reports" title="Reports"><span aria-hidden="true">▥</span><span class="nav-label">Reports</span></button>
         <button class="workspace-link" data-route="handoffs" type="button" aria-label="Handoffs" title="Handoffs"><span aria-hidden="true">⇄</span><span class="nav-label">Handoffs</span></button>
         <button class="workspace-link" data-route="reviews" type="button" aria-label="Reviews" title="Reviews"><span aria-hidden="true">▧</span><span class="nav-label">Reviews</span></button>
+        <button class="workspace-link" data-route="artifacts" type="button" aria-label="Artifacts" title="Artifacts"><span aria-hidden="true">♧</span><span class="nav-label">Artifacts</span></button>
 
       </nav>
       <button id="projects-toggle" class="project-list-heading" type="button" aria-expanded="true" aria-controls="notebook-project-list"><span>Projects</span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
@@ -199,6 +201,8 @@
         </section>
         <aside id="review-inspector" class="workspace-inspector" aria-label="Review inspector" hidden></aside>
       </section>
+<section id="artifacts-page" class="workspace-page" hidden aria-label="Artifacts"><header class="artifact-heading"><button data-sidebar-toggle aria-controls="workspace-sidebar" class="detail-close" type="button" aria-label="Toggle sidebar">▥</button><h1 id="artifact-title">Artifacts</h1><button id="artifact-add" class="primary" type="button">＋ Register artifact</button></header><div id="artifact-toolbar"><div class="artifact-tabs" role="group" aria-label="Artifact filters"><button data-artifact-tab="All" aria-pressed="true">All <b id="artifact-total"></b></button><button data-artifact-tab="Pinned" aria-pressed="false">Pinned <b id="artifact-pins"></b></button><span class="artifact-divider"></span><button data-artifact-tab="Images">Images</button><button data-artifact-tab="Videos">Videos</button><button data-artifact-tab="Pages">Pages</button><button data-artifact-tab="Documents">Documents</button><button data-artifact-tab="Other files">Other files</button></div><div class="artifact-tools"><input type="search" id="artifact-search" placeholder="Search artifacts…" aria-label="Search artifacts"><button id="artifact-small" aria-label="Smaller tiles" title="Smaller tiles" aria-pressed="true">▦</button><button id="artifact-large" aria-label="Larger tiles" title="Larger tiles" aria-pressed="false">⊞</button><button id="artifact-list" aria-label="List view" title="List view" aria-pressed="false">☰</button><button id="artifact-filter" aria-expanded="false" aria-controls="artifact-filter-panel" title="Filter" aria-label="Filter">☷</button></div></div><div id="artifact-filter-panel" hidden><label><input type="checkbox" id="artifact-archived"> Show archived</label><label>Project <select id="artifact-owner"><option value="">All projects</option></select></label></div><div id="artifact-results" aria-live="polite"></div><footer class="artifact-gallery-foot"><span id="artifact-count"></span><span id="artifact-active-owner"></span><button id="artifact-more" type="button" hidden>Load more</button></footer></section>
+
       <section id="settings-page" class="workspace-page" aria-labelledby="settings-title" hidden>
         <header class="workspace-aggregate-heading"><button data-sidebar-toggle aria-controls="workspace-sidebar" class="detail-close" type="button" aria-label="Toggle sidebar" aria-expanded="true">▥</button><h1 id="settings-title">Settings</h1></header>
         <div class="settings-layout">
@@ -349,6 +353,16 @@
       </div>
     </form>
   </dialog>
+<dialog id="artifact-detail" aria-label="Artifact viewer"><aside id="artifact-context"><header><button id="artifact-back">‹ Artifacts</button><strong id="artifact-source-title"></strong></header><div class="artifact-context-content"><small id="artifact-source-owner"></small><h2 id="artifact-source-heading"></h2><p id="artifact-source-body"></p><h3 id="artifact-attachment-count"></h3><div id="artifact-attachments"></div></div><footer><button id="artifact-native" class="primary" type="button">Open native editor</button></footer></aside><section id="artifact-viewer"><header><span id="artifact-from"></span><div class="artifact-tools"><button id="artifact-pin-detail">Pin</button><button id="artifact-archive-detail">Archive</button><a id="artifact-download" href="#" download>↓ Download</a><button id="artifact-side" aria-pressed="true">◫ Side by side</button><button id="artifact-full" aria-pressed="false">⛶ Full screen</button><button id="artifact-close" aria-label="Close artifact">×</button></div></header><div class="artifact-preview-layout"><div id="artifact-content" tabindex="0"></div><aside id="artifact-comments"><h3>Comments</h3><div id="artifact-comment-list"></div><form id="artifact-comment-form"><textarea id="artifact-comment" aria-label="Draft comment" placeholder="Add a local comment…" required></textarea><button class="primary">Add comment</button></form><small>Local comments, not sent to agent</small></aside></div><footer class="artifact-stepper"><button id="artifact-prev" aria-label="Previous attachment">‹</button><span id="artifact-position"></span><button id="artifact-next" aria-label="Next attachment">›</button><span id="artifact-detail-status" role="status"></span></footer></section></dialog>
+
+<dialog id="artifact-register" class="workspace-dialog" aria-labelledby="artifact-register-title">
+<form id="artifact-register-form"><h2 id="artifact-register-title">Register artifact</h2>
+<p>Register a local file explicitly. The original file is not copied or modified.</p>
+<label>Project <select id="artifact-register-owner" required></select></label>
+<label>Absolute file path <input id="artifact-register-path" type="text" required placeholder="/project/review.md"></label>
+<p id="artifact-register-source"></p><p id="artifact-register-status" role="status"></p>
+<div class="dialog-actions"><button id="artifact-register-cancel" type="button" class="status">Cancel</button><button class="primary" type="submit">Register</button></div></form></dialog>
+  <script src="/notepad-artifacts.js"></script>
   <script type="module" src="/notepad.js"></script>
 </body>
 </html>

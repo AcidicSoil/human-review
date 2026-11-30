@@ -4,6 +4,7 @@ import path from "node:path";
 import crypto from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { atomicWrite, Store, resolveAsset } from "./state.js";
+import { handleArtifacts } from "./notepad/artifacts.js";
 import { createNotepadRoute } from "./notepad/routes.js";
 import { injectSdk, stripSdk } from "./html-transform.js";
 import { isMarkdown, renderMarkdownPage } from "./markdown.js";
@@ -807,6 +808,8 @@ export function createServer() {
     "/frame-policy.js": ["frame-policy.js", CORS],
     "/click-target.js": ["click-target.js", CORS],
     "/serialize.js": ["serialize.js", CORS],
+    "/notepad-artifacts.js": ["notepad/artifacts-client.js", null],
+    "/notepad-artifacts.css": ["notepad/artifacts.css", null],
     "/notepad.js": ["notepad/client.js", null],
     "/notepad.css": ["notepad/style.css", null],
   };
@@ -888,6 +891,7 @@ export function createServer() {
       if (STATIC[route]) return serveFile(res, path.join(here, STATIC[route][0]), STATIC[route][1] || undefined);
 
       // Notepad runs independently of review feedback and long-poll state.
+      if (await handleArtifacts({req,res,url,json,readBody,pages:store.data.pages})) return;
       if (await notepadRoute.handle({ req, res, url, json, readBody })) return;
 
       // Read registered review metadata without creating sessions or touching artifacts.
