@@ -5,6 +5,8 @@
   const status = doc.getElementById("admission-status");
   const filter = doc.getElementById("admission-filter");
   const form = doc.getElementById("admission-settings");
+  const reviewerForm = doc.getElementById("reviewer-settings");
+  let reviewerDirty = false;
   const endpoint = "/api/notepad/admission";
   const widget = doc.body.hasAttribute("data-widget");
   let themeWrite = Promise.resolve(), themePending = 0;
@@ -85,6 +87,13 @@
         else field.value = key.endsWith("Threshold") ? Math.round(value * 100) : value;
       }
     }
+    if (reviewerForm && !reviewerDirty && snapshot.settings.reviewer) {
+      for (const [key, value] of Object.entries(snapshot.settings.reviewer)) {
+        const field = reviewerForm.elements.namedItem(key);
+        if (field) field.value = value;
+      }
+      updateReviewerFields();
+    }
     const visible = snapshot.submissions.filter(item => widget ? item.state === "awaiting-human" : filter.value === "all" || (filter.value === "pending" ? pending(item) : !pending(item)));
     const nextSignature = JSON.stringify(visible);
     if (nextSignature === signature) return;
@@ -153,6 +162,72 @@
       await refresh();
     } catch (error) { doc.getElementById("admission-settings-status").textContent = error.message; }
   });
+  const authHints = {
+    codex: "Uses the server user's existing Codex CLI login.",
+    openai: "Set OPENAI_API_KEY in the Human Review server environment.",
+    anthropic: "Set ANTHROPIC_API_KEY in the server environment.",
+    openrouter: "Set OPENROUTER_API_KEY in the server environment.",
+    gemini: "Set GEMINI_API_KEY (or GOOGLE_API_KEY) in the server environment.",
+    ollama: "Uses the configured Ollama server. No API key is required.",
+    compatible: "Set HUMAN_REVIEW_COMPATIBLE_API_KEY for remote endpoints. Loopback endpoints may be unauthenticated.",
+  };
+  function updateReviewerFields() {
+    if (!reviewerForm) return;
+    const fields = reviewerForm.elements;
+    const provider = fields.provider.value;
+    const endpointEnabled = ["ollama", "compatible"].includes(provider);
+    doc.getElementById("reviewer-endpoint").hidden = !endpointEnabled;
+    fields.baseUrl.disabled = !endpointEnabled;
+    fields.baseUrl.required = endpointEnabled;
+    fields.baseUrl.placeholder = provider === "ollama" ? "http://127.0.0.1:11434" : "http://127.0.0.1:1234/v1";
+    fields.model.required = provider !== "codex";
+    const reasoningEnabled = !endpointEnabled;
+    doc.getElementById("reviewer-reasoning").hidden = !reasoningEnabled;
+    fields.reasoning.disabled = !reasoningEnabled;
+    doc.getElementById("reviewer-auth-hint").textContent = authHints[provider] || "";
+  }
+  function reviewerValues() {
+    const fields = reviewerForm.elements;
+    return { provider: fields.provider.value, model: fields.model.value,
+      baseUrl: fields.baseUrl.disabled ? "" : fields.baseUrl.value,
+      reasoning: fields.reasoning.disabled ? "default" : fields.reasoning.value };
+  }
+  if (reviewerForm) {
+    const result = doc.getElementById("reviewer-settings-status");
+    const testButton = doc.getElementById("reviewer-test");
+    reviewerForm.addEventListener("input", () => { reviewerDirty = true; });
+    reviewerForm.elements.provider.addEventListener("change", () => {
+      reviewerDirty = true;
+      reviewerForm.elements.model.value = "";
+      reviewerForm.elements.reasoning.value = "default";
+      const provider = reviewerForm.elements.provider.value;
+      reviewerForm.elements.baseUrl.value = provider === "ollama" ? "http://127.0.0.1:11434" : provider === "compatible" ? "http://127.0.0.1:1234/v1" : "";
+      updateReviewerFields();
+    });
+    reviewerForm.addEventListener("submit", async event => {
+      event.preventDefault();
+      const save = reviewerForm.querySelector('[type="submit"]');
+      save.disabled = true;
+      try {
+        const response = await request(endpoint + "/settings", "PATCH", { reviewer: reviewerValues() });
+        reviewerDirty = false;
+        if (snapshot) { snapshot.settings = response.settings; render(); }
+        result.textContent = "Reviewer saved.";
+      } catch (error) { result.textContent = error.message; }
+      finally { save.disabled = false; }
+    });
+    testButton.addEventListener("click", async () => {
+      if (!reviewerForm.reportValidity()) return;
+      testButton.disabled = true;
+      result.textContent = "Testing with synthetic data…";
+      try {
+        const response = await request(endpoint + "/reviewer/test", "POST", reviewerValues());
+        result.textContent = response.ok ? "Connection and structured output verified." : response.error;
+      } catch (error) { result.textContent = error.message; }
+      finally { testButton.disabled = false; }
+    });
+    updateReviewerFields();
+  }
   window.hrAdmission = { refresh, setTheme };
   if (widget) {
     const toggle = doc.getElementById("widget-toggle");

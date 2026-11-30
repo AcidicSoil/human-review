@@ -1,2 +1,5 @@
 allowBuilds:
+  "@google/genai": false
+  "@openrouter/sdk": false
+  protobufjs: false
   esbuild: true

@@ -141,12 +141,12 @@ Clearing a flag does not submit an approval, send a handoff, or wake an agent.
 ### Submission review
 
 Agent-created notes, edits and issue reports are proposed before publication.
-An independent Codex reviewer evaluates the existing admission policy and
+An independent configurable reviewer evaluates the existing admission policy and
 current records. Uncertain proposals appear in **Submission review** and the
 optional Windows companion. Approve, decline or regenerate them from either
 interface. Regenerate sends a normal handoff to the originating project;
 the submitting agent revises with `notes revise <id> <revision> <text>`.
-The reviewer never generates a replacement. Automatic decisions are opt-in after calibration; review settings
+The reviewer never generates a replacement. Choose its provider and model in **Settings > Notepad > Reviewer agent**. API providers use TanStack AI; the existing Codex CLI login is also supported. Automatic decisions are opt-in after calibration; review settings
 are shared across both clients. A submission ID is not a saved note ID: use
 the published `noteId` from `notes submissions`. See
 [Inbox admission gateway](docs/inbox-admission.md) for architecture and setup.

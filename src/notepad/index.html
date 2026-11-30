@@ -239,6 +239,26 @@
               <label class="preference-row"><span><strong>Date and time gutter</strong><small>Show timestamps outside each note, alongside the card.</small></span><input data-pref="showDate" type="checkbox" checked></label>
               <label class="preference-row"><span><strong>Tags beneath titles</strong><small>Display inline #tags and saved tags under note headings.</small></span><input data-pref="showTags" type="checkbox" checked></label>
               <label class="preference-row"><span><strong>Start with list only</strong><small>Open details on demand; uncheck to show the first record automatically.</small></span><input data-pref="startCollapsed" type="checkbox" checked></label>
+              <form id="reviewer-settings" aria-labelledby="reviewer-settings-heading" method="post">
+                <h3 id="reviewer-settings-heading">Reviewer agent</h3>
+                <p>Choose the independent reviewer. Regeneration stays with the submitting agent.</p>
+                <label class="preference-row">Provider <select name="provider">
+                  <option value="codex">Codex CLI (existing login)</option>
+                  <option value="openai">OpenAI API</option>
+                  <option value="anthropic">Anthropic API</option>
+                  <option value="openrouter">OpenRouter</option>
+                  <option value="gemini">Google Gemini</option>
+                  <option value="ollama">Ollama</option>
+                  <option value="compatible">OpenAI-compatible API</option>
+                </select></label>
+                <label class="preference-row">Model <input name="model" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="200" placeholder="Provider default"></label>
+                <label class="preference-row" id="reviewer-endpoint" hidden>Base URL <input name="baseUrl" type="url" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="500" placeholder="http://127.0.0.1:11434"></label>
+                <label class="preference-row" id="reviewer-reasoning">Reasoning effort <select name="reasoning"><option value="default">Provider default</option><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></label>
+                <p class="hint" id="reviewer-auth-hint"></p>
+                <p class="hint">API providers receive submission text and related project notes. Credentials stay in the server environment. Changing the reviewer disables automatic decisions until recalibrated.</p>
+                <div class="reviewer-actions"><button class="primary" type="submit">Save reviewer</button><button id="reviewer-test" class="status" type="button">Test connection</button></div>
+                <p id="reviewer-settings-status" role="status"></p>
+              </form>
               <section class="settings-preview" aria-labelledby="settings-note-preview-heading">
                 <h3 id="settings-note-preview-heading">Note card preview</h3>
                 <div id="settings-note-preview"></div>

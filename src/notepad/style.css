@@ -754,7 +754,7 @@ footer { border-top: 1px solid var(--pn-line); padding-top: 11px; display: flex;
 .admission-card small { color: var(--pn-quiet); overflow-wrap: anywhere; }
 .admission-text { white-space: pre-wrap; }
 .admission-card textarea, #admission-settings textarea { border: 1px solid var(--pn-line); border-radius: 7px; min-height: 70px; padding: 10px; }
-.admission-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.admission-actions, .reviewer-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 #admission-settings { display: grid; gap: 12px; }
 #admission-settings input[type="number"] { width: 85px; }
 
@@ -765,3 +765,7 @@ body[data-widget] { min-width: 0; padding: 6px; }
 #widget-panel { padding: 12px 4px 4px; }
 #widget-panel .heading { justify-content: space-between; margin-bottom: 12px; flex-wrap: wrap; }
 #widget-panel .admission-actions { gap: 6px; }
+
+#reviewer-settings { display: grid; gap: 12px; margin-block: 24px; }
+#reviewer-settings .preference-row[hidden] { display: none; }
+#reviewer-settings input { min-width: 0; max-width: 58%; background: var(--pn-surface); border: 1px solid var(--pn-line); border-radius: var(--radius); padding: 7px 9px; }

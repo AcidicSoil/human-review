@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import { randomBytes } from "node:crypto";
 import { AdmissionQueue } from "./admission/queue.js";
-import { createReviewer } from "./admission/reviewer.js";
+import { createReviewer, checkReviewerConnection } from "./admission/reviewer.js";
 import { NotepadStore } from "./store.js";
 import { presentNote } from "./markdown.js";
 import { createNotepadWindowRegistry } from "./windows.js";
@@ -199,6 +199,12 @@ export function createNotepadRoute({ token, viewToken, reviewRunner }) {
     if (route === "/api/notepad/admission/settings" && req.method === "PATCH") {
       if (!human(req)) { json(res, 403, { error: "Human review credential required." }); return true; }
       try { json(res, 200, { settings: admission().configure(await readBody(req)) }); }
+      catch (error) { badInput(error, res, json); }
+      return true;
+    }
+    if (route === "/api/notepad/admission/reviewer/test" && req.method === "POST") {
+      if (!human(req)) { json(res, 403, { error: "Human review credential required." }); return true; }
+      try { json(res, 200, await checkReviewerConnection(await readBody(req))); }
       catch (error) { badInput(error, res, json); }
       return true;
     }

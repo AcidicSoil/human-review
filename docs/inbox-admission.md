@@ -17,7 +17,7 @@ The browser workspace and Windows companion are two clients of one API.
 ## Lifecycle and ownership
 
 ```text
-notes add/edit/report -> queued -> independent Codex review
+notes add/edit/report -> queued -> independent configured reviewer
                               -> awaiting-human -> approve -> published
                                                 -> decline -> declined
                                                 -> regenerate -> revising -> queued (new revision)
@@ -30,8 +30,7 @@ submission ID and revision. Source edits and reports also bind the source
 note's last modification. A single atomic store write commits publication
 with the approval state; repeating an approval returns the existing result.
 
-The Codex adapter invokes a fresh read-only, ephemeral CLI process and
-validates its JSON Schema output. Invalid output, failure and timeouts retain
+The reviewer uses TanStack AI structured-output adapters for API providers. The existing Codex CLI path remains available for local login without API credentials. Both paths use the same extracted policy and JSON Schema and locally validate the verdict. Invalid output, failure and timeouts retain
 the proposal for human review. Regenerate sends feedback through the existing project-scoped Notepad
 Send/Poll/Ack handoff. The originating agent revises the proposal and
 resubmits it using `notes revise <id> <revision> <text>`. The reviewer
@@ -44,6 +43,7 @@ The existing channel is project-scoped, not agent-session-scoped.
 
 - Open Human Review, then **Submission review** for pending proposals and history.
 - Review the full proposal and reasoning. Approve, Decline, or Regenerate.
+- In **Settings > Notepad > Reviewer agent**, select the provider, model, reasoning effort and endpoint where supported. Test the connection with synthetic data and save explicitly.
 - In Settings > Submission review, change policy, confidence thresholds and
   widget preferences. Policies have versions; human decisions are audited.
 - Run `human-review notes widget` on Windows or WSL to build and start the
@@ -56,6 +56,27 @@ Agent commands return a submission object, not a published record. Run
 `human-review notes submissions --scope /actual/repo` to inspect progress.
 Use the returned `noteId` only after publication. Human-authored notes
 remain direct writes through the browser's human credential.
+
+## Reviewer provider implementation plan
+
+1. Preserve the queue, original-agent handoff and native companion contract.
+2. Extract the reviewer policy and verdict schema into `src/notepad/admission/agent/`.
+3. Resolve the configured adapter once per review using `@tanstack/ai` and its official provider packages.
+4. Persist non-secret configuration in the existing admission settings, with a monotonic reviewer version. Provider changes reset automatic decisions and invalidate in-flight results.
+5. Place a separate provider form in Settings > Notepad, with an authenticated synthetic connection check.
+6. Verify the actual SDK HTTP transport, persistence, settings placement, authorization and stale-result rejection.
+
+| Provider | Server authentication |
+| --- | --- |
+| Codex CLI (compatibility) | Existing Codex login; optional model and reasoning override |
+| OpenAI | OPENAI_API_KEY |
+| Anthropic | ANTHROPIC_API_KEY |
+| OpenRouter | OPENROUTER_API_KEY |
+| Google Gemini | GEMINI_API_KEY or GOOGLE_API_KEY |
+| Ollama | Local server URL |
+| OpenAI-compatible | HUMAN_REVIEW_COMPATIBLE_API_KEY; optional on loopback |
+
+Supply environment variables to the process that launches Human Review, not the browser. API model identifiers must be entered explicitly. The connection check uses synthetic input and can incur provider charges; it never modifies the queue. Remote providers receive the submission and related project notes, so choose a provider appropriate for that data. Custom endpoints require HTTPS or loopback HTTP and must not contain credentials in their URL. No keys are stored in the notepad database. The existing Codex adapter is intentionally retained rather than adding a separate sandbox/harness service. Claude Code CLI is not wired; Anthropic API is supported.
 
 ## Security and calibration
 
@@ -81,7 +102,7 @@ Additional policy is editable without weakening the baseline safety rubric.
 Run targeted tests:
 
 ```sh
-node --test test/notepad-admission.test.js test/notepad-admission-ui.test.js test/notepad.test.js
+node --test test/notepad-reviewer-provider.test.js test/notepad-admission.test.js test/notepad-admission-ui.test.js test/notepad.test.js
 ```
 
 On Windows/WSL build the widget and run

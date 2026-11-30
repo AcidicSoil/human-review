@@ -108,3 +108,31 @@ test("Notepad appearance control updates the shared widget theme", async t => {
   const widgetUrl = base + opened.path.split("?")[0] + "/widget";
   assert.match(await (await fetch(widgetUrl)).text(), /data-theme="light"/);
 });
+
+test("Notepad settings persist only reviewer configuration, not regeneration", async t => {
+  const fresh = fs.mkdtempSync(path.join(os.tmpdir(), "hr-reviewer-ui-"));
+  process.env.HUMAN_REVIEW_STATE_DIR = fresh;
+  const server = await start(0);
+  t.after(() => { server.dispose(); process.env.HUMAN_REVIEW_STATE_DIR = dir; fs.rmSync(fresh, { recursive: true, force: true }); });
+  const base = "http://127.0.0.1:" + server.port;
+  const headers = { "x-human-review-token": server.token, "x-human-review-decision": server.humanToken, "content-type": "application/json" };
+  const dom = new JSDOM(html.replace("__TOKEN__", server.token).replace("__DECISION_TOKEN__", server.humanToken), { url: base, runScripts: "outside-only" });
+  t.after(() => dom.window.close());
+  const win = dom.window;
+  win.setInterval = () => 0;
+  win.fetch = (url, init) => fetch(new URL(url, base), init);
+  win.eval(script);
+  const form = win.document.getElementById("reviewer-settings");
+  assert.ok(form.closest("#settings-notepad"));
+  const getSettings = async () => (await (await fetch(base + "/api/notepad/admission", { headers })).json()).settings;
+  await waitFor(() => win.document.getElementById("admission-policy-version").textContent.length > 0);
+  form.elements.provider.value = "ollama";
+  form.elements.provider.dispatchEvent(new win.Event("change"));
+  assert.equal(form.elements.baseUrl.value, "http://127.0.0.1:11434");
+  form.elements.model.value = "local-review-model";
+  form.dispatchEvent(new win.Event("submit", { bubbles: true, cancelable: true }));
+  await waitFor(() => win.document.getElementById("reviewer-settings-status").textContent === "Reviewer saved.");
+  assert.deepEqual((await getSettings()).reviewer, { provider: "ollama", model: "local-review-model", baseUrl: "http://127.0.0.1:11434", reasoning: "default" });
+  const unauthorized = await fetch(base + "/api/notepad/admission/reviewer/test", { method: "POST", headers: { "x-human-review-token": server.token, "content-type": "application/json" }, body: "{}" });
+  assert.equal(unauthorized.status, 403);
+});

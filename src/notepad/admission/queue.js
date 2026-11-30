@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
+import { defaultReviewer, normalizeReviewer } from "./config.js";
 
 export const defaults = {
-  automatic: false, approveThreshold: 0.9, rejectThreshold: 0.95,
+  reviewer: defaultReviewer, reviewerVersion: 1, automatic: false, approveThreshold: 0.9, rejectThreshold: 0.95,
   policyVersion: 1, policy: "", theme: null, visibility: "pending", alwaysOnTop: true,
   notifications: true, badge: true, position: "bottom-right",
 };
@@ -54,6 +55,14 @@ export class AdmissionQueue {
       if (!Object.hasOwn(patch, key)) continue;
       if (!values.includes(patch[key])) throw new TypeError("Invalid " + key);
       next[key] = patch[key];
+    }
+    if (Object.hasOwn(patch, "reviewer")) {
+      const config = normalizeReviewer(patch.reviewer);
+      if (JSON.stringify(config) !== JSON.stringify(next.reviewer)) {
+        next.reviewer = config;
+        next.reviewerVersion++;
+        next.automatic = false;
+      }
     }
     if (Object.hasOwn(patch, "theme")) {
       if (!["light", "dark"].includes(patch.theme)) throw new TypeError("Invalid theme");
@@ -123,7 +132,7 @@ export class AdmissionQueue {
     if (!["approve", "reject", "uncertain"].includes(review.verdict) ||
         !Number.isFinite(review.confidence) || review.confidence < 0 || review.confidence > 1 ||
         typeof review.summary !== "string") throw new TypeError("Invalid reviewer verdict");
-    const reviewed = this.save({ ...item, review, state: "awaiting-human", updatedAt: now(), policyVersion: this.settings.policyVersion });
+    const reviewed = this.save({ ...item, review, state: "awaiting-human", updatedAt: now(), policyVersion: this.settings.policyVersion, reviewerVersion: this.settings.reviewerVersion, reviewer: { ...this.settings.reviewer } });
     const decision = routeVerdict(review, this.settings);
     if (decision === "awaiting-human") return reviewed;
     try { return this.decide(id, revision, decision, "", "reviewer"); }
@@ -140,7 +149,7 @@ export class AdmissionQueue {
     if (!["approve", "decline", "regenerate"].includes(action) || typeof feedback !== "string" || feedback.length > 4000) throw new TypeError("Invalid decision");
     if (action === "regenerate" && revision >= 4) throw new TypeError("Revision limit reached");
     const updated = { ...item, state: { approve: "published", decline: "declined", regenerate: "revising" }[action],
-      feedback, updatedAt: now(), history: [...item.history, { revision, action, actor, feedback, review: item.review, policyVersion: item.policyVersion, at: now() }] };
+      feedback, updatedAt: now(), history: [...item.history, { revision, action, actor, feedback, review: item.review, policyVersion: item.policyVersion, reviewer: item.reviewer, reviewerVersion: item.reviewerVersion, at: now() }] };
     if (action === "regenerate") {
       const origin = item.sourceScope || item.scope;
       const handoffId = randomUUID();
