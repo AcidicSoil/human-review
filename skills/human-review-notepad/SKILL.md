@@ -78,11 +78,29 @@ or unrelated tooling/configuration suggestions. Do not use reports, handoffs,
 or completed notes to bypass this gate. Put necessary transient context in the
 current conversation, task plan, test output, or project documentation instead.
 
-**Required note format:** concise action title, then `Requested:` (user request
-or reference), `Remaining:` (specific unfinished outcome), `Next:` (action or
-approval), and `Evidence:` (verified failure, file, review, or other grounded
-reference; explicitly state any uncertainty). Use the full owning scope.
-Do not copy entire conversations, logs, or plans into a note.
+**Required submission format:** a concise action title, then these four fields:
+
+- `Requested:` quote the relevant user instruction verbatim and attribute it
+  to the actual conversation, review or handoff reference. Explain the link
+  between that instruction and the unfinished outcome. Never invent a quote.
+- `Remaining:` state what is still incomplete and why the session cannot finish it.
+- `Next:` name the next concrete action or exact human decision.
+- `Evidence:` cite the observed failure or missing prerequisite, with the
+  specific command/result, file, note or handoff reference when available.
+  Distinguish observed facts from uncertainty.
+
+Before submitting, inspect both notes and pending submissions in the owning
+scope. For edits and reports use the existing source ID rather than creating
+a new note. A reviewer cannot read your conversation or local files: include
+the relevant evidence itself, not merely a path or a claim of authorization.
+For structured messages, include equivalent context in the message text.
+
+The reviewer may mark provenance unknown even when the note is legitimate.
+That is a human-review outcome, not rejection. Do not repeatedly submit the
+same obligation, invent stronger evidence, or bypass the gate. If regeneration
+is requested, correct the specific missing evidence on the existing submission.
+Use the full owning scope. Do not copy entire conversations, logs, or plans
+into a note, or include secrets.
 
 | Candidate | Decision |
 | --- | --- |
@@ -104,7 +122,7 @@ Do not copy entire conversations, logs, or plans into a note.
 2. **Inbox-first gate, before new project work:** Verify the owning Git root of each repository you work in. Run `human-review notes reports --scope /actual/repository` (Issue Inbox) and `human-review notes inbox --scope /actual/repository` (sent handoffs) first; prioritize verified, authorized owner reports within the current assignment, then inspect `human-review notes list --scope /actual/repository` for promoted reports. Recheck at natural checkpoints. Acknowledge handoff receipt with `notes ack`; execute only authorized handoff work.
 3. Apply the mandatory admission gate before writing. Save only qualifying unfinished obligations with `human-review notes add` and explicit `--scope`; otherwise save nothing. Revise existing notes using `human-review notes edit <id> "Updated text"` instead of creating duplicates. In the HUD, use **Edit**, then **Save** or **Cancel**. Editing keeps the original note identity and completion state; sent handoffs remain historical snapshots.
 4. Use relevant notes to plan or continue authorized work in the active project. Apply the proactive maintenance workflow below at session start, after material changes, and before handoff or completion; verify resolutions before marking notes done.
-5. Keep the HUD open during the session. Notepad defaults to the cross-project master-detail workspace. Select a record to inspect Markdown, owner, status and actions. Filter by project, status or search; selection is retained independently of filtering. Use **⧉ ID** or **⧉ Ref** to copy the full UUID and owner scope, never the short display ID. The sidebar exposes Activity, Notepad, Needs you, Issue Inbox, Tasks, Reports, Handoffs, Reviews, Artifacts and Settings. The sidebar and Projects disclosure collapse independently; the list and inspector are resizable. Settings holds display preferences and light and dark themes. These views do not create separate agent queues or permissions. Use the native editor for review feedback and keep note handoffs separate.
+5. Keep the HUD open during the session. Notepad defaults to the cross-project master-detail workspace. Select a record to inspect Markdown, owner, status and actions. Filter by project, status or search; selection is retained independently of filtering. Use **⧉ ID** or **⧉ Ref** to copy the full UUID and owner scope, never the short display ID. The sidebar exposes Activity, Agent Inbox, Notepad, Needs you, Issue Inbox, Submission review, Handoffs, Reviews, Artifacts and Settings. Tasks and Reports remain accessible through their existing views. The sidebar and Projects disclosure collapse independently; the list and inspector are resizable. Settings holds display preferences and light and dark themes. These views do not create separate agent queues or permissions. Use the native editor for review feedback and keep note handoffs separate.
 
 ## Proactive maintenance loop
 

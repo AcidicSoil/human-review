@@ -161,7 +161,7 @@ current records. Uncertain proposals appear in **Submission review** and the
 optional Windows companion. Approve, decline or regenerate them from either
 interface. Regenerate sends a normal handoff to the originating project;
 the submitting agent revises with `notes revise <id> <revision> <text>`.
-The reviewer never generates a replacement. Choose its provider and model in **Settings > Notepad > Reviewer agent**. API providers use TanStack AI; the existing Codex CLI login is also supported. Automatic decisions are opt-in after calibration; review settings
+The reviewer never generates a replacement. Choose its provider and model in **Settings > Notepad > Reviewer agent**. Downloaded System One models evaluate typed eligibility judgments locally through jev-droid; LLM API providers use TanStack AI, and the existing Codex CLI login is supported. Automatic decisions are opt-in after calibration; review settings
 are shared across both clients. A submission ID is not a saved note ID: use
 the published `noteId` from `notes submissions`. See
 [Inbox admission gateway](docs/inbox-admission.md) for architecture and setup.
@@ -259,10 +259,10 @@ preserves the expanded cards and keyboard focus.
 project selector and sidebar; in compact HUD windows, the same routes appear in
 a two-row header. Note timestamps sit in a separate left-side gutter, while
 `#tags` from note text (or stored tags) appear directly beneath the title.
-The **Tasks** page groups the project's existing pending and completed notes;
-**Reports** summarizes its actual incoming and promoted issue reports, with
-links back to the corresponding cards. Neither creates a separate task/report
-store. **Settings** has Appearance, Notepad, Inbox & reports, and Review
+In **Notepad**, Group by → Status shows pending and completed notes.
+**Issue Inbox** switches between Incoming issues and All reports, including
+promoted reports. Existing Tasks and Reports links still open their equivalent
+views; neither creates a separate task/report store. **Settings** has Appearance, Notepad, Inbox & reports, and Review
 workflow sections. Note/date/tag/collapse and incoming badge preferences are
 saved locally in the browser; protocol and inbox-handling rules remain
 read-only. The original single-window, project-scoped CLI and actions are

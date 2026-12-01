@@ -87,7 +87,12 @@
         else field.value = key.endsWith("Threshold") ? Math.round(value * 100) : value;
       }
     }
+    if (form) {
+      form.elements.automatic.disabled = snapshot.settings.reviewerEnabled === false;
+      if (form.elements.automatic.disabled) form.elements.automatic.checked = false;
+    }
     if (reviewerForm && !reviewerDirty && snapshot.settings.reviewer) {
+      reviewerForm.elements.reviewerEnabled.checked = snapshot.settings.reviewerEnabled !== false;
       for (const [key, value] of Object.entries(snapshot.settings.reviewer)) {
         const field = reviewerForm.elements.namedItem(key);
         if (field) field.value = value;
@@ -106,8 +111,26 @@
       article.append(label("small", item.scope + " · " + (item.kind || "note") + " · Revision " + item.revision),
         label("strong", item.text.split("\n")[0]), label("p", item.state.replaceAll("-", " "), "hint"),
         label("p", item.text, "admission-text"));
-      if (item.review) article.append(label("p", "Reviewer: " + item.review.verdict + " · " + Math.round(item.review.confidence * 100) + "% confidence"),
-        label("p", item.review.summary, "hint"));
+      if (item.reviewSkipped) article.append(label("p", "AI reviewer disabled — manual decision required.", "hint"));
+      if (item.review) {
+        const review = item.review;
+        const metric = review.judgments ? " decision score" : "% confidence";
+        const score = Math.round(review.confidence * 100) + (review.judgments ? "%" : "");
+        article.append(label("p", "Reviewer: " + review.verdict + (review.verdict === "uncertain" && review.judgments ? "" : " · " + score + metric), "admission-verdict"),
+          label("p", review.summary, "hint"));
+        if (review.checks) {
+          const criteria = doc.createElement("ul");
+          criteria.className = "admission-criteria";
+          for (const [key, result] of Object.entries({ ...review.checks, ...(review.policyCheck ? { policy: review.policyCheck } : {}) })) {
+            const check = label("li", key + ": " + result);
+            check.dataset.result = result;
+            criteria.append(check);
+          }
+          article.append(criteria);
+        }
+        if (review.decisionModel) article.append(label("p", "Model: " + review.decisionModel.split(/[/\\]/).at(-1), "hint"));
+        if (review.provenance === "unverified") article.append(label("p", "Human confirmation required for user authorization.", "hint"));
+      }
       if (item.state === "awaiting-human") {
         const feedback = doc.createElement("textarea");
         feedback.setAttribute("aria-label", "Revision feedback");
@@ -117,7 +140,10 @@
         const actions = doc.createElement("div");
         actions.className = "admission-actions";
         for (const [action, title] of [["approve", "Approve"], ["decline", "Decline"], ["regenerate", "Regenerate"]]) {
-          const button = label("button", title, action === "approve" ? "primary" : "status");
+          const style = widget
+            ? { approve: "wa-brand", decline: "wa-danger wa-outlined", regenerate: "wa-outlined" }[action]
+            : action === "approve" ? "primary" : "status";
+          const button = label("button", title, style);
           button.type = "button";
           button.disabled = action === "regenerate" && item.revision >= 4;
           button.addEventListener("click", async () => {
@@ -163,6 +189,7 @@
     } catch (error) { doc.getElementById("admission-settings-status").textContent = error.message; }
   });
   const authHints = {
+    "system-one": "Uses downloaded models through jev-droid. No API key or cloud inference. Choose a configured local profile.",
     codex: "Uses the server user's existing Codex CLI login.",
     openai: "Set OPENAI_API_KEY in the Human Review server environment.",
     anthropic: "Set ANTHROPIC_API_KEY in the server environment.",
@@ -175,16 +202,25 @@
     if (!reviewerForm) return;
     const fields = reviewerForm.elements;
     const provider = fields.provider.value;
-    const endpointEnabled = ["ollama", "compatible"].includes(provider);
+    const enabled = fields.reviewerEnabled.checked;
+    fields.provider.disabled = !enabled;
+    fields.model.disabled = !enabled;
+    doc.getElementById("reviewer-test").disabled = !enabled;
+    const endpointEnabled = enabled && ["ollama", "compatible"].includes(provider);
     doc.getElementById("reviewer-endpoint").hidden = !endpointEnabled;
     fields.baseUrl.disabled = !endpointEnabled;
     fields.baseUrl.required = endpointEnabled;
     fields.baseUrl.placeholder = provider === "ollama" ? "http://127.0.0.1:11434" : "http://127.0.0.1:1234/v1";
-    fields.model.required = provider !== "codex";
-    const reasoningEnabled = !endpointEnabled;
+    const local = provider === "system-one";
+    fields.model.required = enabled && !["codex", "system-one"].includes(provider);
+    fields.model.placeholder = local ? "default" : "Provider default";
+    doc.getElementById("reviewer-model-label").textContent = local ? "Local model profile" : "Model";
+    if (local) fields.model.setAttribute("list", "reviewer-profiles");
+    else fields.model.removeAttribute("list");
+    const reasoningEnabled = enabled && !endpointEnabled && !local;
     doc.getElementById("reviewer-reasoning").hidden = !reasoningEnabled;
     fields.reasoning.disabled = !reasoningEnabled;
-    doc.getElementById("reviewer-auth-hint").textContent = authHints[provider] || "";
+    doc.getElementById("reviewer-auth-hint").textContent = enabled ? authHints[provider] || "" : "No model requests are made while the review agent is disabled.";
   }
   function reviewerValues() {
     const fields = reviewerForm.elements;
@@ -196,6 +232,23 @@
     const result = doc.getElementById("reviewer-settings-status");
     const testButton = doc.getElementById("reviewer-test");
     reviewerForm.addEventListener("input", () => { reviewerDirty = true; });
+    reviewerForm.elements.reviewerEnabled.addEventListener("change", () => { reviewerDirty = true; updateReviewerFields(); });
+    let profilesLoaded = false;
+    async function loadProfiles() {
+      if (profilesLoaded || reviewerForm.elements.provider.value !== "system-one") return;
+      try {
+        const { profiles } = await request(endpoint + "/reviewer/models");
+        const options = profiles.filter(profile => profile.available !== false).map(profile => {
+          const option = doc.createElement("option");
+          option.value = profile.name;
+          option.label = profile.model || profile.name;
+          return option;
+        });
+        doc.getElementById("reviewer-profiles").replaceChildren(...options);
+        profilesLoaded = true;
+      } catch { result.textContent = "Local model inventory unavailable. Check jev-droid models."; }
+    }
+    reviewerForm.elements.model.addEventListener("focus", () => void loadProfiles());
     reviewerForm.elements.provider.addEventListener("change", () => {
       reviewerDirty = true;
       reviewerForm.elements.model.value = "";
@@ -203,13 +256,15 @@
       const provider = reviewerForm.elements.provider.value;
       reviewerForm.elements.baseUrl.value = provider === "ollama" ? "http://127.0.0.1:11434" : provider === "compatible" ? "http://127.0.0.1:1234/v1" : "";
       updateReviewerFields();
+      void loadProfiles();
     });
     reviewerForm.addEventListener("submit", async event => {
       event.preventDefault();
       const save = reviewerForm.querySelector('[type="submit"]');
       save.disabled = true;
       try {
-        const response = await request(endpoint + "/settings", "PATCH", { reviewer: reviewerValues() });
+        const reviewerEnabled = reviewerForm.elements.reviewerEnabled.checked;
+        const response = await request(endpoint + "/settings", "PATCH", { reviewerEnabled, ...(reviewerEnabled ? { reviewer: reviewerValues() } : {}) });
         reviewerDirty = false;
         if (snapshot) { snapshot.settings = response.settings; render(); }
         result.textContent = "Reviewer saved.";
@@ -224,7 +279,7 @@
         const response = await request(endpoint + "/reviewer/test", "POST", reviewerValues());
         result.textContent = response.ok ? "Connection and structured output verified." : response.error;
       } catch (error) { result.textContent = error.message; }
-      finally { testButton.disabled = false; }
+      finally { testButton.disabled = !reviewerForm.elements.reviewerEnabled.checked; }
     });
     updateReviewerFields();
   }
@@ -235,9 +290,12 @@
     const post = action => window.chrome?.webview?.postMessage(action);
     toggle.addEventListener("click", () => post("toggle"));
     doc.getElementById("widget-open").addEventListener("click", () => post("open"));
+    doc.getElementById("widget-minimize").addEventListener("click", () => post("minimize"));
     window.hrWidgetExpanded = expanded => {
+      const restoreFocus = !expanded && panel.contains(doc.activeElement);
       panel.hidden = !expanded;
       toggle.setAttribute("aria-expanded", String(expanded));
+      if (restoreFocus) toggle.focus();
     };
   }
   void refresh();

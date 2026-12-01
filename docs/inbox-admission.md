@@ -30,7 +30,11 @@ submission ID and revision. Source edits and reports also bind the source
 note's last modification. A single atomic store write commits publication
 with the approval state; repeating an approval returns the existing result.
 
-The reviewer uses TanStack AI structured-output adapters for API providers. The existing Codex CLI path remains available for local login without API credentials. Both paths use the same extracted policy and JSON Schema and locally validate the verdict. Invalid output, failure and timeouts retain
+The reviewer defaults to downloaded local System One models through jev-droid, TanStack AI
+structured-output adapters for LLM providers, and the existing Codex CLI path.
+Local decision models answer independent Noul questions in one request; code derives the
+eligibility verdict. The LLM paths use the extracted policy and JSON Schema.
+All paths validate results locally. Invalid output, failure and timeouts retain
 the proposal for human review. Regenerate sends feedback through the existing project-scoped Notepad
 Send/Poll/Ack handoff. The originating agent revises the proposal and
 resubmits it using `notes revise <id> <revision> <text>`. The reviewer
@@ -68,6 +72,7 @@ remain direct writes through the browser's human credential.
 
 | Provider | Server authentication |
 | --- | --- |
+| Local System One (default) | Existing jev-droid profiles; no API key; default profile `default` |
 | Codex CLI (compatibility) | Existing Codex login; optional model and reasoning override |
 | OpenAI | OPENAI_API_KEY |
 | Anthropic | ANTHROPIC_API_KEY |
@@ -76,7 +81,7 @@ remain direct writes through the browser's human credential.
 | Ollama | Local server URL |
 | OpenAI-compatible | HUMAN_REVIEW_COMPATIBLE_API_KEY; optional on loopback |
 
-Supply environment variables to the process that launches Human Review, not the browser. API model identifiers must be entered explicitly. The connection check uses synthetic input and can incur provider charges; it never modifies the queue. Remote providers receive the submission and related project notes, so choose a provider appropriate for that data. Custom endpoints require HTTPS or loopback HTTP and must not contain credentials in their URL. No keys are stored in the notepad database. The existing Codex adapter is intentionally retained rather than adding a separate sandbox/harness service. Claude Code CLI is not wired; Anthropic API is supported.
+Supply environment variables to the process that launches Human Review, not the browser. LLM API model identifiers must be entered explicitly; System One uses a configured local profile name. The connection check uses synthetic input and can incur provider charges; it never modifies the queue. Remote providers receive the submission and related project notes, so choose a provider appropriate for that data. Custom endpoints require HTTPS or loopback HTTP and must not contain credentials in their URL. No keys are stored in the notepad database. The existing Codex adapter is intentionally retained rather than adding a separate sandbox/harness service. Claude Code CLI is not wired; Anthropic API is supported.
 
 ## Security and calibration
 
@@ -89,26 +94,54 @@ authenticated clients, and same-user processes can access local state.
 A hostile-agent deployment requires OS/process isolation and a separately
 authenticated human channel.
 
-Automatic decisions are off by default. Confidence is model-reported, not a
+Automatic decisions are off by default. Settings > Notepad > Reviewer agent also supports disabling the AI reviewer entirely. Disabling cancels the active review and routes all queued and new proposals to human review without publishing them. Re-enabling retains the provider configuration; automatic decisions remain off. Confidence is model-reported, not a
 calibrated probability; the 90%/95% defaults are initial hypotheses.
 All four required checks must pass for automatic approval. Exact duplicates
-are deterministic; semantic judgments and request provenance remain
-probabilistic. The reviewer cannot independently authenticate arbitrary
-conversation/evidence references; the human can resolve that uncertainty.
-Additional policy is editable without weakening the baseline safety rubric.
+are deterministic. The local judge separates textual eligibility from authenticated
+provenance: an agent-supplied quote may support an approval recommendation,
+but cannot authorize automatic publication. A user-authored source record
+can supply provenance for an edit or report. Without it, approval remains
+a human decision. Missing evidence is unknown, not a policy violation.
+
+The local judge submits positive and disqualifying questions for each criterion together. An empty, complete comparison corpus is unique without a model judgment.
+A probability of at least 0.7 supports a judgment; contradictory or weak
+signals remain unknown. The displayed decision score is the weakest supporting
+probability for approval or strongest disqualifying probability for rejection,
+not a calibrated joint probability. Raw probabilities are retained with the
+review. Additional policy is evaluated independently and cannot override a
+baseline failure. Automatic decisions still require human calibration.
+
+Local System One uses `jev-droid models` to discover existing profiles and
+`jev-droid --model NAME serve` to start a selected model when necessary.
+The existing runtime owns the model lifecycle and idle unloading. Human Review
+accepts only loopback endpoints and verifies the served model identity.
+No hosted TypeSafe API or API key is used. Existing explicit LLM provider
+settings remain intact until the user selects Local System One.
+The default profile follows the local router's configured root model.
+Use `node scripts/evaluate-admission-system-one.mjs default kev julia`
+to compare local profiles using synthetic submissions; calibration is separate
+from transport verification. In the initial five synthetic cases, the
+configured Laya profile matched four expected verdicts; Kev and Julia each
+matched one and deferred the others. Laya remains the starting profile.
+These cases do not establish production accuracy or calibrated automatic
+decisions. See https://docs.typesafe.ai/go/primitives.md for the typed
+judgment design.
 
 ## Verification and deployment
 
 Run targeted tests:
 
 ```sh
-node --test test/notepad-reviewer-provider.test.js test/notepad-admission.test.js test/notepad-admission-ui.test.js test/notepad.test.js
+node --test test/notepad-system-one.test.js test/notepad-reviewer-provider.test.js test/notepad-admission.test.js test/notepad-admission-ui.test.js test/notepad.test.js
 ```
 
 On Windows/WSL build the widget and run
 `node scripts/smoke-review-widget.mjs` against an isolated temporary server.
 The native shell uses the existing server-discovery file and loopback API.
-It uses the Windows WebView2 runtime and the existing Notepad CSS, brand assets, and review client. Settings > Appearance owns the shared light/dark theme; changes persist on the server and synchronize across both surfaces. No second database or network service is needed.
+It uses the Windows WebView2 runtime, locally served Web Awesome native
+component styles, shared Notepad tokens, brand assets, and review client.
+The minimize control collapses the window back to its launcher without
+discarding decisions or feedback drafts. Settings > Appearance owns the shared light/dark theme; changes persist on the server and synchronize across both surfaces. No second database or network service is needed.
 No system startup entry is installed automatically. Existing live servers
 must be restarted normally to load changed source; do not kill an active
 review server or overwrite its persisted records.

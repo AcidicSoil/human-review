@@ -4,6 +4,7 @@ import { AdmissionQueue } from "./admission/queue.js";
 import { ConversationInbox, normalizeMessage, messageArtifactIds } from "./conversations.js";
 import { registeredArtifactRefs } from "./artifacts.js";
 import { createReviewer, checkReviewerConnection } from "./admission/reviewer.js";
+import { discoverLocalProfiles } from "./admission/local-system-one.js";
 import { NotepadStore } from "./store.js";
 import { presentNote } from "./markdown.js";
 import { createNotepadWindowRegistry } from "./windows.js";
@@ -236,8 +237,20 @@ export function createNotepadRoute({ token, viewToken, reviewRunner }) {
     }
     if (route === "/api/notepad/admission/settings" && req.method === "PATCH") {
       if (!human(req)) { json(res, 403, { error: "Human review credential required." }); return true; }
-      try { json(res, 200, { settings: admission().configure(await readBody(req)) }); }
+      try {
+        const settings = admission().configure(await readBody(req));
+        kickReview();
+        json(res, 200, { settings });
+      }
       catch (error) { badInput(error, res, json); }
+      return true;
+    }
+    if (route === "/api/notepad/admission/reviewer/models" && req.method === "GET") {
+      if (!human(req)) { json(res, 403, { error: "Human review credential required." }); return true; }
+      try {
+        const profiles = await discoverLocalProfiles(AbortSignal.timeout(10000));
+        json(res, 200, { profiles: profiles.map(({ name, model, modelPresent }) => ({ name, model, available: modelPresent })) });
+      } catch { json(res, 503, { error: "Local model inventory unavailable." }); }
       return true;
     }
     if (route === "/api/notepad/admission/reviewer/test" && req.method === "POST") {

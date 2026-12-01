@@ -3,7 +3,7 @@ import { defaultReviewer, normalizeReviewer } from "./config.js";
 import { ConversationInbox, validateReplacement, normalizeMessage, messageReviewText } from "../conversations.js";
 
 export const defaults = {
-  reviewer: defaultReviewer, reviewerVersion: 1, automatic: false, approveThreshold: 0.9, rejectThreshold: 0.95,
+  reviewer: defaultReviewer, reviewerVersion: 1, reviewerEnabled: true, automatic: false, approveThreshold: 0.9, rejectThreshold: 0.95,
   policyVersion: 1, policy: "", theme: null, visibility: "pending", alwaysOnTop: true,
   notifications: true, badge: true, position: "bottom-right",
 };
@@ -12,11 +12,11 @@ const normalize = text => text.trim().replace(/\s+/g, " ").toLowerCase();
 const now = () => new Date().toISOString();
 
 export function routeVerdict(review, settings) {
-  if (!settings.automatic) return "awaiting-human";
-  if (review.verdict === "approve" && review.confidence >= settings.approveThreshold &&
-      criteria.every(key => review.checks?.[key] === "pass")) return "approve";
+  if (settings.reviewerEnabled === false || !settings.automatic) return "awaiting-human";
+  if (review.verdict === "approve" && review.provenance !== "unverified" && review.confidence >= settings.approveThreshold &&
+      criteria.every(key => review.checks?.[key] === "pass") && (!review.policyCheck || review.policyCheck === "pass")) return "approve";
   if (review.verdict === "reject" && review.confidence >= settings.rejectThreshold &&
-      criteria.some(key => review.checks?.[key] === "fail")) return "decline";
+      (criteria.some(key => review.checks?.[key] === "fail") || review.policyCheck === "fail")) return "decline";
   return "awaiting-human";
 }
 
@@ -65,6 +65,15 @@ export class AdmissionQueue {
         next.automatic = false;
       }
     }
+    if (Object.hasOwn(patch, "reviewerEnabled")) {
+      if (typeof patch.reviewerEnabled !== "boolean") throw new TypeError("Invalid reviewerEnabled");
+      if (next.reviewerEnabled !== patch.reviewerEnabled) {
+        next.reviewerEnabled = patch.reviewerEnabled;
+        next.reviewerVersion++;
+        next.automatic = false;
+      }
+    }
+    if (!next.reviewerEnabled) next.automatic = false;
     if (Object.hasOwn(patch, "theme")) {
       if (!["light", "dark"].includes(patch.theme)) throw new TypeError("Invalid theme");
       next.theme = patch.theme;
@@ -127,13 +136,21 @@ export class AdmissionQueue {
     return item;
   }
 
+  deferReview(id, revision) {
+    const item = this.get(id, revision);
+    if (item.state !== "queued") return item;
+    return this.save({ ...item, review: null, reviewSkipped: true, state: "awaiting-human",
+      updatedAt: now(), policyVersion: this.settings.policyVersion, reviewerVersion: this.settings.reviewerVersion, reviewer: null });
+  }
+
   recordReview(id, revision, review) {
+    if (!this.settings.reviewerEnabled) return this.deferReview(id, revision);
     const item = this.get(id, revision);
     if (item.state !== "queued") return item;
     if (!["approve", "reject", "uncertain"].includes(review.verdict) ||
         !Number.isFinite(review.confidence) || review.confidence < 0 || review.confidence > 1 ||
         typeof review.summary !== "string") throw new TypeError("Invalid reviewer verdict");
-    const reviewed = this.save({ ...item, review, state: "awaiting-human", updatedAt: now(), policyVersion: this.settings.policyVersion, reviewerVersion: this.settings.reviewerVersion, reviewer: { ...this.settings.reviewer } });
+    const reviewed = this.save({ ...item, review, reviewSkipped: false, state: "awaiting-human", updatedAt: now(), policyVersion: this.settings.policyVersion, reviewerVersion: this.settings.reviewerVersion, reviewer: { ...this.settings.reviewer } });
     const decision = routeVerdict(review, this.settings);
     if (decision === "awaiting-human") return reviewed;
     try { return this.decide(id, revision, decision, "", "reviewer"); }
@@ -150,7 +167,7 @@ export class AdmissionQueue {
     if (!["approve", "decline", "regenerate"].includes(action) || typeof feedback !== "string" || feedback.length > 4000) throw new TypeError("Invalid decision");
     if (action === "regenerate" && revision >= 4) throw new TypeError("Revision limit reached");
     const updated = { ...item, state: { approve: "published", decline: "declined", regenerate: "revising" }[action],
-      feedback, updatedAt: now(), history: [...item.history, { revision, action, actor, feedback, review: item.review, policyVersion: item.policyVersion, reviewer: item.reviewer, reviewerVersion: item.reviewerVersion, at: now() }] };
+      feedback, updatedAt: now(), history: [...item.history, { revision, action, actor, feedback, review: item.review, reviewSkipped: item.reviewSkipped, policyVersion: item.policyVersion, reviewer: item.reviewer, reviewerVersion: item.reviewerVersion, at: now() }] };
     if (action === "regenerate") {
       const origin = item.sourceScope || item.scope;
       const handoffId = randomUUID();
@@ -218,13 +235,13 @@ export class AdmissionQueue {
       message.threadId = item.message.threadId;
       const thread = new ConversationInbox(this).list(scope).find(t => t.id === message.threadId);
       validateReplacement(message, thread?.messages || []);
-      return this.save({ ...item, message, text: messageReviewText(message), revision: revision + 1, state: "queued", review: null, updatedAt: now() });
+      return this.save({ ...item, message, text: messageReviewText(message), revision: revision + 1, state: "queued", review: null, reviewSkipped: false, updatedAt: now() });
     }
     if (typeof text !== "string" || !text.trim() || text.length > 4000) throw new TypeError("Invalid revision");
     const source = item.sourceId ? [...this.store.list(item.sourceScope), ...this.store.listReports(item.sourceScope)].find(note => note.id === item.sourceId) : null;
     if (item.sourceId && !source) throw new TypeError("Source note no longer exists");
     return this.save({ ...item, ...(source ? { sourceUpdatedAt: source.updatedAt } : {}), text: text.trim(),
-      revision: revision + 1, state: "queued", review: null, updatedAt: now() });
+      revision: revision + 1, state: "queued", review: null, reviewSkipped: false, updatedAt: now() });
   }
 
 }

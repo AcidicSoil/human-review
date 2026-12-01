@@ -758,13 +758,43 @@ footer { border-top: 1px solid var(--pn-line); padding-top: 11px; display: flex;
 #admission-settings { display: grid; gap: 12px; }
 #admission-settings input[type="number"] { width: 85px; }
 
-body[data-widget] { min-width: 0; padding: 6px; }
+.admission-verdict { font-weight: 600; }
+.admission-criteria { list-style: none; display: flex; flex-wrap: wrap; gap: 5px; padding: 0; margin: 0; font-size: 11px; }
+.admission-criteria li { border: 1px solid var(--pn-line); border-radius: 5px; padding: 3px 7px; color: var(--pn-quiet); }
+.admission-criteria [data-result="pass"] { color: var(--pn-success); background: var(--pn-success-bg); border-color: var(--pn-success-line); }
+.admission-criteria [data-result="fail"] { color: var(--pn-danger); background: var(--pn-danger-bg); border-color: var(--pn-danger-line); }
+.admission-criteria [data-result="unknown"] { color: var(--pn-warning); background: var(--pn-warning-bg); border-color: var(--pn-warning-line); }
+
+body[data-widget] {
+  min-width: 0; min-height: 0; padding: 6px;
+  --wa-font-family-body: var(--font-sans);
+  --wa-color-surface-default: var(--pn-bg);
+  --wa-color-text-normal: var(--pn-text);
+  --wa-color-neutral-on-quiet: var(--pn-text);
+  --wa-color-neutral-fill-quiet: var(--pn-selection);
+  --wa-color-neutral-border-loud: var(--pn-line);
+  --wa-color-brand-fill-loud: var(--pn-primary);
+  --wa-color-brand-on-loud: var(--pn-on-primary);
+  --wa-color-danger-on-quiet: var(--pn-danger);
+  --wa-color-danger-fill-quiet: var(--pn-danger-bg);
+  --wa-color-danger-border-loud: var(--pn-danger-line);
+  --wa-color-focus: var(--ring);
+  --wa-form-control-height: 34px;
+  --wa-form-control-border-radius: var(--radius);
+  --wa-form-control-value-font-size: 13px;
+  --wa-form-control-padding-inline: 12px;
+}
 .widget-toggle { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; height: 36px; border-radius: var(--radius); }
 .widget-toggle .count { padding: 0 5px; min-width: 20px; background: var(--pn-warning-bg); color: var(--pn-warning); border-color: var(--pn-warning-line); }
 .widget-toggle .count[hidden], #widget-panel[hidden] { display: none; }
-#widget-panel { padding: 12px 4px 4px; }
+#widget-panel { padding: 14px 4px 4px; }
 #widget-panel .heading { justify-content: space-between; margin-bottom: 12px; flex-wrap: wrap; }
+.widget-header-actions { display: flex; align-items: center; gap: 6px; }
+#widget-minimize { width: 34px; padding: 0; font-size: 20px; }
 #widget-panel .admission-actions { gap: 6px; }
+#widget-panel .admission-card { padding: 14px; gap: 10px; }
+#widget-panel .admission-card textarea { background: var(--pn-bg); }
+#widget-panel .admission-text { font-size: 13px; line-height: 1.5; }
 
 #reviewer-settings { display: grid; gap: 12px; margin-block: 24px; }
 #reviewer-settings .preference-row[hidden] { display: none; }

@@ -14,7 +14,7 @@ const verdict = { verdict: "uncertain", confidence: 0.6, summary: "Needs evidenc
 
 test("reviewer configuration persists, validates and resets automatic decisions on change", () => {
   const queue = new AdmissionQueue(new NotepadStore());
-  assert.equal(queue.settings.reviewer.provider, "codex");
+  assert.equal(queue.settings.reviewer.provider, "system-one");
   queue.configure({ automatic: true });
   const reviewer = { provider: "compatible", model: "local-model", baseUrl: "http://127.0.0.1:1234/v1", reasoning: "default" };
   const settings = queue.configure({ reviewer });
@@ -81,4 +81,86 @@ test("switching reviewers discards an in-flight verdict and re-reviews the same 
   assert.equal(queue.get(item.id, 1).state, "awaiting-human");
   assert.equal(queue.get(item.id, 1).reviewer.provider, "openai");
   assert.deepEqual(queue.store.list("/provider-race"), []);
+});
+
+test("disabling the reviewer stops model calls and preserves the human admission gate", async () => {
+  const { createReviewer } = await import("../src/notepad/admission/reviewer.js");
+  const queue = new AdmissionQueue(new NotepadStore());
+  queue.configure({ reviewerEnabled: true, automatic: true });
+  queue.configure({ automatic: true });
+  const item = queue.submit("/reviewer-off", { text: "Needs a human decision" });
+  let calls = 0, aborted = false;
+  const reviewer = createReviewer(queue, { run: async (_prompt, _schema, signal) => {
+    calls++;
+    return new Promise(resolve => signal.addEventListener("abort", () => {
+      aborted = true;
+      resolve({ verdict: "approve", confidence: 1, summary: "Stale", checks: { intent: "pass", unfinished: "pass", actionable: "pass", unique: "pass" } });
+    }, { once: true }));
+  } });
+  reviewer.kick();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(calls, 1);
+  queue.configure({ reviewerEnabled: false });
+  reviewer.kick();
+  assert.equal(queue.settings.automatic, false);
+  assert.equal(queue.get(item.id, 1).state, "awaiting-human");
+  assert.equal(queue.get(item.id, 1).reviewSkipped, true);
+  assert.equal(queue.get(item.id, 1).review, null);
+  assert.equal(aborted, true);
+  const next = queue.submit("/reviewer-off", { text: "Another manual review" });
+  reviewer.kick();
+  assert.equal(queue.get(next.id, 1).state, "awaiting-human");
+  assert.deepEqual(queue.store.list("/reviewer-off"), []);
+  queue.configure({ automatic: true });
+  assert.equal(queue.settings.automatic, false);
+  assert.equal(new AdmissionQueue(new NotepadStore()).settings.reviewerEnabled, false);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(calls, 1);
+  queue.decide(item.id, 1, "approve");
+  assert.equal(queue.store.list("/reviewer-off").length, 1);
+  reviewer.close();
+});
+
+test("single-pass judge defers contradictory verdicts and preserves missing evidence", async () => {
+  const { createReviewer } = await import("../src/notepad/admission/reviewer.js");
+  const queue = new AdmissionQueue(new NotepadStore());
+  queue.configure({ reviewerEnabled: true, automatic: true });
+  const item = queue.submit("/judge-consistency", { text: "Requested: user requested a parser fix" });
+  let calls = 0;
+  const reviewer = createReviewer(queue, { run: async () => {
+    calls++;
+    return { verdict: "reject", confidence: 0.99, summary: "Cannot verify the request", checks: { intent: "unknown", unfinished: "pass", actionable: "pass", unique: "pass" } };
+  } });
+  reviewer.kick();
+  for (let i = 0; i < 50 && reviewer.busy(); i++) await new Promise(resolve => setTimeout(resolve, 5));
+  reviewer.close();
+  assert.equal(calls, 1);
+  assert.equal(queue.get(item.id, 1).state, "awaiting-human");
+  assert.equal(queue.get(item.id, 1).review.verdict, "uncertain");
+});
+
+test("edit judge receives source separately and only earlier competing proposals", async () => {
+  const { createReviewer } = await import("../src/notepad/admission/reviewer.js");
+  const queue = new AdmissionQueue(new NotepadStore());
+  queue.configure({ reviewerEnabled: true, automatic: false });
+  const scope = "/judge-edit";
+  const original = queue.submit(scope, { text: "Fix requested parser" });
+  queue.recordReview(original.id, 1, verdict);
+  const published = queue.decide(original.id, 1, "approve");
+  const edit = queue.submitEdit(scope, published.noteId, "Fix requested parser; next: regression test");
+  const later = queue.submit(scope, { text: "Another new obligation" });
+  const inputs = [];
+  const reviewer = createReviewer(queue, { run: async prompt => {
+    inputs.push(JSON.parse(prompt));
+    return verdict;
+  } });
+  reviewer.kick();
+  for (let i = 0; i < 50 && reviewer.busy(); i++) await new Promise(resolve => setTimeout(resolve, 5));
+  reviewer.close();
+  const data = inputs[0];
+  assert.equal(data.kind, "edit");
+  assert.equal(data.source.id, published.noteId);
+  assert.ok(!data.existing.some(note => note.id === published.noteId));
+  assert.ok(!data.proposals.some(proposal => proposal.id === later.id));
+  assert.equal(queue.get(edit.id, 1).state, "awaiting-human");
 });

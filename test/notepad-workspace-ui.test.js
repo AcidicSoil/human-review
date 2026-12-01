@@ -25,7 +25,7 @@ const flush = async () => {
 };
 async function open(options = {}) {
   const dom = new JSDOM(page.replace("__TOKEN__", "test-token"), {
-    url: "http://localhost/notepad/preview?scope=" + encodeURIComponent(project),
+    url: "http://localhost/notepad/preview?scope=" + encodeURIComponent(project) + (options.route ? "&route=" + options.route : ""),
     runScripts: "outside-only",
   });
   const { window } = dom;
@@ -35,7 +35,7 @@ async function open(options = {}) {
   window.fetch = async url => ({
     ok: true, status: 200,
     json: async () => url === "/api/notepad/scopes" ? { scopes: [project] }
-      : url === "/api/notepad/workspace" ? { projects: [{ scope: project, notes, reports, handoffs: [] }] }
+      : url === "/api/notepad/workspace" ? { projects: [{ scope: project, notes: options.notes || notes, reports, handoffs: [] }] }
       : { notes, reports, handoffs: [] },
   });
   if (options.storage) {
@@ -108,7 +108,7 @@ test("workspace navigation displays task and report records in the shared inbox"
   const dom = await open();
   try {
     const { document } = dom.window;
-    const tasks = document.querySelector('[data-route="tasks"]');
+    const tasks = document.querySelector('[data-route="notepad"]');
     tasks.click();
     await flush();
     assert.equal(tasks.getAttribute("aria-current"), "page");
@@ -116,7 +116,7 @@ test("workspace navigation displays task and report records in the shared inbox"
     assert.equal(document.querySelectorAll("[data-workspace-record]").length, 2);
     assert.match(document.getElementById("workspace-results").textContent, /Onboarding copy/);
     assert.match(document.getElementById("workspace-results").textContent, /Resolved export/);
-    document.querySelector('[data-route="reports"]').click();
+    document.querySelector('[data-route="inbox"]').click();
     await flush();
     assert.equal(document.querySelectorAll("[data-workspace-record]").length, 1);
     document.querySelector("[data-workspace-record]").click();
@@ -210,8 +210,8 @@ test("every record route uses the shared inbox and sidebar collapse preserves na
   try {
     const { document } = dom.window;
     for (const [route, title, count] of [
-      ["notepad", "Notepad", 2], ["tasks", "Tasks", 2], ["inbox", "Issue Inbox", 1],
-      ["reports", "Reports", 1], ["handoffs", "Handoffs", 0], ["workspace", "Activity", 3],
+      ["notepad", "Notepad", 2], ["inbox", "Issue Inbox", 1],
+      ["handoffs", "Handoffs", 0], ["workspace", "Activity", 3],
     ]) {
       document.querySelector('[data-route="' + route + '"]').click();
       await flush();
@@ -269,4 +269,45 @@ test("Projects disclosure and sidebar collapse are independent", async () => {
     assert.equal(projects.hidden, false);
     assert.equal(document.getElementById("workspace-scope-filter").hidden, false);
   } finally { dom.window.close(); }
+});
+
+test("redundant sidebar destinations are consolidated without losing promoted reports or old links", async () => {
+  const promoted = { ...notes[1], id: "promoted", text: "Promoted issue", bugReport: reports[0].bugReport };
+  const dom = await open({ notes: [...notes, promoted], route: "reports" });
+  try {
+    const { document, Event } = dom.window;
+    assert.equal(document.querySelector('[data-route="tasks"]'), null);
+    assert.equal(document.querySelector('.workspace-nav [data-route="reports"]'), null);
+    const inbox = document.querySelector('[data-route="inbox"]');
+    assert.equal(inbox.getAttribute("aria-current"), "page");
+    assert.equal(document.getElementById("workspace-title").textContent, "Issue Inbox");
+    const filter = document.getElementById("workspace-report-view");
+    assert.equal(filter.value, "reports");
+    assert.equal(document.querySelectorAll("[data-workspace-record]").length, 2);
+    filter.value = "inbox";
+    filter.dispatchEvent(new Event("change"));
+    await flush();
+    assert.equal(document.querySelectorAll("[data-workspace-record]").length, 1);
+    filter.value = "reports";
+    filter.dispatchEvent(new Event("change"));
+    await flush();
+    assert.equal(document.querySelectorAll("[data-workspace-record]").length, 2);
+    assert.match(document.getElementById("workspace-results").textContent, /Promoted issue/);
+    document.querySelector('[data-route="notepad"]').click();
+    await flush();
+    assert.equal(filter.closest("label").hidden, true);
+    assert.equal(document.querySelectorAll("[data-workspace-record]").length, 3);
+    const grouping = document.getElementById("workspace-note-grouping");
+    grouping.value = "status";
+    grouping.dispatchEvent(new Event("change"));
+    assert.equal(document.querySelectorAll("#workspace-results > section").length, 2);
+  } finally { dom.window.close(); }
+  const legacy = await open({ route: "tasks" });
+  try {
+    const { document } = legacy.window;
+    assert.equal(document.querySelector('[data-route="notepad"]').getAttribute("aria-current"), "page");
+    assert.equal(document.getElementById("workspace-title").textContent, "Notepad");
+    assert.equal(document.getElementById("workspace-note-grouping").value, "status");
+    assert.equal(document.querySelectorAll("[data-workspace-record]").length, 2);
+  } finally { legacy.window.close(); }
 });

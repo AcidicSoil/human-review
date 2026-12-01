@@ -169,9 +169,10 @@ in one line. \`{"status":"superseded"}\` means a newer poll of yours owns the
 wait; stop this one silently. \`npx -y human-review status <target>\` reports
 instantly whether feedback is already waiting, without blocking.
 
-Only after the human-review-notepad admission gate passes, save an
-unfinished user obligation with
-\`npx -y human-review notes add "eligible unfinished user obligation" --scope /repo\`, or revise existing work with
+Only after the human-review-notepad admission gate passes, submit an
+unfinished user obligation with its title, Requested, Remaining, Next and
+Evidence fields. A submission ID is not a published note ID. Use
+\`npx -y human-review notes add "<title, Requested, Remaining, Next, Evidence>" --scope /repo\`, or revise existing work with
 \`npx -y human-review notes edit <id> "revised text"\`. The HUD uses a cross-project master-detail list and record inspector.
 Select a record to inspect Markdown, status and actions. Project filters and
 search do not clear hidden selections. The sidebar includes Activity,

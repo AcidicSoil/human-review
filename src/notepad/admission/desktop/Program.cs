@@ -126,6 +126,7 @@ sealed class ReviewWidget : Form
                     if (widgetUri is null || e.Source != widgetUri.AbsoluteUri) return;
                     var message = e.TryGetWebMessageAsString();
                     if (message == "toggle") ToggleExpanded();
+                    else if (message == "minimize") { expanded = false; ApplyLayout(); }
                     else if (message == "open") await OpenNotepad();
                     else if (message.StartsWith("icon:") && message.Length < 20000) SetTrayIcon(message[5..]);
                 };

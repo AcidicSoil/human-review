@@ -225,7 +225,10 @@ with `notes ack`, and execute only authorized work. Before adding, reporting,
 promoting, or sending agent-created records, apply the mandatory admission
 gate in `human-review-notepad`: only unfinished user-requested obligations
 and necessary unresolved blockers qualify. No observations, ideas, progress
-logs, completed work, or speculative tasks. Deduplicate first.
+logs, completed work, or speculative tasks. Deduplicate against notes and
+pending submissions first. Use the evidence format in the installed
+human-review-notepad skill: quote the actual request, state the remaining
+outcome, next action and observed evidence. A submission ID is not a note ID.
 
 ```sh
 human-review notes status                               # verify before opening
@@ -234,7 +237,7 @@ human-review notes inbox --scope /actual/repo           # user-sent handoffs
 human-review notes list --scope /actual/repo            # promoted reports and notes
 human-review notes open                                 # user-facing HUD
 human-review notes submissions                           # inspect admission state
-human-review notes add "<eligible unfinished user obligation>" --scope /actual/repo
+human-review notes add "<title, Requested, Remaining, Next, Evidence>" --scope /actual/repo
 human-review notes edit <id> "Revised parser note"        # revise existing note
 human-review notes report <id> --to /path/to/tool --expected "Expected" --actual "Failed" --steps "Reproduce"
 human-review notes promote <id> --scope /actual/repo     # optional move to notes

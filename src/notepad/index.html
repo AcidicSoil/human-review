@@ -25,8 +25,6 @@
         <button class="workspace-link" data-route="notepad" type="button" aria-current="page" aria-label="Notepad" title="Notepad"><span aria-hidden="true">▤</span><span class="nav-label">Notepad</span></button>
         <button class="workspace-link" data-route="needs-you" type="button" aria-label="Needs you" title="Needs you"><span aria-hidden="true">!</span><span class="nav-label">Needs you</span><span id="sidebar-needs-you-count" class="nav-count" aria-label="Items needing your attention">0</span></button>
         <button class="workspace-link" data-route="inbox" type="button" aria-label="Issue Inbox" title="Issue Inbox"><span aria-hidden="true">▢</span><span class="nav-label">Issue Inbox</span><span id="sidebar-inbox-count" class="nav-count">0</span></button>
-        <button class="workspace-link" data-route="tasks" type="button" aria-label="Tasks" title="Tasks"><span aria-hidden="true">☑</span><span class="nav-label">Tasks</span></button>
-        <button class="workspace-link" data-route="reports" type="button" aria-label="Reports" title="Reports"><span aria-hidden="true">▥</span><span class="nav-label">Reports</span></button>
         <button class="workspace-link" data-route="handoffs" type="button" aria-label="Handoffs" title="Handoffs"><span aria-hidden="true">⇄</span><span class="nav-label">Handoffs</span></button>
         <button class="workspace-link" data-route="admission" type="button" aria-label="Submission review" title="Submission review"><span aria-hidden="true">◇</span><span class="nav-label">Submission review</span><span id="admission-count" class="nav-count" hidden>0</span></button>
         <button class="workspace-link" data-route="reviews" type="button" aria-label="Reviews" title="Reviews"><span aria-hidden="true">▧</span><span class="nav-label">Reviews</span></button>
@@ -72,6 +70,7 @@
         <div class="workspace-aggregate-filters">
           <label><input id="workspace-query" type="search" aria-label="Search records" placeholder="Search notes…"></label>
           <label><select aria-label="Status" id="workspace-status"><option value="all">All statuses</option><option value="pending">Pending</option><option value="done">Completed</option><option value="sent">Sent</option></select></label>
+          <label hidden><select id="workspace-report-view" aria-label="Issue view"><option value="inbox">Incoming issues</option><option value="reports">All reports</option></select></label>
           <button id="workspace-reset" type="button" class="status">Reset</button>
         </div>
         <div id="workspace-note-group-tools" class="workspace-aggregate-filters">
@@ -266,7 +265,9 @@
               <form id="reviewer-settings" aria-labelledby="reviewer-settings-heading" method="post">
                 <h3 id="reviewer-settings-heading">Reviewer agent</h3>
                 <p>Choose the independent reviewer. Regeneration stays with the submitting agent.</p>
+                <label class="preference-row"><span><strong>Enable review agent</strong><small>When disabled, every proposal awaits your decision without an AI review.</small></span><input name="reviewerEnabled" type="checkbox" checked></label>
                 <label class="preference-row">Provider <select name="provider">
+                  <option value="system-one">Local System One (downloaded models)</option>
                   <option value="codex">Codex CLI (existing login)</option>
                   <option value="openai">OpenAI API</option>
                   <option value="anthropic">Anthropic API</option>
@@ -275,7 +276,8 @@
                   <option value="ollama">Ollama</option>
                   <option value="compatible">OpenAI-compatible API</option>
                 </select></label>
-                <label class="preference-row">Model <input name="model" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="200" placeholder="Provider default"></label>
+                <label class="preference-row" for="reviewer-model"><span id="reviewer-model-label">Model</span><input id="reviewer-model" name="model" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="200" placeholder="Provider default" aria-describedby="reviewer-auth-hint"></label>
+                <datalist id="reviewer-profiles"></datalist>
                 <label class="preference-row" id="reviewer-endpoint" hidden>Base URL <input name="baseUrl" type="url" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="500" placeholder="http://127.0.0.1:11434"></label>
                 <label class="preference-row" id="reviewer-reasoning">Reasoning effort <select name="reasoning"><option value="default">Provider default</option><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></label>
                 <p class="hint" id="reviewer-auth-hint"></p>

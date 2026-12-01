@@ -108,7 +108,7 @@ let route = initialRoute === "owner-inbox" ? "notes" : initialRoute;
 if (initialRoute === "owner-inbox") view = "inbox";
 let settingsSection = "appearance";
 const routeKinds = { workspace: "all", notepad: "notes", "needs-you": "all", tasks: "notes", inbox: "reports", reports: "reports", handoffs: "handoffs" };
-const routeTitles = { workspace: "Activity", notepad: "Notepad", "needs-you": "Needs you", tasks: "Tasks", inbox: "Issue Inbox", reports: "Reports", handoffs: "Handoffs" };
+const routeTitles = { workspace: "Activity", notepad: "Notepad", "needs-you": "Needs you", tasks: "Notepad", inbox: "Issue Inbox", reports: "Issue Inbox", handoffs: "Handoffs" };
 let activityKind = "all";
 function isAggregateRoute(value) { return Object.hasOwn(routeKinds, value); }
 function routeDefaults(value) {
@@ -1371,7 +1371,7 @@ function renderSettingsPreview() {
 }
 
 function renderWorkspace() {
-  const activeRoute = route === "notes" ? (view === "inbox" ? "inbox" : "notepad") : route;
+  const activeRoute = route === "notes" ? (view === "inbox" ? "inbox" : "notepad") : route === "tasks" ? "notepad" : route === "reports" ? "inbox" : route;
   for (const link of workspaceLinks) {
     if (link.dataset.route === activeRoute) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
@@ -1379,9 +1379,12 @@ function renderWorkspace() {
   const aggregate = isAggregateRoute(route);
   workspace.dataset.route = route;
   document.getElementById("workspace-title").textContent = routeTitles[route] || "Activity";
+  const reportView = document.getElementById("workspace-report-view");
+  reportView.closest("label").hidden = !["inbox", "reports"].includes(route);
+  reportView.value = route === "reports" ? "reports" : "inbox";
   document.getElementById("workspace-capture").hidden = !["workspace", "notepad", "tasks"].includes(route);
   for (const id of ["workspace-note-group-tools", "workspace-assign-group"]) document.getElementById(id).hidden = !["workspace","notepad","tasks"].includes(route);
-  document.getElementById("workspace-query").placeholder = "Search " + ({"needs-you":"requests", inbox:"issue reports", reports:"reports", handoffs:"handoffs", tasks:"tasks", workspace:"records"}[route] || "notes") + "…";
+  document.getElementById("workspace-query").placeholder = "Search " + ({"needs-you":"requests", inbox:"issue reports", reports:"reports", handoffs:"handoffs", tasks:"notes", workspace:"records"}[route] || "notes") + "…";
   for (const key of ["workspace", "notes", "reviews", "admission", "conversations", "artifacts", "settings"]) {
     document.getElementById(key + "-page").hidden = key !== (aggregate ? "workspace" : route);
   }
@@ -2213,6 +2216,14 @@ async function refreshAggregate() {
 }
 
 document.getElementById("workspace-refresh").addEventListener("click", refreshAggregate);
+document.getElementById("workspace-report-view").addEventListener("change", event => {
+  const query = document.getElementById("workspace-query").value;
+  const status = document.getElementById("workspace-status").value;
+  navigateWorkspace(event.target.value);
+  document.getElementById("workspace-query").value = query;
+  document.getElementById("workspace-status").value = status;
+  renderAggregateRecords();
+});
 for (const id of ["workspace-query", "workspace-kind", "workspace-status", "workspace-group", "workspace-sort"]) {
   document.getElementById(id).addEventListener("input", renderAggregateRecords);
 }
