@@ -5,6 +5,8 @@ import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { normalizeReviewer, reviewerCredential, defaultReviewer } from "./config.js";
 import { runSystemOne } from "./system-one.js";
+import { probeReviewer, runCompatibleReview } from "./compatible-review.js";
+import { REVIEW_TIMEOUT_MS, reviewFailure, logReview, withReviewRetry } from "./diagnostics.js";
 
 const checks = ["intent", "unfinished", "actionable", "unique"];
 const reviewSchema = JSON.parse(await fs.readFile(new URL("./agent/verdict.schema.json", import.meta.url), "utf8"));
@@ -54,8 +56,9 @@ async function runCodex(prompt, schema, signal, config) {
 async function runProvider(prompt, schema, signal, config, instructions = policy, custom = "") {
   if (config.provider === "system-one") return runSystemOne(prompt, config, signal, custom);
   if (config.provider === "codex") return runCodex(instructions + "\nDATA:\n" + prompt, schema, signal, config);
-  const { chat } = await import("@tanstack/ai");
   const key = reviewerCredential(config);
+  if (config.provider === "compatible") return runCompatibleReview(prompt, schema, signal, config, key, instructions);
+  const { chat } = await import("@tanstack/ai");
   const model = config.model;
   let adapter;
   switch (config.provider) {
@@ -64,7 +67,6 @@ async function runProvider(prompt, schema, signal, config, instructions = policy
     case "openrouter": adapter = (await import("@tanstack/ai-openrouter")).createOpenRouterText(model, key); break;
     case "gemini": adapter = (await import("@tanstack/ai-gemini")).createGeminiChat(model, key); break;
     case "ollama": adapter = (await import("@tanstack/ai-ollama")).createOllamaChat(model, config.baseUrl); break;
-    case "compatible": adapter = (await import("@tanstack/ai-openai/compatible")).openaiCompatibleText(model, { baseURL: config.baseUrl, apiKey: key, maxRetries: 0, api: "chat-completions" }); break;
   }
   const abortController = new AbortController();
   const abort = () => abortController.abort(signal.reason);
@@ -76,20 +78,39 @@ async function runProvider(prompt, schema, signal, config, instructions = policy
   } finally { signal.removeEventListener("abort", abort); }
 }
 
-export async function runReview(prompt, configuration = defaultReviewer, signal = AbortSignal.timeout(120000)) {
+export async function runReview(prompt, configuration = defaultReviewer, signal = AbortSignal.timeout(REVIEW_TIMEOUT_MS)) {
   const config = normalizeReviewer(configuration);
-  const bounded = AbortSignal.any([signal, AbortSignal.timeout(120000)]);
-  return validateReview(await runProvider(prompt, reviewSchema, bounded, config));
+  const bounded = AbortSignal.any([signal, AbortSignal.timeout(REVIEW_TIMEOUT_MS)]);
+  const result = await withReviewRetry(async () => validateReview(await runProvider(prompt, reviewSchema, bounded, config)), config, bounded,
+    { operation: "review", diagnosticId: randomUUID() });
+  return result.value;
 }
 
 export async function checkReviewerConnection(configuration) {
   const config = normalizeReviewer(configuration);
+  const signal = AbortSignal.timeout(REVIEW_TIMEOUT_MS);
+  const diagnosticId = randomUUID();
+  const context = { operation: "connection-test", diagnosticId };
+  const started = Date.now();
+  let connectivity;
   try {
-    reviewerCredential(config);
-    await runReview("Synthetic connectivity check only. Return an uncertain verdict with all checks unknown. No real project data is present.", config, AbortSignal.timeout(config.provider === "system-one" ? 120000 : 30000));
-    return { ok: true };
-  } catch {
-    return { ok: false, error: "Provider check failed. Verify server-side credentials, model, endpoint and structured-output support." };
+    const key = reviewerCredential(config);
+    connectivity = await probeReviewer(config, key, signal);
+    await logReview(config, { ...context, stage: "connectivity", status: connectivity.status, durationMs: Date.now() - started });
+  } catch (error) {
+    const failure = reviewFailure(error, signal);
+    connectivity = { status: "failed", code: failure.code, detail: failure.message };
+    await logReview(config, { ...context, stage: "connectivity", status: "failed", code: failure.code, httpStatus: failure.status, durationMs: Date.now() - started });
+    return { ok: false, connectivity, structuredOutput: { status: "skipped" }, error: failure.message, diagnosticId };
+  }
+  const prompt = 'Synthetic connectivity check only. No real project data is present. Return this JSON: {"verdict":"uncertain","confidence":0,"summary":"Synthetic check","checks":{"intent":"unknown","unfinished":"unknown","actionable":"unknown","unique":"unknown"}}';
+  try {
+    const result = await withReviewRetry(async () => validateReview(await runProvider(prompt, reviewSchema, signal, config)), config, signal, context);
+    if (connectivity.status === "not-tested") connectivity = { status: "passed", detail: "Connection verified by successful inference." };
+    return { ok: true, connectivity, structuredOutput: { status: "passed", attempts: result.attempts }, durationMs: Date.now() - started, diagnosticId };
+  } catch (error) {
+    const failure = reviewFailure(error, signal);
+    return { ok: false, connectivity, structuredOutput: { status: "failed", code: failure.code, detail: failure.message, attempts: error.attempts }, durationMs: Date.now() - started, error: failure.message, diagnosticId };
   }
 }
 
@@ -123,17 +144,18 @@ export function createReviewer(queue, { run = runProvider } = {}) {
           const data = JSON.parse(context(queue, item));
           const instructions = policy + "\nUser policy:\n" + custom +
             "\nReturn a structured verdict. If context is truncated, uniqueness is unknown.";
-          const value = validateReview(await run(JSON.stringify(data), reviewSchema,
-            AbortSignal.any([controller.signal, AbortSignal.timeout(120000)]), config, instructions, custom));
+          const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(REVIEW_TIMEOUT_MS)]);
+          const { value } = await withReviewRetry(async () => validateReview(await run(JSON.stringify(data), reviewSchema,
+            signal, config, instructions, custom)), config, signal, { operation: "submission-review", diagnosticId: randomUUID(), submissionId: item.id, revision: item.revision });
           if (data.contextTruncated && value.checks.unique !== "fail") {
             value.checks.unique = "unknown";
             if (value.verdict === "approve") { value.verdict = "uncertain"; value.confidence = 0; }
           }
           if (!closed && queue.settings.policyVersion === policyVersion && queue.settings.reviewerVersion === reviewerVersion) queue.recordReview(item.id, item.revision, value);
-        } catch {
+        } catch (error) {
           if (closed) break;
           if (queue.settings.reviewerVersion !== reviewerVersion || queue.settings.policyVersion !== policyVersion) continue;
-          const summary = "Reviewer unavailable or invalid output. No automatic decision was made.";
+          const summary = reviewFailure(error).message + " No automatic decision was made.";
           queue.recordReview(item.id, item.revision, { verdict: "uncertain", confidence: 0, summary });
         }
       }

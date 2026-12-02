@@ -7,7 +7,7 @@
   const search = doc.getElementById("admission-search");
   const form = doc.getElementById("admission-settings");
   const reviewerForm = doc.getElementById("reviewer-settings");
-  let reviewerDirty = false;
+  let reviewerDirty = false, reviewerTesting = false;
   const endpoint = "/api/notepad/admission";
   const widget = doc.body.hasAttribute("data-widget");
   let themeWrite = Promise.resolve(), themePending = 0;
@@ -397,7 +397,7 @@
     const enabled = fields.reviewerEnabled.checked;
     fields.provider.disabled = !enabled;
     fields.model.disabled = !enabled;
-    doc.getElementById("reviewer-test").disabled = !enabled;
+    doc.getElementById("reviewer-test").disabled = !enabled || reviewerTesting;
     const endpointEnabled = enabled && ["ollama", "compatible"].includes(provider);
     doc.getElementById("reviewer-endpoint").hidden = !endpointEnabled;
     fields.baseUrl.disabled = !endpointEnabled;
@@ -464,14 +464,25 @@
       finally { save.disabled = false; }
     });
     testButton.addEventListener("click", async () => {
-      if (!reviewerForm.reportValidity()) return;
+      if (reviewerTesting || !reviewerForm.reportValidity()) return;
+      reviewerTesting = true;
       testButton.disabled = true;
-      result.textContent = "Testing with synthetic data…";
+      result.textContent = "Checking endpoint and structured output with synthetic data (up to 120 seconds)…";
       try {
         const response = await request(endpoint + "/reviewer/test", "POST", reviewerValues());
-        result.textContent = response.ok ? "Connection and structured output verified." : response.error;
+        if (response.connectivity && response.structuredOutput) {
+          const endpointResult = response.connectivity;
+          const output = response.structuredOutput;
+          result.textContent = [
+            "Endpoint: " + endpointResult.status + (endpointResult.detail ? " — " + endpointResult.detail : ""),
+            "Structured output: " + output.status + (output.detail ? " — " + output.detail : ""),
+            output.attempts ? output.attempts + (output.attempts === 1 ? " attempt" : " attempts") : "",
+            Number.isFinite(response.durationMs) ? "Elapsed: " + (response.durationMs / 1000).toFixed(1) + " seconds" : "",
+            response.diagnosticId ? "Diagnostic ID: " + response.diagnosticId : "",
+          ].filter(Boolean).join("\n");
+        } else result.textContent = response.ok ? "Connection and structured output verified." : response.error;
       } catch (error) { result.textContent = error.message; }
-      finally { testButton.disabled = !reviewerForm.elements.reviewerEnabled.checked; }
+      finally { reviewerTesting = false; testButton.disabled = !reviewerForm.elements.reviewerEnabled.checked; }
     });
     updateReviewerFields();
   }

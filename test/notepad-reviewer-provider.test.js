@@ -26,9 +26,10 @@ test("reviewer configuration persists, validates and resets automatic decisions 
   assert.throws(() => queue.configure({ reviewer: { provider: "openai", model: "" } }), /model/i);
 });
 
-test("real TanStack compatible adapter sends the configured model and schema", async t => {
+test("compatible provider sends the configured model and schema", async t => {
   let seen;
   const server = http.createServer(async (req, res) => {
+    if (req.url === "/v1/models") { res.setHeader("content-type", "application/json"); return res.end(JSON.stringify({data:[{id:"local-model"}]})); }
     let body = "";
     for await (const chunk of req) body += chunk;
     seen = { url: req.url, body: JSON.parse(body) };
@@ -54,7 +55,10 @@ test("real TanStack compatible adapter sends the configured model and schema", a
   assert.equal(seen.url, "/v1/chat/completions");
   assert.equal(seen.body.model, "local-model");
   assert.ok(seen.body.response_format);
-  assert.equal((await checkReviewerConnection(config)).ok, true);
+  const result = await checkReviewerConnection(config);
+  assert.equal(result.ok, true);
+  assert.equal(result.connectivity.status, "passed");
+  assert.equal(result.structuredOutput.status, "passed");
 });
 
 test("switching reviewers discards an in-flight verdict and re-reviews the same submission", async () => {
@@ -163,4 +167,50 @@ test("edit judge receives source separately and only earlier competing proposals
   assert.ok(!data.existing.some(note => note.id === published.noteId));
   assert.ok(!data.proposals.some(proposal => proposal.id === later.id));
   assert.equal(queue.get(edit.id, 1).state, "awaiting-human");
+});
+
+test("connection check retries reasoning-only output, reports phases and logs safe metadata", async t => {
+  let attempts = 0;
+  const server = http.createServer(async (req, res) => {
+    res.setHeader("content-type", "application/json");
+    if (req.url === "/v1/models") return res.end(JSON.stringify({data:[{id:"local-model"}]}));
+    for await (const chunk of req) void chunk;
+    attempts++;
+    res.end(JSON.stringify({choices:[{message:{content: attempts === 1 ? "" : JSON.stringify(verdict), reasoning_content:"private model reasoning"},finish_reason:"stop"}]}));
+  });
+  await new Promise(resolve => server.listen(0,"127.0.0.1",resolve));
+  t.after(() => { server.closeAllConnections(); server.close(); });
+  const config = {provider:"compatible",model:"local-model",baseUrl:"http://127.0.0.1:"+server.address().port+"/v1"};
+  const result = await checkReviewerConnection(config);
+  assert.equal(result.ok,true);
+  assert.equal(result.structuredOutput.attempts,2);
+  assert.equal(attempts,2);
+  const logs=fs.readFileSync(path.join(state,"reviewer-diagnostics.jsonl"),"utf8");
+  assert.match(logs,/EMPTY_OUTPUT/);
+  assert.doesNotMatch(logs,/private model reasoning|Synthetic connectivity check only/);
+});
+
+test("invalid JSON is not accepted and retry is bounded; missing model skips inference", async t => {
+  let attempts=0;
+  const server=http.createServer(async(req,res)=>{
+    res.setHeader("content-type","application/json");
+    if(req.url==="/v1/models")return res.end(JSON.stringify({data:[{id:"local-model"}]}));
+    for await(const chunk of req) void chunk;
+    attempts++;
+    res.end(JSON.stringify({choices:[{message:{content:'{"verdict":'},finish_reason:"length"}]}));
+  });
+  await new Promise(resolve=>server.listen(0,"127.0.0.1",resolve));
+  t.after(()=>{server.closeAllConnections();server.close();});
+  const config={provider:"compatible",model:"local-model",baseUrl:"http://127.0.0.1:"+server.address().port+"/v1"};
+  const result=await checkReviewerConnection(config);
+  assert.equal(result.ok,false);
+  assert.equal(result.connectivity.status,"passed");
+  assert.equal(result.structuredOutput.status,"failed");
+  assert.equal(result.structuredOutput.code,"INCOMPLETE_JSON");
+  assert.equal(attempts,2);
+  const missing=await checkReviewerConnection({...config,model:"missing"});
+  assert.equal(missing.ok,false);
+  assert.equal(missing.connectivity.code,"MODEL_NOT_FOUND");
+  assert.equal(missing.structuredOutput.status,"skipped");
+  assert.equal(attempts,2);
 });

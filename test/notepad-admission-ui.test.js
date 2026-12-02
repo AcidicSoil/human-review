@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import http from "node:http";
 import { JSDOM } from "jsdom";
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hr-admission-ui-"));
@@ -42,7 +43,7 @@ test("review UI approves real queued data and saves persistent preferences", asy
   win.fetch = (url, init) => fetch(new URL(url, base), init);
   win.eval(script);
   const doc = win.document;
-  await waitFor(() => doc.querySelector(".admission-actions button"));
+  await waitFor(async () => { await win.hrAdmission.refresh(); return doc.querySelector(".admission-actions button"); });
   assert.equal(doc.getElementById("admission-count").textContent, "1");
   assert.match(doc.querySelector(".admission-card").textContent, /Verify original request/);
   const card = doc.querySelector(".admission-card");
@@ -281,7 +282,7 @@ test("widget prioritizes project, title and decision state without repeating the
   win.setInterval = () => 0;
   win.fetch = (url, init) => fetch(new URL(url, base), init);
   win.eval(script);
-  await waitFor(() => doc.querySelector(".admission-actions button"));
+  await waitFor(async () => { await win.hrAdmission.refresh(); return doc.querySelector(".admission-actions button"); });
   const card = doc.querySelector(".admission-card");
   assert.equal(card.querySelector(".admission-project").textContent, "abpt");
   assert.equal(card.querySelector(".admission-project").title, "/projects/abpt");
@@ -364,4 +365,40 @@ test("submission disclosures preserve expansion, drafts, and copy exact IDs and 
   submissions = [makeSubmission("first", 2), ...submissions.slice(1)];
   await win.hrAdmission.refresh();
   assert.deepEqual(cards().map(card => card.open), [false, true, false]);
+});
+
+test("reviewer test displays endpoint success separately from incomplete model output", async t => {
+  const provider = http.createServer(async (req,res) => {
+    res.setHeader("content-type","application/json");
+    if (req.url === "/v1/models") return res.end(JSON.stringify({data:[{id:"test-model"}]}));
+    for await (const chunk of req) void chunk;
+    res.end(JSON.stringify({choices:[{message:{content:""},finish_reason:"stop"}]}));
+  });
+  await new Promise(resolve=>provider.listen(0,"127.0.0.1",resolve));
+  t.after(()=>{provider.closeAllConnections();provider.close();});
+  const server = await start(0);
+  t.after(()=>server.dispose());
+  const base = "http://127.0.0.1:" + server.port;
+  const dom = new JSDOM(html.replace("__TOKEN__",server.token).replace("__DECISION_TOKEN__",server.humanToken),{url:base,runScripts:"outside-only"});
+  t.after(()=>dom.window.close());
+  const win=dom.window;
+  win.setInterval=()=>0;
+  win.fetch=(url,init)=>fetch(new URL(url,base),init);
+  win.eval(script);
+  const form=win.document.getElementById("reviewer-settings");
+  await waitFor(()=>win.document.getElementById("admission-policy-version").textContent.length>0);
+  form.elements.reviewerEnabled.checked=true;
+  form.elements.provider.value="compatible";
+  form.elements.provider.dispatchEvent(new win.Event("change"));
+  form.elements.model.value="test-model";
+  form.elements.baseUrl.value="http://127.0.0.1:"+provider.address().port+"/v1";
+  const button=win.document.getElementById("reviewer-test");
+  button.click();
+  await waitFor(()=>!button.disabled);
+  const status=win.document.getElementById("reviewer-settings-status").textContent;
+  assert.match(status,/Endpoint: passed/i);
+  assert.match(status,/Structured output: failed/i);
+  assert.match(status,/no final answer/i);
+  assert.match(status,/2 attempts/);
+  assert.match(status,/Diagnostic ID:/);
 });
