@@ -360,7 +360,8 @@ test("notepad searches full and partial record IDs alongside existing text and p
     for (const id of ["note-a", "report-a", "delivery-xyz"]) {
       const row = [...document.querySelectorAll("[data-workspace-record]")]
         .find(element => JSON.parse(element.dataset.workspaceRecord)[2] === id);
-      assert.doesNotMatch(row.textContent, new RegExp(id));
+      assert.equal(row.querySelector(".record-face-id")?.title, id);
+      assert.equal(row.querySelector(".record-face-id")?.textContent, "#" + id.slice(0, 8));
       row.closest("section").querySelector(".record-band").click();
       row.click();
       assert.equal(document.querySelector("#workspace-inspector .record-identifier code")?.textContent, id);

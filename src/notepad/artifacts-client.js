@@ -107,7 +107,11 @@
     const open=button(null,()=>void openArtifact(row),"artifact-open-tile");
     open.dataset.artifactId=row.id;
     open.setAttribute("aria-label",row.name+", "+label(row)+", "+ownerName(row.owner));
-    open.append(thumbnail(row),node("strong",row.name),node("small",label(row)+" · "+ownerName(row.owner)+(row.archived?" · Archived":"")));
+    const meta = node("span", null, "artifact-tile-meta");
+    const shortId = node("span", "#" + row.id.slice(0, 8), "note-short-id");
+    shortId.title = row.id;
+    meta.append(node("small",label(row)+" · "+ownerName(row.owner)+(row.archived?" · Archived":"")),shortId);
+    open.append(thumbnail(row),node("strong",row.name),meta);
     const pin=button(row.pinned?"★":"☆",async()=>{
       pin.disabled=true;
       try {await hooks.request("PATCH",endpoint(row),{pinned:!row.pinned});await refresh();}

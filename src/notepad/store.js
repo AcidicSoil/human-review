@@ -253,7 +253,7 @@ export class NotepadStore {
     const removed = notes.find(note => note.id === id);
     if (!removed) return null;
     bucket[scope] = notes.filter(note => note.id !== id);
-    this.save();
+    try { this.save(); } catch (error) { bucket[scope] = notes; throw error; }
     return removed;
   }
 

@@ -105,7 +105,9 @@
         const updated = el("time", time(row.updatedAt));
         updated.dateTime = row.updatedAt;
         updated.title = new Date(row.updatedAt).toLocaleString();
-        end.append(updated);
+        const shortId = el("span", "#" + row.id.slice(0, 8), "note-short-id");
+        shortId.title = row.id;
+        end.append(updated, shortId);
         if (row.openQuestions.length) end.append(el("small", row.openQuestions.length + " open question" + (row.openQuestions.length === 1 ? "" : "s"), "conversation-waiting"));
         else if (row.unread) end.append(el("small", row.unread + " new", "conversation-waiting"));
         item.append(identity, content, end);

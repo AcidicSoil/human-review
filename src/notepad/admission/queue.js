@@ -26,6 +26,72 @@ export class AdmissionQueue {
   get settings() { return { ...defaults, ...this.store.admission.settings }; }
   list() { return Object.values(this.items); }
 
+  publishedNote(item) {
+    const found = item.state === "published" && item.noteId && this.store.findNote(item.noteId);
+    return found ? { id: found.note.id, owner: found.owner, updatedAt: found.note.updatedAt } : null;
+  }
+
+  historyList() {
+    return this.list().map(item => ({ ...item, publishedNote: this.publishedNote(item) }));
+  }
+
+  historyAction(id, { revision, expectedState, expectedUpdatedAt, expectedNote, action, feedback = "" }) {
+    const item = this.get(id, revision);
+    if (item.state !== expectedState || item.updatedAt !== expectedUpdatedAt) throw new TypeError("Submission changed. Review it again.");
+    if (action === "cancel-revision" && item.state === "revising") return this.save({
+      ...item, state: "declined", revision: revision + 1, updatedAt: now(), history: [...item.history, { revision, action, actor: "human", at: now() }]
+    });
+    if (!["published", "declined"].includes(item.state)) throw new TypeError("Only completed submissions have history actions.");
+    if (action === "restore" && item.historyDeletedAt) return this.save({ ...item, historyDeletedAt: null, updatedAt: now(), history: [...item.history, { revision, action: "restore", actor: "human", at: now() }] });
+    if (item.historyDeletedAt) throw new TypeError("Restore this history entry first.");
+    if (!["delete", "reopen", "regenerate"].includes(action) || typeof feedback !== "string" || feedback.length > 4000) throw new TypeError("Invalid history action");
+    const note = this.publishedNote(item);
+    if (note ? !expectedNote || ["id", "owner", "updatedAt"].some(key => note[key] !== expectedNote[key]) : expectedNote != null) {
+      throw new TypeError("Approved note changed. Confirm its current state.");
+    }
+    if (action === "delete") return this.deleteHistory(item, note);
+    if (item.state === "published") {
+      if (action !== "regenerate" || !note) throw new TypeError("Only published notes with an existing target can be regenerated.");
+      return this.regeneratePublished(item, note, feedback);
+    }
+    if (action === "regenerate") {
+      if (revision >= 4) throw new TypeError("Revision limit reached");
+      return this.requestRevision(item, { ...item, state: "revising", feedback, updatedAt: now(),
+        history: [...item.history, { revision, action, actor: "human", feedback, review: item.review, at: now() }] }, feedback);
+    }
+    return this.save({ ...item, state: "queued", revision: revision + 1, review: null, reviewSkipped: false, updatedAt: now(),
+      history: [...item.history, { revision, action: "reopen", actor: "human", at: now() }] });
+  }
+
+  deleteHistory(item, note) {
+    if (note && this.list().some(other => other.sourceId === note.id && ["queued", "awaiting-human", "revising"].includes(other.state))) {
+      throw new TypeError("Resolve pending edits before deleting the approved note.");
+    }
+    const updated = { ...item, historyDeletedAt: now(), updatedAt: now(),
+      history: [...item.history, { revision: item.revision, action: "delete", actor: "human", noteId: note?.id, at: now() }] };
+    if (!note) return this.save(updated);
+    this.items[item.id] = updated;
+    try { this.store.remove(note.owner, note.id); }
+    catch (error) { this.items[item.id] = item; throw error; }
+    return updated;
+  }
+
+  regeneratePublished(item, note, feedback) {
+    const existing = this.list().find(other => other.regeneratedFrom === item.id && ["queued", "awaiting-human", "revising"].includes(other.state));
+    if (existing) {
+      if (existing.sourceUpdatedAt !== note.updatedAt || existing.sourceScope !== note.owner) throw new TypeError("Approved note changed; cancel the outstanding revision first.");
+      return existing;
+    }
+    if (this.list().some(other => other.sourceId === note.id && ["queued", "awaiting-human", "revising"].includes(other.state))) {
+      throw new TypeError("An edit is already pending for this approved note.");
+    }
+    const source = this.store.findNote(note.id).note;
+    const draft = { id: randomUUID(), kind: "edit", scope: note.owner, sourceScope: note.owner, sourceId: note.id,
+      sourceUpdatedAt: note.updatedAt, regeneratedFrom: item.id, text: source.text, review: item.review,
+      revision: 1, state: "revising", feedback, createdAt: now(), updatedAt: now(), history: [{ revision: 1, action: "regenerate", actor: "human", feedback, at: now() }] };
+    return this.requestRevision(draft, draft, feedback, null);
+  }
+
   save(item) {
     const previous = this.items[item.id];
     this.items[item.id] = item;
@@ -96,7 +162,7 @@ export class AdmissionQueue {
     if (typeof text !== "string" || !text.trim() || text.length > 4000) throw new TypeError("Note text is empty or exceeds 4000 characters");
     this.store.validateGroup(scope, groupId);
     if (attention !== null && !["approval", "question", "decision"].includes(attention)) throw new TypeError("Invalid attention");
-    const same = this.list().find(item => item.scope === scope && !item.kind && normalize(item.text) === normalize(text));
+    const same = this.list().find(item => !item.historyDeletedAt && item.scope === scope && !item.kind && normalize(item.text) === normalize(text));
     if (same) return same;
     const duplicate = [...notes, ...this.store.listReports(scope)].find(note => note.status === "pending" && normalize(note.text) === normalize(text));
     if (duplicate) return { state: "duplicate", noteId: duplicate.id };
@@ -123,7 +189,7 @@ export class AdmissionQueue {
   }
 
   submitOperation(operation) {
-    const duplicate = this.list().find(item => item.kind === operation.kind && item.scope === operation.scope &&
+    const duplicate = this.list().find(item => !item.historyDeletedAt && item.kind === operation.kind && item.scope === operation.scope &&
       item.sourceId === operation.sourceId && item.sourceUpdatedAt === operation.sourceUpdatedAt && normalize(item.text) === normalize(operation.text));
     if (duplicate) return duplicate;
     return this.save({ ...operation, id: randomUUID(), revision: 1, state: "queued", createdAt: now(), updatedAt: now(), history: [] });
@@ -152,7 +218,7 @@ export class AdmissionQueue {
         typeof review.summary !== "string") throw new TypeError("Invalid reviewer verdict");
     const reviewed = this.save({ ...item, review, reviewSkipped: false, state: "awaiting-human", updatedAt: now(), policyVersion: this.settings.policyVersion, reviewerVersion: this.settings.reviewerVersion, reviewer: { ...this.settings.reviewer } });
     const decision = routeVerdict(review, this.settings);
-    if (decision === "awaiting-human") return reviewed;
+    if (decision === "awaiting-human" || item.regeneratedFrom) return reviewed;
     try { return this.decide(id, revision, decision, "", "reviewer"); }
     catch (error) {
       return this.save({ ...reviewed, review: { ...review, verdict: "uncertain", summary: review.summary + "\nAutomatic decision blocked: " + error.message } });
@@ -161,6 +227,7 @@ export class AdmissionQueue {
 
   decide(id, revision, action, feedback = "", actor = "human") {
     const item = this.get(id, revision);
+    if (item.historyDeletedAt) throw new TypeError("Submission history was deleted.");
     if ((action === "approve" && item.state === "published") || (action === "decline" && item.state === "declined")) return item;
     if (action === "regenerate" && item.state === "revising" && item.handoffId) return item;
     if (item.state !== "awaiting-human") throw new TypeError("Submission is not awaiting a decision");
@@ -168,25 +235,7 @@ export class AdmissionQueue {
     if (action === "regenerate" && revision >= 4) throw new TypeError("Revision limit reached");
     const updated = { ...item, state: { approve: "published", decline: "declined", regenerate: "revising" }[action],
       feedback, updatedAt: now(), history: [...item.history, { revision, action, actor, feedback, review: item.review, reviewSkipped: item.reviewSkipped, policyVersion: item.policyVersion, reviewer: item.reviewer, reviewerVersion: item.reviewerVersion, at: now() }] };
-    if (action === "regenerate") {
-      const origin = item.sourceScope || item.scope;
-      const handoffId = randomUUID();
-      updated.handoffId = handoffId;
-      const text = [
-        "Revise the proposed submission (not a published note).",
-        "Submission: " + item.id + " · revision " + revision,
-        "Reviewer feedback: " + (item.review?.summary || "No reviewer feedback."),
-        "Human feedback: " + (feedback || "Revise using reviewer feedback."),
-        "Original proposal:\n" + item.text,
-        (item.kind === "message" ? "Resubmit with: human-review notes revise-message " + item.id + " " + revision + " <message.json>" : "Resubmit with: human-review notes revise " + item.id + " " + revision + ' "<revised text>"'),
-        "Use the original project scope. Do not create a separate note.",
-      ].join("\n\n");
-      this.items[id] = updated;
-      try {
-        this.store.sendSnapshots(origin, [{ id: handoffId, text, author: "user", createdAt: now() }], { id: handoffId });
-      } catch (error) { this.items[id] = item; throw error; }
-      return updated;
-    }
+    if (action === "regenerate") return this.requestRevision(item, updated, feedback);
     if (action !== "approve") return this.save(updated);
     if (item.kind === "message") {
       const thread = new ConversationInbox(this).list(item.scope).find(t => t.id === item.message.threadId);
@@ -224,6 +273,32 @@ export class AdmissionQueue {
     return updated;
   }
 
+  requestRevision(item, updated, feedback, previous = item) {
+    const revision = item.revision;
+    const id = item.id;
+    const origin = item.sourceScope || item.scope;
+    const handoffId = randomUUID();
+    updated.handoffId = handoffId;
+    const text = [
+      item.regeneratedFrom ? "Propose a revised version of the approved note. Do not change the note directly." : "Revise the proposed submission (not a published note).",
+      "Submission: " + item.id + " · revision " + revision,
+      "Reviewer feedback: " + (item.review?.summary || "No reviewer feedback."),
+      "Human feedback: " + (feedback || "Revise using reviewer feedback."),
+      "Original proposal:\n" + item.text,
+      (item.kind === "message" ? "Resubmit with: human-review notes revise-message " + item.id + " " + revision + " <message.json>" : "Resubmit with: human-review notes revise " + item.id + " " + revision + ' "<revised text>"'),
+      "Use the original project scope. Do not create a separate note.",
+    ].join("\n\n");
+    this.items[id] = updated;
+    try {
+      this.store.sendSnapshots(origin, [{ id: handoffId, text, author: "user", createdAt: now() }], { id: handoffId });
+    } catch (error) {
+      if (previous) this.items[id] = previous;
+      else delete this.items[id];
+      throw error;
+    }
+    return updated;
+  }
+
   revise(id, revision, text, scope) {
     const item = this.get(id, revision);
     if (scope !== (item.sourceScope || item.scope)) throw new TypeError("Wrong submission scope");
@@ -240,7 +315,8 @@ export class AdmissionQueue {
     if (typeof text !== "string" || !text.trim() || text.length > 4000) throw new TypeError("Invalid revision");
     const source = item.sourceId ? [...this.store.list(item.sourceScope), ...this.store.listReports(item.sourceScope)].find(note => note.id === item.sourceId) : null;
     if (item.sourceId && !source) throw new TypeError("Source note no longer exists");
-    return this.save({ ...item, ...(source ? { sourceUpdatedAt: source.updatedAt } : {}), text: text.trim(),
+    if (item.regeneratedFrom && source?.updatedAt !== item.sourceUpdatedAt) throw new TypeError("Approved note changed since confirmation.");
+    return this.save({ ...item, ...(source && !item.regeneratedFrom ? { sourceUpdatedAt: source.updatedAt } : {}), text: text.trim(),
       revision: revision + 1, state: "queued", review: null, reviewSkipped: false, updatedAt: now() });
   }
 

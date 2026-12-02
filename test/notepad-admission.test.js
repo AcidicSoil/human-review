@@ -112,6 +112,10 @@ test("HTTP admission rejects impersonation and shares one revision-bound decisio
   assert.equal(b.status, 200);
   assert.equal(a.body.submission.noteId, b.body.submission.noteId);
   assert.equal((await call("GET", notes)).body.notes.length, 1);
+  const item = (await call("GET", "/api/notepad/admission")).body.submissions.find(item => item.id === id);
+  const history = { revision: item.revision, expectedState: item.state, expectedUpdatedAt: item.updatedAt, expectedNote: item.publishedNote, action: "delete" };
+  assert.equal((await call("POST", "/api/notepad/admission/" + id + "/history", history)).status, 403);
+  assert.equal((await call("GET", notes)).body.notes.length, 1);
   const saved = await call("PATCH", "/api/notepad/admission/settings", { visibility: "tray", policy: "Prefer one root obligation." }, true);
   assert.equal(saved.body.settings.policyVersion, 2);
   assert.equal(new NotepadStore().admission.settings.visibility, "tray");
@@ -143,4 +147,97 @@ test("regeneration uses durable existing handoff and waits for agent revision", 
   assert.equal(queue.revise(item.id, 1, "Agent's revised text", origin).revision, 2);
   assert.equal(queue.get(item.id, 2).state, "queued");
   reviewer.close();
+});
+
+test("history actions require confirmation of current published note and preserve original until approval", () => {
+  const store = new NotepadStore(), queue = new AdmissionQueue(store);
+  const owner = "/history/approved";
+  const initial = queue.submit(owner, { text: "Original approved text" });
+  queue.deferReview(initial.id, 1);
+  const published = queue.decide(initial.id, 1, "approve");
+  const confirmation = () => {
+    const item = queue.historyList().find(item => item.id === initial.id);
+    return { revision: item.revision, expectedState: item.state, expectedUpdatedAt: item.updatedAt, expectedNote: item.publishedNote };
+  };
+  const old = confirmation();
+  store.edit(owner, published.noteId, "Newer approved text");
+  assert.throws(() => queue.historyAction(initial.id, { ...old, action: "delete" }), /changed/i);
+  assert.throws(() => queue.historyAction(initial.id, { ...confirmation(), expectedNote: undefined, action: "delete" }), /changed|confirm/i);
+  const revised = queue.historyAction(initial.id, { ...confirmation(), action: "regenerate", feedback: "Improve clarity" });
+  assert.equal(revised.kind, "edit");
+  assert.equal(revised.sourceId, published.noteId);
+  assert.equal(revised.state, "revising");
+  assert.equal(queue.get(initial.id, 1).state, "published");
+  assert.equal(store.findNote(published.noteId).note.text, "Newer approved text");
+  assert.match(store.inbox(owner).find(h => h.id === revised.handoffId).notes[0].text, /Improve clarity/);
+  assert.equal(queue.historyAction(initial.id, { ...confirmation(), action: "regenerate" }).id, revised.id);
+  assert.throws(() => queue.historyAction(initial.id, { ...confirmation(), action: "delete" }), /pending/i);
+  queue.revise(revised.id, 1, "Replacement approved text", owner);
+  queue.configure({automatic: true});
+  queue.recordReview(revised.id, 2, { verdict: "approve", confidence: 1, summary: "Eligible", checks: {intent:"pass", unfinished:"pass", actionable:"pass", unique:"pass"} });
+  assert.equal(queue.get(revised.id, 2).state, "awaiting-human");
+  assert.equal(store.findNote(published.noteId).note.text, "Newer approved text");
+  queue.decide(revised.id, 2, "approve");
+  assert.equal(store.list(owner).length, 1);
+  assert.equal(store.findNote(published.noteId).note.text, "Replacement approved text");
+  const deleted = queue.historyAction(initial.id, { ...confirmation(), action: "delete" });
+  assert.ok(deleted.historyDeletedAt);
+  assert.equal(store.findNote(published.noteId), null);
+  const reloaded = new AdmissionQueue(new NotepadStore());
+  assert.ok(reloaded.get(initial.id, 1).historyDeletedAt);
+  const restored = reloaded.historyAction(initial.id, { revision: 1, expectedState: "published", expectedUpdatedAt: deleted.updatedAt, action: "restore" });
+  assert.equal(restored.historyDeletedAt, null);
+  assert.equal(reloaded.store.findNote(published.noteId), null);
+  reloaded.configure({automatic: false});
+});
+
+test("declined history can reopen or regenerate; deleted history allows a fresh proposal", () => {
+  const queue = new AdmissionQueue(new NotepadStore());
+  const owner = "/history/declined";
+  const item = queue.submit(owner, { text: "Declined proposal" });
+  queue.deferReview(item.id, 1);
+  const declined = queue.decide(item.id, 1, "decline");
+  const args = item => ({ revision: item.revision, expectedState: item.state, expectedUpdatedAt: item.updatedAt });
+  const reopened = queue.historyAction(item.id, { ...args(declined), action: "reopen" });
+  assert.equal(reopened.state, "queued");
+  assert.equal(reopened.revision, 2);
+  queue.deferReview(item.id, 2);
+  const again = queue.decide(item.id, 2, "decline");
+  const regenerated = queue.historyAction(item.id, { ...args(again), action: "regenerate", feedback: "Revise it" });
+  assert.equal(regenerated.state, "revising");
+  queue.revise(item.id, 2, "Revised proposal", owner);
+  queue.deferReview(item.id, 3);
+  const declinedAgain = queue.decide(item.id, 3, "decline");
+  queue.historyAction(item.id, { ...args(declinedAgain), action: "delete" });
+  const fresh = queue.submit(owner, { text: "Revised proposal" });
+  assert.notEqual(fresh.id, item.id);
+});
+
+test("published message history can be hidden without deleting the conversation", async () => {
+  const { ConversationInbox } = await import("../src/notepad/conversations.js");
+  const queue = new AdmissionQueue(new NotepadStore());
+  const owner = "/history/conversation";
+  const inbox = new ConversationInbox(queue);
+  const item = inbox.submit(owner, { requestId: "history-test", agent: "Codex", title: "Keep thread", text: "Keep approved conversation" });
+  queue.deferReview(item.id, 1);
+  const published = queue.decide(item.id, 1, "approve");
+  queue.historyAction(item.id, { revision: 1, expectedState: published.state, expectedUpdatedAt: published.updatedAt, action: "delete" });
+  assert.equal(inbox.list(owner)[0].messages[0].id, item.id);
+  assert.ok(queue.get(item.id, 1).historyDeletedAt);
+});
+
+test("cancelled regeneration rejects late revisions and permits a new request", () => {
+  const queue = new AdmissionQueue(new NotepadStore());
+  const owner = "/history/cancel";
+  const item = queue.submit(owner, { text: "Keep original" });
+  queue.deferReview(item.id, 1);
+  queue.decide(item.id, 1, "approve");
+  const snapshot = queue.historyList().find(row => row.id === item.id);
+  const args = { revision: 1, expectedState: snapshot.state, expectedUpdatedAt: snapshot.updatedAt, expectedNote: snapshot.publishedNote };
+  const child = queue.historyAction(item.id, { ...args, action: "regenerate" });
+  queue.historyAction(child.id, { revision: 1, expectedState: child.state, expectedUpdatedAt: child.updatedAt, action: "cancel-revision" });
+  assert.throws(() => queue.revise(child.id, 1, "Late revision", owner), /revision changed/);
+  const next = queue.historyAction(item.id, { ...args, action: "regenerate" });
+  assert.notEqual(next.id, child.id);
+  assert.equal(queue.store.findNote(item.id).note.text, "Keep original");
 });

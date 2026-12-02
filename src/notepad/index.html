@@ -217,7 +217,7 @@
         <header class="workspace-aggregate-heading"><button data-sidebar-toggle type="button" class="detail-close" aria-label="Toggle sidebar">▥</button><h1 id="admission-title">Submission review</h1></header>
         <p class="hint">Only approved submissions enter the notepad or Issue Inbox.</p>
         <div class="workspace-aggregate-filters"><label><input id="admission-search" type="search" aria-label="Search submissions" placeholder="Search submissions or IDs…"></label>
-        <label>Show <select id="admission-filter"><option value="pending">Pending review</option><option value="history">History</option><option value="all">All submissions</option></select></label>
+        <label>Show <select id="admission-filter"><option value="pending">Pending review</option><option value="history">History</option><option value="all">All submissions</option><option value="deleted">Deleted history</option></select></label>
         </div>
         <div id="admission-list"></div><p id="admission-status" role="status"></p>
       </section>
@@ -452,6 +452,18 @@
 <label>Absolute file path <input id="artifact-register-path" type="text" required placeholder="/project/review.md"></label>
 <p id="artifact-register-source"></p><p id="artifact-register-status" role="status"></p>
 <div class="dialog-actions"><button id="artifact-register-cancel" type="button" class="status">Cancel</button><button class="primary" type="submit">Register</button></div></form></dialog>
+  <dialog id="admission-history-dialog" class="workspace-dialog" aria-labelledby="admission-history-title" aria-describedby="admission-history-warning">
+    <form id="admission-history-form">
+      <h2 id="admission-history-title">Confirm history action</h2>
+      <p id="admission-history-warning"></p>
+      <p id="admission-history-target"></p>
+      <p id="admission-history-status" role="status"></p>
+      <div class="dialog-actions">
+        <button id="admission-history-cancel" type="button" class="status" autofocus>Cancel</button>
+        <button id="admission-history-confirm" type="submit" class="primary">Confirm</button>
+      </div>
+    </form>
+  </dialog>
   <script src="/notepad-copy-content.js"></script>
   <script src="/notepad-artifacts.js"></script>
   <script src="/notepad-admission.js"></script>

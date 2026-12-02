@@ -84,6 +84,87 @@
     if (!response.ok) throw new Error(payload.error || "Review request failed.");
     return payload;
   }
+  const historyDialog = doc.getElementById("admission-history-dialog");
+  let historyIntent = null;
+  function openHistoryAction(item, action, feedback) {
+    const note = item.publishedNote;
+    historyIntent = { id: item.id, revision: item.revision, expectedState: item.state,
+      expectedUpdatedAt: item.updatedAt, expectedNote: note ?? null, action, feedback };
+    doc.getElementById("admission-history-title").textContent = ({ delete: "Delete submission history?", regenerate: "Regenerate submission?", reopen: "Reopen submission?", restore: "Restore history?", "cancel-revision": "Cancel revision request?" })[action];
+    doc.getElementById("admission-history-warning").textContent = note && action === "delete"
+      ? "This will also permanently delete the original approved note from its notebook."
+      : note && action === "regenerate" ? "This will request a revision of the original approved note. The note remains unchanged until the replacement is approved."
+      : action === "cancel-revision" ? "Cancel this outstanding revision request. A previously delivered handoff cannot be recalled; any late revision will be rejected."
+      : action === "restore" ? "Restore the history entry only. A deleted approved note will not be restored."
+      : action === "delete" ? "Remove this entry from visible history. Published conversations are retained."
+      : action === "regenerate" ? "Send the project agent a revision request."
+      : "Return this declined submission to review.";
+    doc.getElementById("admission-history-target").textContent = note ? "Approved note: " + note.id + " · " + note.owner : "Submission: " + item.id;
+    doc.getElementById("admission-history-status").textContent = "";
+    doc.getElementById("admission-history-confirm").textContent = ({ delete: note ? "Delete note and history" : "Delete history", regenerate: "Regenerate", reopen: "Reopen", restore: "Restore history", "cancel-revision": "Cancel revision" })[action];
+    historyDialog.showModal();
+  }
+  doc.getElementById("admission-history-cancel")?.addEventListener("click", () => {
+    historyIntent = null;
+    historyDialog.close();
+  });
+  doc.getElementById("admission-history-form")?.addEventListener("submit", async event => {
+    event.preventDefault();
+    if (!historyIntent) return;
+    const intent = historyIntent;
+    const confirm = doc.getElementById("admission-history-confirm");
+    const cancel = doc.getElementById("admission-history-cancel");
+    confirm.disabled = cancel.disabled = true;
+    try {
+      await request(endpoint + "/" + intent.id + "/history", "POST", intent);
+      drafts.delete(intent.id);
+      openFeedback.delete(intent.id);
+      historyIntent = null;
+      historyDialog.close();
+      signature = null;
+      await refresh();
+    } catch (error) {
+      doc.getElementById("admission-history-status").textContent = error.message;
+      await refresh();
+    } finally { confirm.disabled = cancel.disabled = false; }
+  });
+  historyDialog?.addEventListener("cancel", event => {
+    if (doc.getElementById("admission-history-confirm").disabled) event.preventDefault();
+    else historyIntent = null;
+  });
+
+  function historyControls(item) {
+    const controls = label("div", "", "admission-card-content-actions");
+    const actions = label("div", "", "admission-actions");
+    const feedback = doc.createElement("textarea");
+    const allowed = item.state === "revising" ? [["cancel-revision", "Cancel revision"]]
+      : item.historyDeletedAt ? [["restore", "Restore history"]]
+      : item.state === "declined" ? [["reopen", "Reopen"], ["regenerate", "Regenerate"], ["delete", "Delete"]]
+      : item.publishedNote ? [["regenerate", "Regenerate"], ["delete", "Delete"]]
+      : [["delete", "Delete history"]];
+    if (!item.historyDeletedAt && allowed.some(([action]) => action === "regenerate")) {
+      feedback.setAttribute("aria-label", "Revision feedback");
+      feedback.placeholder = "Optional revision feedback";
+      feedback.rows = 2;
+      feedback.value = drafts.get(item.id) || "";
+      feedback.oninput = () => drafts.set(item.id, feedback.value);
+      const disclosure = label("details", "", "admission-feedback");
+      disclosure.open = Boolean(feedback.value);
+      disclosure.append(label("summary", "Add revision feedback"), feedback);
+      controls.append(disclosure);
+    }
+    for (const [action, title] of allowed) {
+      const button = label("button", title, action === "delete" ? "status delete" : "status");
+      button.type = "button";
+      button.dataset.historyAction = action;
+      button.disabled = action === "regenerate" && item.state === "declined" && item.revision >= 4;
+      button.onclick = () => openHistoryAction(item, action, feedback.value);
+      actions.append(button);
+    }
+    controls.append(actions);
+    return controls;
+  }
+
   function render() {
     if (!snapshot) return;
     if (!themePending) {
@@ -149,7 +230,9 @@
       }
       updateReviewerFields();
     }
-    const visible = snapshot.submissions.filter(item => widget ? item.state === "awaiting-human" : filter.value === "all" || (filter.value === "pending" ? pending(item) : !pending(item)));
+    const visible = snapshot.submissions.filter(item => widget ? item.state === "awaiting-human" && !item.historyDeletedAt
+      : filter.value === "deleted" ? Boolean(item.historyDeletedAt)
+      : !item.historyDeletedAt && (filter.value === "all" || (filter.value === "pending" ? pending(item) : !pending(item))));
     const query = search?.value.trim().toLowerCase() || "";
     const matches = visible.filter(item => !query || [
       item.id, item.noteId, item.sourceId, item.handoffId, item.scope, item.text,
@@ -185,7 +268,9 @@
       header.append(meta, label("span", item.message?.title || title, "admission-title"));
       const kind = ({ note: "Note", edit: "Edit", report: "Issue report", message: "Agent message" })[item.kind || "note"] || item.kind;
       header.append(label("small", kind + " · Revision " + item.revision, "admission-kind"));
-      summary.append(header);
+      const shortId = label("span", "#" + item.id.slice(0, 8), "note-short-id admission-short-id");
+      shortId.title = item.id;
+      summary.append(header, shortId);
       card.append(summary);
       const article = doc.createElement("div");
       article.className = "admission-card-content";
@@ -265,6 +350,7 @@
         }
         article.append(feedbackDisclosure, actions);
       }
+      if (!widget && (!pending(item) || item.state === "revising")) article.append(historyControls(item));
       card.append(article);
       list.append(card);
     }

@@ -232,7 +232,7 @@ export function createNotepadRoute({ token, viewToken, reviewRunner }) {
     if (route === "/api/notepad/admission" && req.method === "GET") {
       kickReview();
       const gate = admission();
-      json(res, 200, { submissions: gate.list(), settings: gate.settings });
+      json(res, 200, { submissions: gate.historyList(), settings: gate.settings });
       return true;
     }
     if (route === "/api/notepad/admission/settings" && req.method === "PATCH") {
@@ -266,6 +266,23 @@ export function createNotepadRoute({ token, viewToken, reviewRunner }) {
         const { revision, action, feedback } = await readBody(req);
         const submission = admission().decide(decisionRoute[1], revision, action, feedback);
         if (action === "regenerate") {
+          const origin = submission.sourceScope || submission.scope;
+          const handoff = notepad().inbox(origin).find(item => item.id === submission.handoffId);
+          if (handoff) finish(origin, { handoff }, json);
+        }
+        kickReview();
+        json(res, 200, { submission });
+      } catch (error) { badInput(error, res, json); }
+      return true;
+    }
+
+    const historyRoute = route.match(/^\/api\/notepad\/admission\/([a-f0-9-]+)\/history$/);
+    if (historyRoute && req.method === "POST") {
+      if (!human(req)) { json(res, 403, { error: "Human review credential required." }); return true; }
+      try {
+        const body = await readBody(req);
+        const submission = admission().historyAction(historyRoute[1], body);
+        if (body.action === "regenerate" && submission.handoffId) {
           const origin = submission.sourceScope || submission.scope;
           const handoff = notepad().inbox(origin).find(item => item.id === submission.handoffId);
           if (handoff) finish(origin, { handoff }, json);

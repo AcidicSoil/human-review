@@ -1956,7 +1956,11 @@ function renderAggregateRecords() {
       const status = aggregateElement("span", ({pending:"Pending",sent:record.delivery === "acknowledged" ? "Agent received" : "Sent",done:"Completed"})[state], "record-status " + state);
       const time = aggregateElement("time", record.item.createdAt ? new Date(record.item.createdAt).toLocaleTimeString(undefined,{hour:"numeric",minute:"2-digit"}) : "", "record-time");
       if (record.item.createdAt) { time.dateTime = record.item.createdAt; time.title = new Date(record.item.createdAt).toLocaleString(); }
-      button.append(owner, subject, status, time);
+      const shortId = aggregateElement("span", "#" + record.item.id.slice(0, 8), "note-short-id record-face-id");
+      shortId.title = record.item.id;
+      const end = aggregateElement("span", undefined, "record-end");
+      end.append(time, shortId);
+      button.append(owner, subject, status, end);
       button.addEventListener("click", () => {
         workspaceInspected = aggregateKey(record);
         workspaceInspectorOpen = true;
@@ -2993,9 +2997,12 @@ function renderReviewRows() {
       const subject = aggregateElement("strong", reviewTitle(review), "record-subject");
       subject.title = review.target;
       const timestamp = review.updatedAt ? new Date(review.updatedAt) : null;
+      const shortId = aggregateElement("span", "#" + review.key.slice(0, 8), "note-short-id record-face-id");
+      shortId.title = review.key;
+      const end = aggregateElement("span", undefined, "record-end");
+      end.append(aggregateElement("time", timestamp && !Number.isNaN(timestamp.valueOf()) ? timestamp.toLocaleTimeString(undefined,{hour:"numeric",minute:"2-digit"}) : "", "record-time"), shortId);
       button.append(aggregateElement("span", review.owner ? notebookName(review.owner) : "Unassigned", "record-owner"),
-        subject, aggregateElement("span", reviewStatusLabels[state], "record-status"),
-        aggregateElement("time", timestamp && !Number.isNaN(timestamp.valueOf()) ? timestamp.toLocaleTimeString(undefined,{hour:"numeric",minute:"2-digit"}) : "", "record-time"));
+        subject, aggregateElement("span", reviewStatusLabels[state], "record-status"), end);
       button.addEventListener("click", () => {
         inspectedReview = review.key;
         for (const rowButton of list.querySelectorAll("[data-review-record]")) rowButton.setAttribute("aria-pressed", String(rowButton === button));
