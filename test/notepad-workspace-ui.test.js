@@ -411,3 +411,27 @@ test("review groups start closed, preserve manual expansion, and reveal search m
     assert.equal(document.querySelector("#review-inspector .record-identifier code")?.textContent, "review-a");
   } finally { dom.window.close(); }
 });
+
+test("issue report deletion identifies affected source and requires modal confirmation", async () => {
+  const dom = await open({ route: "workspace" });
+  try {
+    const { document, Event } = dom.window;
+    const modal = document.getElementById("workspace-delete-dialog");
+    modal.showModal = () => { modal.open = true; };
+    modal.close = () => { modal.open = false; };
+    const query = document.getElementById("workspace-query");
+    query.value = "REPORT-A";
+    query.dispatchEvent(new Event("input"));
+    document.querySelector("[data-workspace-record]").click();
+    const remove = [...document.querySelectorAll("#workspace-inspector button")].find(button => button.textContent === "Delete report");
+    assert.ok(remove);
+    remove.click();
+    assert.equal(modal.open, true);
+    assert.match(document.getElementById("workspace-delete-title").textContent, /report/i);
+    assert.match(document.getElementById("workspace-delete-warning").textContent, /source note/i);
+    assert.match(document.getElementById("workspace-delete-warning").textContent, /original/);
+    document.getElementById("workspace-delete-cancel").click();
+    assert.equal(modal.open, false);
+    assert.ok(document.querySelector("[data-workspace-record]"));
+  } finally { dom.window.close(); }
+});

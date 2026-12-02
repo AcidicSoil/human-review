@@ -9,7 +9,7 @@ const root = path.dirname(fileURLToPath(import.meta.url));
 const page = fs.readFileSync(path.join(root, "../src/notepad/index.html"), "utf8");
 const script = fs.readFileSync(path.join(root, "../src/notepad/client.js"), "utf8");
 
-test("note deletion requires explicit inline confirmation and supports cancellation", async () => {
+test("note deletion requires explicit modal confirmation and supports cancellation", async () => {
   const original = [
     { id: "note-a", text: "Keep this note", author: "user", status: "pending", createdAt: "2026-11-08T10:00:00Z" },
     { id: "note-b", text: "Delete this note", author: "agent", status: "done", createdAt: "2026-11-08T10:01:00Z" },
@@ -47,15 +47,20 @@ test("note deletion requires explicit inline confirmation and supports cancellat
     doc.querySelector('[data-filter="all"]').click();
     assert.equal(doc.querySelectorAll(".note").length, 2);
 
+    const modal = doc.getElementById("workspace-delete-dialog");
+    modal.showModal = () => { modal.open = true; };
+    modal.close = () => { modal.open = false; };
     doc.querySelector(".note .delete").click();
-    assert.ok(doc.querySelector(".note .delete.confirm"));
+    assert.equal(modal.open, true);
+    assert.match(doc.getElementById("workspace-delete-summary").textContent, /note-b/);
+    assert.match(doc.getElementById("workspace-delete-warning").textContent, /history|handoff/i);
     assert.equal(requests.filter(method => method === "DELETE").length, 0);
-    doc.querySelector(".note .status:not(.delete)").click();
-    assert.equal(doc.querySelector(".note .delete.confirm"), null);
+    doc.getElementById("workspace-delete-cancel").click();
+    assert.equal(modal.open, false);
     assert.equal(notes.length, 2);
 
     doc.querySelector(".note .delete").click();
-    doc.querySelector(".note .delete.confirm").click();
+    doc.getElementById("workspace-delete-form").dispatchEvent(new window.Event("submit", { bubbles: true, cancelable: true }));
     await flush();
     assert.equal(requests.filter(method => method === "DELETE").length, 1);
     assert.deepEqual(notes.map(note => note.id), ["note-a"]);

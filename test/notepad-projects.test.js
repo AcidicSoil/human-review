@@ -182,14 +182,19 @@ test("HUD switches notebooks in place and confirms whole-project deletion", asyn
     picker.dispatchEvent(new window.Event("change", { bubbles: true }));
     await flush();
 
+    const modal = doc.getElementById("workspace-project-delete-dialog");
+    modal.showModal = () => { modal.open = true; };
+    modal.close = () => { modal.open = false; };
     doc.getElementById("delete-notebook").click();
-    assert.equal(doc.getElementById("notebook-delete-confirm").hidden, false);
+    assert.equal(modal.open, true);
+    assert.match(doc.getElementById("workspace-project-delete-summary").textContent, /1 notes/);
     assert.equal(calls.some(call => call.method === "DELETE"), false);
-    doc.getElementById("cancel-delete-notebook").click();
+    doc.getElementById("workspace-project-delete-cancel").click();
+    assert.equal(modal.open, false);
     assert.equal(calls.some(call => call.method === "DELETE"), false);
 
     doc.getElementById("delete-notebook").click();
-    doc.getElementById("confirm-delete-notebook").click();
+    doc.getElementById("workspace-project-delete-form").dispatchEvent(new window.Event("submit", { bubbles: true, cancelable: true }));
     await flush();
     assert.deepEqual(scopes, [first, third]);
     assert.equal(notes.has(first), true);
@@ -248,4 +253,22 @@ test("HUD receives focus and switches to the requested project without opening a
   }finally{
     window.close();
   }
+});
+
+test("record deletion rejects a changed note and accepts a fresh confirmation", async t => {
+  const server = await start(0);
+  t.after(() => server.dispose());
+  const scope = "/project/confirmed-delete";
+  const endpoint = "/api/notepad?scope=" + encodeURIComponent(scope);
+  const created = (await request(server, "POST", endpoint, { text: "Original" })).body.note;
+  const route = "/api/notepad/" + created.id + "?scope=" + encodeURIComponent(scope);
+  const edited = (await request(server, "PATCH", route, { text: "Changed" })).body.note;
+  const remove = async expectedUpdatedAt => fetch("http://127.0.0.1:" + server.port + route, {
+    method: "DELETE", headers: { "x-human-review-token": server.token, "x-human-review-decision": server.humanToken,
+      "content-type": "application/json" }, body: JSON.stringify({ expectedUpdatedAt }),
+  });
+  assert.equal((await remove(created.updatedAt)).status, 409);
+  assert.equal((await request(server, "GET", endpoint)).body.notes[0].text, "Changed");
+  assert.equal((await remove(edited.updatedAt)).status, 200);
+  assert.deepEqual((await request(server, "GET", endpoint)).body.notes, []);
 });

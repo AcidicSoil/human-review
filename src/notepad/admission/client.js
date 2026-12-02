@@ -102,6 +102,7 @@
     doc.getElementById("admission-history-target").textContent = note ? "Approved note: " + note.id + " · " + note.owner : "Submission: " + item.id;
     doc.getElementById("admission-history-status").textContent = "";
     doc.getElementById("admission-history-confirm").textContent = ({ delete: note ? "Delete note and history" : "Delete history", regenerate: "Regenerate", reopen: "Reopen", restore: "Restore history", "cancel-revision": "Cancel revision" })[action];
+    doc.getElementById("admission-history-confirm").className = action === "delete" ? "status delete confirm" : "primary";
     historyDialog.showModal();
   }
   doc.getElementById("admission-history-cancel")?.addEventListener("click", () => {

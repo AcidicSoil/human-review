@@ -5,8 +5,6 @@ const endpoint = () => `/api/notepad?scope=${encodeURIComponent(scope)}`;
 
 const projectPicker = document.getElementById("project-notebooks");
 const deleteNotebook = document.getElementById("delete-notebook");
-const notebookConfirm = document.getElementById("notebook-delete-confirm");
-const confirmNotebookDeletion = document.getElementById("confirm-delete-notebook");
 const list = document.getElementById("notes");
 const input = document.getElementById("note-text");
 const form = document.getElementById("capture");
@@ -40,7 +38,6 @@ let reports = [];
 let view = "notes";
 let filter = "pending";
 let updating = false;
-let confirmingDeleteId = null;
 let editingNoteId = null;
 let editingDraft = "";
 let savingEdit = false;
@@ -53,8 +50,6 @@ let reportingNoteId = null;
 let reporting = false;
 let activeReportProject = -1;
 let projects = [];
-let confirmingNotebookDelete = false;
-let notebookDeleteExpected = null;
 let pendingSends = [];
 let deletingNotebook = false;
 let windowConnection;
@@ -316,14 +311,8 @@ function renderProjects() {
   projectPicker.value = scope;
   projectPicker.title = scope;
   projectPicker.disabled = deletingNotebook || moving;
-  deleteNotebook.disabled = deletingNotebook || moving || !projects.includes(scope);
-  notebookConfirm.hidden = !confirmingNotebookDelete;
-  document.getElementById("notebook-delete-name").textContent = scope;
-  const counts = document.getElementById("notebook-delete-counts");
-  counts.textContent = notebookDeleteExpected ? notebookDeleteExpected.notes + " notes · " +
-    notebookDeleteExpected.reports + " reports · " + notebookDeleteExpected.handoffs + " handoffs." : "";
-  confirmNotebookDeletion.disabled = deletingNotebook || !!pendingSends.length;
-  if (pendingSends.length) counts.textContent += " Resolve prepared deliveries before deletion.";
+  deleteNotebook.disabled = deletingNotebook || moving || !projects.includes(scope) || !!pendingSends.length;
+  deleteNotebook.title = pendingSends.length ? "Resolve prepared deliveries before deletion" : "Delete project notebook";
   renderProjectRoster();
   renderMovePanel();
   if (!reportProjects.hidden) renderReportChoices();
@@ -388,10 +377,8 @@ function switchScope(next, nextFilter = "pending", nextView = "notes") {
   handoffs = [];
   pendingSends = [];
   selectedIds.clear();
-  confirmingDeleteId = null;
   editingNoteId = null;
   editingDraft = "";
-  confirmingNotebookDelete = false;
   moveMode = null;
   reportingNoteId = null;
   reportPanel.hidden = true;
@@ -838,35 +825,6 @@ function createNoteCard(note, viewedScope, inInbox, inspectedId) {
     actions.append(promote);
   } else if (editingNoteId === note.id) {
     renderInlineEditor(note, text, actions, notePath, viewedScope);
-  } else if (confirmingDeleteId === note.id) {
-    const cancel = document.createElement("button");
-    cancel.type = "button";
-    cancel.className = "status";
-    cancel.textContent = "Cancel";
-    cancel.addEventListener("click", () => {
-      confirmingDeleteId = null;
-      render();
-    });
-    const confirm = document.createElement("button");
-    confirm.type = "button";
-    confirm.className = "status delete confirm";
-    confirm.textContent = "Delete now";
-    confirm.setAttribute("aria-label", `Confirm delete: ${note.text.slice(0, 70)}`);
-    confirm.addEventListener("click", async () => {
-      confirm.disabled = true;
-      try {
-        const result = await request("DELETE", notePath);
-        if (scope !== viewedScope) return;
-        notes = notes.filter(item => item.id !== result.deletedId);
-        confirmingDeleteId = null;
-        render();
-        message.textContent = "Note deleted";
-      } catch (error) {
-        confirm.disabled = false;
-        message.textContent = error.message;
-      }
-    });
-    actions.append(cancel, confirm);
   } else {
     actions.append(createStatusButton(note, notePath, viewedScope, false));
     const edit = document.createElement("button");
@@ -878,7 +836,6 @@ function createNoteCard(note, viewedScope, inInbox, inspectedId) {
     edit.addEventListener("click", () => {
       editingNoteId = note.id;
       editingDraft = note.text;
-      confirmingDeleteId = null;
       render();
       list.querySelector(".note-edit-input")?.focus();
     });
@@ -899,15 +856,16 @@ function createNoteCard(note, viewedScope, inInbox, inspectedId) {
       });
       actions.append(report);
     }
+  }
+  if (editingNoteId !== note.id) {
     const remove = document.createElement("button");
     remove.type = "button";
     remove.className = "status delete";
-    remove.textContent = "Delete";
+    remove.textContent = inInbox ? "Delete report" : "Delete";
     remove.setAttribute("aria-label", `Delete: ${note.text.slice(0, 70)}`);
-    remove.addEventListener("click", () => {
-      confirmingDeleteId = note.id;
-      render();
-    });
+    remove.addEventListener("click", () => openWorkspaceDelete({
+      owner: viewedScope, kind: inInbox ? "reports" : "notes", item: note,
+    }, true));
     actions.append(remove);
   }
   const expanded = document.createElement("div");
@@ -965,7 +923,7 @@ function render() {
     expandedNotes.set(key, disclosure.open);
   }
   const ordered = [...visible].reverse();
-  const inspected = ordered.find(note => note.id === editingNoteId || note.id === confirmingDeleteId)
+  const inspected = ordered.find(note => note.id === editingNoteId)
     || ordered.find(note => expandedNotes.get(expansionKey(scope, note.id)))
     || (!preferences.startCollapsed && !ordered.some(note => expandedNotes.has(expansionKey(scope, note.id))) ? ordered[0] : null);
   list.replaceChildren(...ordered.map(note => createNoteCard(note, scope, inbox, inspected?.id)));
@@ -1227,51 +1185,8 @@ for (const button of viewButtons) button.addEventListener("click", () => {
 projectPicker.addEventListener("change", () => switchScope(projectPicker.value));
 
 deleteNotebook.addEventListener("click", () => {
-  confirmingNotebookDelete = true;
-  notebookDeleteExpected = { notes: notes.length, reports: reports.length, handoffs: handoffs.length };
-  renderProjects();
-  confirmNotebookDeletion.focus();
-});
-
-document.getElementById("cancel-delete-notebook").addEventListener("click", () => {
-  confirmingNotebookDelete = false;
-  renderProjects();
-  deleteNotebook.focus();
-});
-
-confirmNotebookDeletion.addEventListener("click", async () => {
-  if (!confirmingNotebookDelete || deletingNotebook) return;
-  const removedScope = scope;
-  deletingNotebook = true;
-  renderProjects();
-  try {
-    await request("DELETE", "/api/notepad/scope?scope=" + encodeURIComponent(removedScope), { expected: notebookDeleteExpected });
-    drafts.delete(removedScope);
-    input.value = "";
-    projects = projects.filter(item => item !== removedScope);
-    confirmingNotebookDelete = false;
-    notes = [];
-    reports = [];
-    handoffs = [];
-    selectedIds.clear();
-    confirmingDeleteId = null;
-    const next = projects[0];
-    if (next) switchScope(next);
-    else {
-      input.value = "";
-      render();
-      renderProjects();
-      void refresh();
-    }
-    message.textContent = "Project notebook deleted";
-  } catch (error) {
-    message.textContent = error.message;
-    confirmingNotebookDelete = false;
-    void refresh();
-  } finally {
-    deletingNotebook = false;
-    renderProjects();
-  }
+  if (deletingNotebook || moving || pendingSends.length) return;
+  openProjectDelete({ scope, notes, reports, handoffs }, true);
 });
 
 document.getElementById("popout").addEventListener("click", () => {
@@ -2174,8 +2089,8 @@ function renderAggregateNoteActions(inspector, record, header = inspector) {
     } catch (error) { status.textContent = error.message; change.disabled = false; }
   });
   header.append(change);
-  if (record.kind === "notes") {
-    const remove = aggregateElement("button", "Delete note", "status delete");
+  if (record.kind === "notes" || record.kind === "reports") {
+    const remove = aggregateElement("button", record.kind === "reports" ? "Delete report" : "Delete note", "status delete");
     remove.type = "button";
     remove.addEventListener("click", () => openWorkspaceDelete(record));
     inspector.append(remove);
@@ -2808,37 +2723,58 @@ let projectDeleteSnapshot = null;
 document.getElementById("workspace-delete-project").addEventListener("click", () => {
   const project = workspaceWholeOwner();
   if (!project || workspaceBusy || workspaceLoading || workspaceReadFailed || project.pendingSends?.length) return;
+  openProjectDelete(project);
+});
+function openProjectDelete(project, local = false) {
   const expected = { notes: project.notes.length, reports: project.reports.length, handoffs: project.handoffs.length };
-  projectDeleteSnapshot = { owner: project.scope, expected };
+  projectDeleteSnapshot = { owner: project.scope, expected, local };
   document.getElementById("workspace-project-delete-summary").textContent =
     project.scope + " · " + expected.notes + " notes · " + expected.reports + " reports · " + expected.handoffs + " handoffs.";
   document.getElementById("workspace-project-delete-message").textContent = "";
   projectDeleteDialog.showModal();
-});
-projectDeleteCancel.addEventListener("click", () => projectDeleteDialog.close());
+}
+projectDeleteCancel.addEventListener("click", () => { projectDeleteSnapshot = null; projectDeleteDialog.close(); });
 projectDeleteDialog.addEventListener("cancel", event => {
   if (projectDeleteConfirm.disabled) event.preventDefault();
+  else projectDeleteSnapshot = null;
 });
 document.getElementById("workspace-project-delete-form").addEventListener("submit", async event => {
   event.preventDefault();
   if (!projectDeleteSnapshot || projectDeleteConfirm.disabled) return;
-  const { owner, expected } = projectDeleteSnapshot;
+  const { owner, expected, local } = projectDeleteSnapshot;
+  deletingNotebook = true;
   projectDeleteConfirm.disabled = projectDeleteCancel.disabled = true;
   try {
     await request("DELETE", "/api/notepad/scope?scope=" + encodeURIComponent(owner), { expected });
+    if (local) {
+      drafts.delete(owner);
+      projects = projects.filter(item => item !== owner);
+      if (scope === owner) {
+        input.value = "";
+        notes = [];
+        reports = [];
+        handoffs = [];
+        selectedIds.clear();
+        if (projects.length) switchScope(projects[0]);
+        else { render(); renderProjects(); }
+      }
+    }
     for (const [key, record] of workspaceSelection) if (record.owner === owner) workspaceSelection.delete(key);
     if (workspaceLastRemoved?.owner === owner) workspaceLastRemoved = null;
     workspaceSelectedScopes = null;
     workspaceInspected = null;
     workspaceInspectorOpen = false;
+    projectDeleteSnapshot = null;
     projectDeleteDialog.close();
-    await refreshAggregate();
+    if (!local || workspaceLoaded) await refreshAggregate();
     document.getElementById("workspace-read-status").textContent = "Notebook deleted";
     void refresh();
   } catch (error) {
     document.getElementById("workspace-project-delete-message").textContent = error.message;
   } finally {
+    deletingNotebook = false;
     projectDeleteConfirm.disabled = projectDeleteCancel.disabled = false;
+    renderProjects();
   }
 });
 
@@ -2847,27 +2783,45 @@ const workspaceDeleteConfirm = document.getElementById("workspace-delete-confirm
 const workspaceDeleteCancel = document.getElementById("workspace-delete-cancel");
 let workspaceDeleting = null;
 
-function openWorkspaceDelete(record) {
-  workspaceDeleting = record;
+function openWorkspaceDelete(record, local = false) {
+  workspaceDeleting = { record, local };
+  const report = record.item.bugReport;
+  const noun = record.kind === "reports" ? "report" : "note";
+  document.getElementById("workspace-delete-title").textContent = "Delete this " + noun + "?";
+  document.getElementById("workspace-delete-warning").textContent = [
+    "This permanently deletes the " + noun + ". Submission history and previously sent handoff snapshots are retained.",
+    report ? "The source note (" + report.sourceNoteId + "), if present, is not deleted; its report link will show that the report was removed." : "",
+    record.item.reportedTo?.length ? "Linked issue reports remain, but their source note will no longer exist." : "",
+  ].filter(Boolean).join(" ");
+
   document.getElementById("workspace-delete-summary").textContent = record.owner + " · " + record.item.id + " · " + aggregateRecordLabel(record);
   document.getElementById("workspace-delete-message").textContent = "";
   workspaceDeleteDialog.showModal();
 }
-workspaceDeleteCancel.addEventListener("click", () => workspaceDeleteDialog.close());
+workspaceDeleteCancel.addEventListener("click", () => { workspaceDeleting = null; workspaceDeleteDialog.close(); });
 workspaceDeleteDialog.addEventListener("cancel", event => {
   if (workspaceDeleteConfirm.disabled) event.preventDefault();
+  else workspaceDeleting = null;
 });
 document.getElementById("workspace-delete-form").addEventListener("submit", async event => {
   event.preventDefault();
   if (!workspaceDeleting || workspaceDeleteConfirm.disabled) return;
-  const record = workspaceDeleting;
+  const { record, local } = workspaceDeleting;
   workspaceDeleteConfirm.disabled = workspaceDeleteCancel.disabled = true;
   try {
-    await request("DELETE", aggregateNotePath(record));
+    await request("DELETE", aggregateNotePath(record), { expectedUpdatedAt: record.item.updatedAt });
+    if (scope === record.owner) {
+      notes = notes.filter(item => item.id !== record.item.id);
+      reports = reports.filter(item => item.id !== record.item.id);
+      selectedIds.delete(record.item.id);
+      render();
+    }
     workspaceSelection.delete(aggregateKey(record));
+    workspaceDeleting = null;
     workspaceDeleteDialog.close();
-    await refreshAggregate();
-    document.getElementById("workspace-read-status").textContent = "Note deleted in " + record.owner;
+    if (!local || workspaceLoaded) await refreshAggregate();
+    document.getElementById("workspace-read-status").textContent = "Record deleted in " + record.owner;
+    if (local) message.textContent = record.kind === "reports" ? "Report deleted" : "Note deleted";
   } catch (error) {
     document.getElementById("workspace-delete-message").textContent = error.message;
   } finally {
@@ -3140,6 +3094,7 @@ function openGroupDialog(action, owner = "", group = null, records = []) {
   groupControl("summary").textContent = action === "remove" ? "Remove “" + group.name + "”? Every note remains in this project without a group." : action === "assign" ? records.length + " selected notes. Project ownership stays unchanged." : "";
   groupControl("error").textContent = "";
   groupControl("confirm").textContent = action === "remove" ? "Remove group" : "Save";
+  groupControl("confirm").className = action === "remove" ? "status delete confirm" : "primary";
   groupControl("confirm").disabled = false;
   const owners = [...new Set(records.map(record => record.owner))];
   const projects = [...new Set([...workspaceProjects.map(project => project.scope), scope])];

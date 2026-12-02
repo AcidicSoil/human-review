@@ -511,7 +511,16 @@ export function createNotepadRoute({ token, viewToken, reviewRunner }) {
 
     if (noteRoute && req.method === "DELETE") {
       try {
-        const note = notepad().remove(scope, noteRoute[1]);
+        const store = notepad();
+        if (req.headers["content-type"]?.includes("application/json")) {
+          const { expectedUpdatedAt } = await readBody(req);
+          const existing = [...store.list(scope), ...store.listReports(scope)].find(item => item.id === noteRoute[1]);
+          if (existing && expectedUpdatedAt !== existing.updatedAt) {
+            json(res, 409, { error: "Record changed. Refresh and confirm deletion again." });
+            return true;
+          }
+        }
+        const note = store.remove(scope, noteRoute[1]);
         json(res, note ? 200 : 404, note ? { deletedId: note.id } : { error: "Unknown note." });
       } catch (error) {
         badInput(error, res, json);
