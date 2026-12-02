@@ -30,7 +30,9 @@ test("review UI approves real queued data and saves persistent preferences", asy
   const request = async (method, url, body) => fetch(url, {
     method, headers: { "x-human-review-token": server.token, ...(body ? { "content-type": "application/json" } : {}) },
     ...(body ? { body: JSON.stringify(body) } : {}) });
-  assert.equal((await request("POST", endpoint, { text: "Verify deployment approval" })).status, 202);
+  const submitted = await request("POST", endpoint, { text: "Verify deployment approval" });
+  assert.equal(submitted.status, 202);
+  const { submission } = await submitted.json();
   const dom = new JSDOM(html.replace("__TOKEN__", server.token).replace("__DECISION_TOKEN__", server.humanToken), {
     url: base + "/notepad/test?route=admission", runScripts: "outside-only",
   });
@@ -43,9 +45,23 @@ test("review UI approves real queued data and saves persistent preferences", asy
   await waitFor(() => doc.querySelector(".admission-actions button"));
   assert.equal(doc.getElementById("admission-count").textContent, "1");
   assert.match(doc.querySelector(".admission-card").textContent, /Verify original request/);
+  assert.equal(doc.querySelector(".admission-card .record-identifier code")?.textContent, submission.id);
+  const search = doc.getElementById("admission-search");
+  for (const [query, expected] of [["  " + submission.id.toUpperCase() + "  ", 1], [submission.id.slice(0, 8), 1], ["ui-admission", 1], ["deployment", 1], ["no-match-xyz", 0]]) {
+    search.value = query;
+    search.dispatchEvent(new win.Event("input"));
+    assert.equal(doc.querySelectorAll(".admission-card").length, expected, query);
+  }
+  search.value = submission.id;
+  search.dispatchEvent(new win.Event("input"));
   doc.querySelector(".admission-actions button").click();
   await waitFor(() => doc.getElementById("admission-count").textContent === "0");
   assert.equal((await (await request("GET", endpoint)).json()).notes.length, 1);
+  assert.equal(doc.querySelectorAll(".admission-card").length, 0);
+  const filter = doc.getElementById("admission-filter");
+  filter.value = "history";
+  filter.dispatchEvent(new win.Event("change"));
+  assert.equal(doc.querySelectorAll(".admission-card").length, 1);
   const form = doc.getElementById("admission-settings");
   form.elements.visibility.value = "tray";
   form.elements.visibility.dispatchEvent(new win.Event("input", { bubbles: true }));

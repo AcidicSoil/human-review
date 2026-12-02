@@ -570,6 +570,12 @@ function renderReportLinks(note, body) {
   }
 }
 
+function recordIdentifier(label, id) {
+  const field = aggregateElement("small", label + ": ", "record-identifier");
+  field.append(aggregateElement("code", id));
+  return field;
+}
+
 function createCopyButton(kind, value, feedback = message, fallbackContainer = null) {
   const button = document.createElement("button");
   button.type = "button";
@@ -779,7 +785,7 @@ function createNoteCard(note, viewedScope, inInbox, inspectedId) {
   identifiers.append(createCopyButton("id", note.id),
     createCopyButton("reference", `Human Review note: ${note.id}\nProject: ${viewedScope}`));
   metadata.append(byline, identifiers);
-  body.append(text, metadata);
+  body.append(recordIdentifier(inInbox || note.bugReport ? "Report ID" : "Note ID", note.id), text, metadata);
   renderReportLinks(note, body);
 
   if (!inInbox) {
@@ -2010,6 +2016,7 @@ function renderAggregateInspector(record) {
   const article = aggregateElement("article");
   const meta = aggregateElement("div", undefined, "inspector-meta");
   meta.append(aggregateElement("strong", notebookName(record.owner)), aggregateElement("small", record.owner), aggregateElement("small", record.item.createdAt ? new Date(record.item.createdAt).toLocaleString() : ""));
+  meta.append(recordIdentifier(({ notes: "Note ID", reports: "Report ID", handoffs: "Handoff ID" })[record.kind], record.item.id));
   article.append(aggregateElement("h2", aggregateRecordLabel(record)), meta);
   body.append(article);
   const footer = aggregateElement("footer", undefined, "inspector-footer");
@@ -2929,7 +2936,7 @@ function renderReviewInspector(review) {
   const article = aggregateElement("article");
   const meta = aggregateElement("div", undefined, "inspector-meta");
   meta.append(aggregateElement("strong", review.owner ? notebookName(review.owner) : "Unassigned"),
-    aggregateElement("small", review.owner || "No project owner"));
+    aggregateElement("small", review.owner || "No project owner"), recordIdentifier("Review ID", review.key));
   article.append(aggregateElement("h2", reviewTitle(review)), meta,
     aggregateElement("h3", "Artifact"), aggregateElement("p", review.target),
     aggregateElement("h3", "Review mode"), aggregateElement("p", review.mode));
@@ -2947,7 +2954,7 @@ function renderReviewRows() {
   const visible = reviewRecords.filter(review =>
     (workspaceSelectedScopes === null || workspaceSelectedScopes.has(review.owner)) &&
     (filter === "all" || review.status === filter) &&
-    (!query || [review.target, review.owner, review.mode].join(" ").toLowerCase().includes(query)));
+    (!query || [review.key, review.target, review.owner, review.mode].join(" ").toLowerCase().includes(query)));
   list.replaceChildren();
   for (const state of ["open", "feedback-waiting", "idle"]) {
     const records = visible.filter(review => review.status === state);

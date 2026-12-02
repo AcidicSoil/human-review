@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { JSDOM } from "jsdom";
 const directory = fs.mkdtempSync(path.join(os.tmpdir(), "hr-artifacts-"));
 process.env.HUMAN_REVIEW_STATE_DIR = path.join(directory, "state");
 process.on("exit", () => fs.rmSync(directory, {recursive:true,force:true}));
@@ -37,6 +38,22 @@ test("registered artifacts page, filter, preserve source and safely serve conten
   const filtered = await (await call(api+"?kind=Documents&scope="+encodeURIComponent(owner))).json();
   assert.equal(filtered.artifacts.length,1);
   assert.equal(filtered.artifacts[0].sourceText,"Review the rollout");
+  const dom = new JSDOM(fs.readFileSync(new URL("../src/notepad/index.html", import.meta.url), "utf8"), { url: base, runScripts: "outside-only" });
+  t.after(() => dom.window.close());
+  const win = dom.window;
+  const doc = win.document;
+  doc.getElementById("artifact-detail").showModal = function () { this.open = true; };
+  win.eval(fs.readFileSync(new URL("../src/notepad/artifacts-client.js", import.meta.url), "utf8"));
+  win.hrArtifacts.init({ name: path.basename, request: async (method, route) => (await call(route, method)).json() });
+  await win.hrArtifacts.openById(first.id);
+  assert.equal(doc.querySelector("#artifact-identifiers code")?.textContent, first.id);
+  assert.equal(doc.querySelector("#artifact-identifiers .record-identifier:nth-child(2) code")?.textContent, note.id);
+  for (const q of ["  "+first.id.toUpperCase()+"  ",first.id.slice(0,12),note.id,"plan.md"]) {
+    const result=await (await call(api+"?q="+encodeURIComponent(q))).json();
+    assert.deepEqual(result.artifacts.map(row=>row.id),[first.id],q);
+  }
+  assert.equal((await (await call(api+"?q="+encodeURIComponent(first.id)+"&scope="+encodeURIComponent(other))).json()).total,0);
+  assert.equal((await (await call(api+"?q=no-match-xyz")).json()).total,0);
   assert.equal((await call(api+"/"+first.id+"/content","GET",undefined,false)).status,401);
   const bytes=await call(api+"/"+first.id+"/content");
   assert.equal(bytes.status,200);assert.match(bytes.headers.get("content-disposition"),/^attachment/);

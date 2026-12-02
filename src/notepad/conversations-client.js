@@ -15,6 +15,11 @@
     if (cls) node.className = cls;
     return node;
   };
+  const identifier = (label, id) => {
+    const field = el("small", label + ": ", "record-identifier");
+    field.append(el("code", id));
+    return field;
+  };
   const button = (text, click, cls = "status") => {
     const node = el("button", text, cls);
     node.type = "button";
@@ -63,7 +68,7 @@
     updateOptions($("agent"), [...new Set(threads.map(t => t.agent))].sort().map(agent => ({ id: agent, label: agent })), "All agents");
     const q = $("search").value.toLowerCase().trim();
     const rows = threads.filter(t => (!$("project").value || t.scope === $("project").value) && (!$("agent").value || t.agent === $("agent").value) &&
-      (!q || [t.title,t.agent,t.scope,...t.messages.map(m=>m.message.text),...t.openQuestions.map(q=>q.prompt)].join(" ").toLowerCase().includes(q)));
+      (!q || [t.id,t.title,t.agent,t.scope,...t.messages.flatMap(m=>[m.id,m.message.requestId,m.message.text,...m.message.questions.map(question=>question.id)]),...t.openQuestions.map(q=>q.prompt)].join(" ").toLowerCase().includes(q)));
     renderAgentShortcuts();
     const signature = JSON.stringify([selected, q, rows.map(t => [t.id,t.group,t.updatedAt,t.unread,t.openQuestions,t.title,t.agent,t.scope])]);
     if (signature === listSignature) return;
@@ -160,7 +165,7 @@
     card.tabIndex = -1;
     const heading = el("div", null, "conversation-question-meta");
     heading.append(el("small", "Question " + (index+1) + " of " + m.message.questions.length), el("small", open ? "Open" : event?.action === "answer" ? "Answered" : event?.action === "skip" ? "Skipped" : "Replaced", "conversation-question-state"));
-    card.append(heading);
+    card.append(heading, identifier("Question ID", q.id));
     const fields = el("fieldset");
     fields.append(el("legend", q.prompt));
     if (q.replaces) {
@@ -225,6 +230,7 @@
     page.classList.toggle("conversation-selected", !!t);
     $("title").textContent = t?.title || "Select a conversation";
     $("meta").textContent = t ? t.agent + " · " + name(t.scope) : "";
+    $("identifiers").replaceChildren(...(t ? [identifier("Thread ID", t.id)] : []));
     const signature = JSON.stringify(t ? [t.id, t.messages.map(m=>[m.id,m.message,m.events]),t.openQuestions,t.artifacts,t.deliveries,[...newInView]] : null);
     if (detailSignature === signature) return;
     detailSignature = signature;
@@ -247,7 +253,7 @@
         const q=m.message.questions.find(q=>q.id===e.questionId);
         article.append(el("p",[e.action==="reask"?"Requested a new question":e.action==="reply"?"Reply":e.action==="skip"?"Skipped: "+q?.prompt:"Answered: "+q?.prompt,e.choices.map(id=>q?.options.find(o=>o.id===id)?.label).filter(Boolean).join(", "),e.note].filter(Boolean).join("\n"),"conversation-message-text"));
       } else {
-        article.append(el("p",m.message.text,"conversation-message-text"));
+        article.append(identifier("Message ID", m.id), identifier("Request ID", m.message.requestId), el("p",m.message.text,"conversation-message-text"));
         m.message.questions.forEach((q,i)=>article.append(questionCard(t,m,q,i)));
         if (m.message.attachments.length) {
           const files=el("div",null,"conversation-attachments");

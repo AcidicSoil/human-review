@@ -188,6 +188,12 @@
   }
   function updateDetail(row) {
     state.selected=row;
+    $("identifiers").replaceChildren(...[["Artifact ID", row.id], ["Source ID", row.source?.id], ["Review ID", row.reviewKey]].flatMap(([name, id]) => {
+      if (!id) return [];
+      const field = node("small", name + ": ", "record-identifier");
+      field.append(node("code", id));
+      return [field];
+    }));
     $("source-title").textContent=row.sourceTitle;$("source-heading").textContent=row.sourceTitle;
     $("source-owner").textContent=ownerName(row.owner);$("source-body").textContent=row.sourceText;$("from").textContent="From "+ownerName(row.owner);
     $("pin-detail").textContent=row.pinned?"Unpin":"Pin";$("archive-detail").textContent=row.archived?"Restore":"Archive";

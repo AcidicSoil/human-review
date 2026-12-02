@@ -355,12 +355,24 @@ test("notepad searches full and partial record IDs alongside existing text and p
     query.value = "";
     query.dispatchEvent(new Event("input"));
     assert.equal(band().getAttribute("aria-expanded"), "false");
+    for (const id of ["note-a", "report-a", "delivery-xyz"]) {
+      const row = [...document.querySelectorAll("[data-workspace-record]")]
+        .find(element => JSON.parse(element.dataset.workspaceRecord)[2] === id);
+      assert.doesNotMatch(row.textContent, new RegExp(id));
+      row.closest("section").querySelector(".record-band").click();
+      row.click();
+      assert.equal(document.querySelector("#workspace-inspector .record-identifier code")?.textContent, id);
+    }
     const localQuery = document.getElementById("notes-query");
     document.querySelector('[data-filter="all"]').click();
     localQuery.value = "  NOTE-B  ";
     localQuery.dispatchEvent(new Event("input"));
     assert.equal(document.querySelectorAll(".note").length, 1);
     assert.match(document.querySelector(".note").textContent, /Resolved export/);
+    const disclosure = document.querySelector(".note-disclosure");
+    assert.equal(disclosure.querySelector("summary .record-identifier"), null);
+    disclosure.open = true;
+    assert.equal(disclosure.querySelector(".note-expanded .record-identifier code")?.textContent, "note-b");
   } finally { dom.window.close(); }
 });
 
@@ -389,5 +401,7 @@ test("review groups start closed, preserve manual expansion, and reveal search m
     query.dispatchEvent(new Event("input"));
     assert.equal(bands()[0].getAttribute("aria-expanded"), "true");
     assert.equal(bands()[1].getAttribute("aria-expanded"), "false");
+    document.querySelector('[data-review-record="review-a"]').click();
+    assert.equal(document.querySelector("#review-inspector .record-identifier code")?.textContent, "review-a");
   } finally { dom.window.close(); }
 });

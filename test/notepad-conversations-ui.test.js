@@ -39,6 +39,18 @@ test("inbox shows real decisions, question navigator, attachments, and sends ans
   win.eval(script);
   await wait(()=>doc.querySelector(".conversation-row"));
   assert.match(doc.getElementById("conversation-list").textContent,/Waiting on you/);
+  const search = doc.getElementById("conversation-search");
+  for (const value of ["  " + created.id.toUpperCase() + "  ", created.id.slice(0, 8), "ui", "choice", "Reader design"]) {
+    search.value = value;
+    search.dispatchEvent(new win.Event("input"));
+    assert.equal(doc.querySelectorAll(".conversation-row").length, 1, value);
+    assert.equal(doc.querySelector(".conversation-group").open, true);
+  }
+  search.value = "no-match-xyz";
+  search.dispatchEvent(new win.Event("input"));
+  assert.equal(doc.querySelectorAll(".conversation-row").length, 0);
+  search.value = "";
+  search.dispatchEvent(new win.Event("input"));
   const group = doc.querySelector(".conversation-group");
   assert.equal(group.open, false);
   group.querySelector("summary").click();
@@ -54,6 +66,9 @@ test("inbox shows real decisions, question navigator, attachments, and sends ans
   doc.querySelector(".conversation-row").click();
   await wait(()=>doc.querySelector(".conversation-question"));
   assert.equal(doc.getElementById("conversation-question-count").textContent,"2 open questions");
+  assert.equal(doc.querySelector("#conversation-identifiers code")?.textContent, created.id);
+  assert.deepEqual([...doc.querySelectorAll(".conversation-message > .record-identifier code")].map(el => el.textContent), [created.id, "ui"]);
+  assert.equal(doc.querySelector(".conversation-question .record-identifier code")?.textContent, "choice");
   assert.match(doc.querySelector(".conversation-attachments").textContent,/prototype.md/);
   await wait(()=>doc.querySelector(".conversation-image-preview img")?.src==="blob:test-preview");
   doc.getElementById("conversation-open-questions").open=true;

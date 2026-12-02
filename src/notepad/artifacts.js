@@ -87,9 +87,9 @@ function publicRow(row) {
 function compare(a,b) { return b.createdAt.localeCompare(a.createdAt) || a.id.localeCompare(b.id); }
 function list(url,all) {
   const scopes=url.searchParams.getAll("scope");
-  const query=(url.searchParams.get("q")||"").toLowerCase();
+  const query=(url.searchParams.get("q")||"").trim().toLowerCase();
   const kind=url.searchParams.get("kind");
-  const available=all.filter(row=>(url.searchParams.get("archived")==="1" || !row.archived)&&(!scopes.length||scopes.includes(row.owner))&&(!query||[row.name,row.owner,row.sourceTitle].join(" ").toLowerCase().includes(query)));
+  const available=all.filter(row=>(url.searchParams.get("archived")==="1" || !row.archived)&&(!scopes.length||scopes.includes(row.owner))&&(!query||[row.id,row.source?.id,row.reviewKey,row.name,row.owner,row.sourceTitle].join(" ").toLowerCase().includes(query)));
   const filtered=available.filter(row=>(!kind||row.kind===kind)&&(url.searchParams.get("pinned")!=="1"||row.pinned)).sort(compare);
   const requestedLimit=Number(url.searchParams.get("limit") || 48);
   if(!Number.isInteger(requestedLimit)||requestedLimit<1) throw new TypeError("Invalid page size.");

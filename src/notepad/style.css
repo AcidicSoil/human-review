@@ -920,3 +920,7 @@ body[data-widget] {
 .conversation-agent-shortcut { overflow: hidden; }
 .conversation-agent-shortcut .project-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .conversation-message-head .conversation-new { background: var(--pn-selection); color: var(--pn-primary); padding: 2px 7px; border-radius: 7px; }
+
+.record-identifier { display: block; min-inline-size: 0; font-size: 12px; color: var(--pn-quiet); overflow-wrap: anywhere; }
+.record-identifier code { font: 11px/1.5 ui-monospace, monospace; color: var(--pn-text); user-select: text; overflow-wrap: anywhere; }
+#artifact-identifiers { display: flex; flex-wrap: wrap; gap: 4px 16px; padding: 6px 14px; border-block-end: 1px solid var(--pn-line); }

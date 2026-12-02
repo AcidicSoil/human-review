@@ -4,6 +4,7 @@
   const count = doc.getElementById("admission-count");
   const status = doc.getElementById("admission-status");
   const filter = doc.getElementById("admission-filter");
+  const search = doc.getElementById("admission-search");
   const form = doc.getElementById("admission-settings");
   const reviewerForm = doc.getElementById("reviewer-settings");
   let reviewerDirty = false;
@@ -103,12 +104,17 @@
       updateReviewerFields();
     }
     const visible = snapshot.submissions.filter(item => widget ? item.state === "awaiting-human" : filter.value === "all" || (filter.value === "pending" ? pending(item) : !pending(item)));
-    const nextSignature = JSON.stringify(visible);
+    const query = search?.value.trim().toLowerCase() || "";
+    const matches = visible.filter(item => !query || [
+      item.id, item.noteId, item.sourceId, item.handoffId, item.scope, item.text,
+      item.message?.threadId, item.message?.requestId, item.message?.title,
+    ].join(" ").toLowerCase().includes(query));
+    const nextSignature = JSON.stringify(matches);
     if (nextSignature === signature) return;
     signature = nextSignature;
     list.replaceChildren();
-    if (!visible.length) list.append(label("p", widget ? "No submissions need your decision." : "No matching submissions.", "empty"));
-    for (const item of visible.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))) {
+    if (!matches.length) list.append(label("p", widget ? "No submissions need your decision." : "No matching submissions.", "empty"));
+    for (const item of matches.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))) {
       const article = doc.createElement("article");
       article.className = "admission-card";
       const header = doc.createElement("header");
@@ -125,6 +131,12 @@
       header.append(meta, label("h2", item.message?.title || title, "admission-title"));
       const kind = ({ note: "Note", edit: "Edit", report: "Issue report", message: "Agent message" })[item.kind || "note"] || item.kind;
       header.append(label("small", kind + " · Revision " + item.revision, "admission-kind"));
+      for (const [name, id] of [["Submission ID", item.id], ["Note ID", item.noteId], ["Source ID", item.sourceId], ["Handoff ID", item.handoffId], ["Thread ID", item.message?.threadId], ["Request ID", item.message?.requestId]]) {
+        if (!id || (name === "Note ID" && id === item.id)) continue;
+        const field = label("small", name + ": ", "record-identifier");
+        field.append(label("code", id));
+        header.append(field);
+      }
       article.append(header);
       const body = (item.message?.title && item.message.title !== title ? lines : lines.slice(1)).join("\n").trim();
       if (body) article.append(label("p", body, "admission-text"));
@@ -205,6 +217,7 @@
     finally { busy = false; }
   }
   filter?.addEventListener("change", () => { signature = null; render(); });
+  search?.addEventListener("input", render);
   form?.addEventListener("input", () => { settingsDirty = true; });
   form?.addEventListener("submit", async event => {
     event.preventDefault();
