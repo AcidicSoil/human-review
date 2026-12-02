@@ -154,6 +154,21 @@
     else control.disabled = true;
     return control;
   }
+  function questionCopyText(q) {
+    return [q.prompt, q.description, ...q.options.map(option =>
+      "- " + option.label + (option.description ? ": " + option.description : ""))].filter(Boolean).join("\n");
+  }
+
+  function messageCopyText(message) {
+    return [message.text, ...message.questions.map(questionCopyText)].join("\n\n");
+  }
+
+  function eventCopyText(message, event) {
+    const q = message.questions.find(q => q.id === event.questionId);
+    return [event.action === "reask" ? "Requested a new question" : event.action === "reply" ? "Reply" : event.action === "skip" ? "Skipped: " + q?.prompt : "Answered: " + q?.prompt,
+      event.choices.map(id => q?.options.find(o => o.id === id)?.label).filter(Boolean).join(", "), event.note].filter(Boolean).join("\n");
+  }
+
   function questionCard(t, m, q, index) {
     const key = questionKey(m.id, q.id);
     const open = t.openQuestions.some(row => row.messageId === m.id && row.questionId === q.id);
@@ -165,7 +180,7 @@
     card.tabIndex = -1;
     const heading = el("div", null, "conversation-question-meta");
     heading.append(el("small", "Question " + (index+1) + " of " + m.message.questions.length), el("small", open ? "Open" : event?.action === "answer" ? "Answered" : event?.action === "skip" ? "Skipped" : "Replaced", "conversation-question-state"));
-    card.append(heading, identifier("Question ID", q.id));
+    card.append(heading, identifier("Question ID", q.id), window.hrCopyContent(questionCopyText(q), "Copy question and options"));
     const fields = el("fieldset");
     fields.append(el("legend", q.prompt));
     if (q.replaces) {
@@ -230,16 +245,19 @@
     page.classList.toggle("conversation-selected", !!t);
     $("title").textContent = t?.title || "Select a conversation";
     $("meta").textContent = t ? t.agent + " · " + name(t.scope) : "";
-    $("identifiers").replaceChildren(...(t ? [identifier("Thread ID", t.id)] : []));
     const signature = JSON.stringify(t ? [t.id, t.messages.map(m=>[m.id,m.message,m.events]),t.openQuestions,t.artifacts,t.deliveries,[...newInView]] : null);
     if (detailSignature === signature) return;
     detailSignature = signature;
+    $("identifiers").replaceChildren(...(t ? [identifier("Thread ID", t.id)] : []));
     clearThumbnails();
     const messages = $("messages");
     const scroll = messages.scrollTop;
     messages.replaceChildren();
     if (!t) { messages.append(el("p","Approved agent requests appear here.","empty")); return; }
     const timeline = t.messages.flatMap(m=>[{at:m.publishedAt,m},...(m.events||[]).map(event=>({at:event.at,event,m}))]).sort((a,b)=>a.at.localeCompare(b.at));
+    const transcript = [t.title, ...timeline.map(({m, event}) => (event ? "You" : m.message.agent) + ":\n" +
+      (event ? eventCopyText(m.message, event) : messageCopyText(m.message)))].join("\n\n");
+    $("identifiers").append(window.hrCopyContent(transcript, "Copy full conversation"));
     for (const entry of timeline) {
       const m = entry.m;
       const article = el("article",null,entry.event?"conversation-human-message":"conversation-message");
@@ -250,10 +268,10 @@
       if (entry.event) {
         const e=entry.event;
         head.append(el("small",t.deliveries?.[e.handoffId]==="acknowledged"?"Acknowledged":"Sent"));
-        const q=m.message.questions.find(q=>q.id===e.questionId);
-        article.append(el("p",[e.action==="reask"?"Requested a new question":e.action==="reply"?"Reply":e.action==="skip"?"Skipped: "+q?.prompt:"Answered: "+q?.prompt,e.choices.map(id=>q?.options.find(o=>o.id===id)?.label).filter(Boolean).join(", "),e.note].filter(Boolean).join("\n"),"conversation-message-text"));
+        const text = eventCopyText(m.message, e);
+        article.append(el("p", text, "conversation-message-text"), window.hrCopyContent(text, "Copy reply"));
       } else {
-        article.append(identifier("Message ID", m.id), identifier("Request ID", m.message.requestId), el("p",m.message.text,"conversation-message-text"));
+        article.append(identifier("Message ID", m.id), identifier("Request ID", m.message.requestId), window.hrCopyContent(messageCopyText(m.message), "Copy message and questions"), el("p",m.message.text,"conversation-message-text"));
         m.message.questions.forEach((q,i)=>article.append(questionCard(t,m,q,i)));
         if (m.message.attachments.length) {
           const files=el("div",null,"conversation-attachments");

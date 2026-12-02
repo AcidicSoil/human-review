@@ -813,6 +813,7 @@ export function createServer({ reviewRunner } = {}) {
     "/frame-policy.js": ["frame-policy.js", CORS],
     "/click-target.js": ["click-target.js", CORS],
     "/serialize.js": ["serialize.js", CORS],
+    "/notepad-copy-content.js": ["notepad/copy-content.js", null],
     "/notepad-artifacts.js": ["notepad/artifacts-client.js", null],
     "/notepad-artifacts.css": ["notepad/artifacts.css", null],
     "/notepad.js": ["notepad/client.js", null],

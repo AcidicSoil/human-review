@@ -576,19 +576,27 @@ function recordIdentifier(label, id) {
   return field;
 }
 
+function noteCopyText(note) {
+  const report = note.bugReport;
+  return report
+    ? [note.text, "", "Expected: " + report.expected, "Actual: " + report.actual, "Steps: " + report.steps].join("\n")
+    : note.text;
+}
+
 function createCopyButton(kind, value, feedback = message, fallbackContainer = null) {
   const button = document.createElement("button");
   button.type = "button";
   button.className = "note-copy note-copy-" + kind;
   const isId = kind === "id";
-  button.textContent = isId ? "⧉ ID" : "⧉ Ref";
-  button.title = isId ? "Copy full note ID" : "Copy project-scoped note reference";
-  button.setAttribute("aria-label", isId ? "Copy full note ID" : "Copy project-scoped reference");
+  const isContent = kind === "content";
+  button.textContent = isContent ? "⧉ Content" : isId ? "⧉ ID" : "⧉ Ref";
+  button.title = isContent ? "Copy full record content" : isId ? "Copy full note ID" : "Copy project-scoped note reference";
+  button.setAttribute("aria-label", isContent ? "Copy full record content" : isId ? "Copy full note ID" : "Copy project-scoped reference");
   button.addEventListener("click", async () => {
     try {
       if (!navigator.clipboard?.writeText) throw new Error("Clipboard unavailable");
       await navigator.clipboard.writeText(value);
-      feedback.textContent = isId ? "Note ID copied" : "Note reference copied";
+      feedback.textContent = isContent ? "Content copied" : isId ? "Note ID copied" : "Note reference copied";
     } catch {
       feedback.textContent = "Could not copy — check clipboard permissions";
       if (fallbackContainer) {
@@ -783,7 +791,8 @@ function createNoteCard(note, viewedScope, inInbox, inspectedId) {
   const identifiers = document.createElement("div");
   identifiers.className = "note-identifiers";
   identifiers.append(createCopyButton("id", note.id),
-    createCopyButton("reference", `Human Review note: ${note.id}\nProject: ${viewedScope}`));
+    createCopyButton("reference", `Human Review note: ${note.id}\nProject: ${viewedScope}`),
+    createCopyButton("content", noteCopyText(note)));
   metadata.append(byline, identifiers);
   body.append(recordIdentifier(inInbox || note.bugReport ? "Report ID" : "Note ID", note.id), text, metadata);
   renderReportLinks(note, body);
@@ -2086,6 +2095,10 @@ function renderAggregateInspector(record) {
   if (record.kind !== "handoffs") {
     renderAttentionControl(article, record);
     renderAggregateNoteActions(actions, record, header);
+  } else {
+    const status = aggregateElement("small");
+    status.setAttribute("role", "status");
+    actions.append(createCopyButton("content", record.item.notes.map(noteCopyText).join("\n\n"), status), status);
   }
 }
 
@@ -2143,7 +2156,8 @@ function renderAggregateNoteActions(inspector, record, header = inspector) {
   fallback.hidden = true;
   fallback.setAttribute("aria-label", "Manual copy text");
   inspector.append(createCopyButton("id", record.item.id, status, fallback),
-    createCopyButton("reference", `Human Review note: ${record.item.id}\nProject: ${record.owner}`, status, fallback));
+    createCopyButton("reference", `Human Review note: ${record.item.id}\nProject: ${record.owner}`, status, fallback),
+    createCopyButton("content", noteCopyText(record.item), status, fallback));
   const done = record.item.status === "done";
   const change = aggregateElement("button", done ? "Reopen" : record.item.bugReport ? "Mark fix available" : "Done", "status");
   change.type = "button";
@@ -2941,6 +2955,12 @@ function renderReviewInspector(review) {
     aggregateElement("h3", "Artifact"), aggregateElement("p", review.target),
     aggregateElement("h3", "Review mode"), aggregateElement("p", review.mode));
   if (review.submissionRevision) article.append(aggregateElement("p", "Submission revision " + review.submissionRevision));
+  const copyStatus = aggregateElement("small");
+  copyStatus.setAttribute("role", "status");
+  const copyText = [reviewTitle(review), "Review ID: " + review.key, "Project: " + (review.owner || "Unassigned"),
+    "Artifact: " + review.target, "Review mode: " + review.mode, "Status: " + review.status,
+    review.submissionRevision && "Submission revision: " + review.submissionRevision].filter(Boolean).join("\n");
+  article.append(createCopyButton("content", copyText, copyStatus), copyStatus);
   body.append(article);
   const footer = aggregateElement("footer", undefined, "inspector-footer");
   footer.append(aggregateElement("span", reviewStatusLabels[review.status] || review.status),

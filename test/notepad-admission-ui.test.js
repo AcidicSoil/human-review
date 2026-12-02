@@ -322,10 +322,13 @@ test("submission disclosures preserve expansion, drafts, and copy exact IDs and 
   cards()[0].querySelector(".note-copy-reference").click();
   await waitFor(() => copied.length === 2);
   assert.deepEqual(copied, ["first", "Human Review submission: first\nProject: /projects/demo"]);
+  cards()[0].querySelector(".note-copy-content").click();
+  await waitFor(() => copied.length === 3);
+  assert.equal(copied[2], "Review first");
   denied = true;
   cards()[0].querySelector(".note-copy-id").click();
   await waitFor(() => cards()[0].querySelector(".admission-copy-status").textContent.includes("denied"));
-  assert.equal(copied.length, 2);
+  assert.equal(copied.length, 3);
   const fallback = cards()[0].querySelector(".admission-copy-fallback");
   assert.equal(fallback.hidden, false);
   assert.equal(fallback.value, "first");

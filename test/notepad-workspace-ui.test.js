@@ -323,7 +323,7 @@ test("redundant sidebar destinations are consolidated without losing promoted re
 
 test("notepad searches full and partial record IDs alongside existing text and project matches", async () => {
   const dom = await open({ route: "workspace", handoffs: [
-    { id: "delivery-xyz", notes: [], status: "pending" },
+    { id: "delivery-xyz", notes: [{id: "sent-note", text: "Handoff payload"}], status: "pending" },
   ] });
   try {
     const { document, Event } = dom.window;
@@ -355,6 +355,8 @@ test("notepad searches full and partial record IDs alongside existing text and p
     query.value = "";
     query.dispatchEvent(new Event("input"));
     assert.equal(band().getAttribute("aria-expanded"), "false");
+    const copied = [];
+    Object.defineProperty(dom.window.navigator, "clipboard", { value: { writeText: async value => copied.push(value) } });
     for (const id of ["note-a", "report-a", "delivery-xyz"]) {
       const row = [...document.querySelectorAll("[data-workspace-record]")]
         .find(element => JSON.parse(element.dataset.workspaceRecord)[2] === id);
@@ -362,7 +364,10 @@ test("notepad searches full and partial record IDs alongside existing text and p
       row.closest("section").querySelector(".record-band").click();
       row.click();
       assert.equal(document.querySelector("#workspace-inspector .record-identifier code")?.textContent, id);
+      document.querySelector("#workspace-inspector .note-copy-content").click();
+      await flush();
     }
+    assert.deepEqual(copied, [notes[0].text, reports[0].text + "\n\nExpected: Fast export\nActual: Sluggish\nSteps: Use export", "Handoff payload"]);
     const localQuery = document.getElementById("notes-query");
     document.querySelector('[data-filter="all"]').click();
     localQuery.value = "  NOTE-B  ";

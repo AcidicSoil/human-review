@@ -36,6 +36,7 @@ test("inbox shows real decisions, question navigator, attachments, and sends ans
   win.URL.createObjectURL=()=>"blob:test-preview";win.URL.revokeObjectURL=()=>{};
   win.fetch=(url,init)=>fetch(new URL(url,base),init);
   doc.getElementById("conversations-page").hidden=false;
+  win.eval(fs.readFileSync(new URL("../src/notepad/copy-content.js", import.meta.url), "utf8"));
   win.eval(script);
   await wait(()=>doc.querySelector(".conversation-row"));
   assert.match(doc.getElementById("conversation-list").textContent,/Waiting on you/);
@@ -69,6 +70,19 @@ test("inbox shows real decisions, question navigator, attachments, and sends ans
   assert.equal(doc.querySelector("#conversation-identifiers code")?.textContent, created.id);
   assert.deepEqual([...doc.querySelectorAll(".conversation-message > .record-identifier code")].map(el => el.textContent), [created.id, "ui"]);
   assert.equal(doc.querySelector(".conversation-question .record-identifier code")?.textContent, "choice");
+  const copied = [];
+  Object.defineProperty(win.navigator, "clipboard", { value: { writeText: async value => copied.push(value) } });
+  doc.querySelector("#conversation-identifiers .note-copy-content").click();
+  await wait(()=>copied.length===1);
+  assert.match(copied[0], /Reader design/);
+  assert.match(copied[0], /Choose a reader/);
+  doc.querySelector(".conversation-message > .record-copy-controls .note-copy-content").click();
+  await wait(()=>copied.length===2);
+  assert.match(copied[1], /Requested: choose design/);
+  doc.querySelector(".conversation-question .note-copy-content").click();
+  await wait(()=>copied.length===3);
+  assert.match(copied[2], /Choose a reader/);
+  assert.match(copied[2], /Feed/);
   assert.match(doc.querySelector(".conversation-attachments").textContent,/prototype.md/);
   await wait(()=>doc.querySelector(".conversation-image-preview img")?.src==="blob:test-preview");
   doc.getElementById("conversation-open-questions").open=true;

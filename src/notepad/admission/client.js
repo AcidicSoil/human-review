@@ -29,6 +29,14 @@
     if (className) node.className = className;
     return node;
   };
+  function submissionCopyText(item) {
+    const review = item.review;
+    if (!review) return item.text;
+    return [item.text, "", "AI review: " + review.verdict, review.summary,
+      ...Object.entries({ ...review.checks, ...(review.policyCheck ? { policy: review.policyCheck } : {}) }).map(([key, value]) => key + ": " + value),
+      review.decisionModel && "Model: " + review.decisionModel].filter(value => value != null).join("\n");
+  }
+
   function submissionCopyControls(item) {
     const wrapper = label("div", "", "note-identifiers");
     const feedback = label("small", "", "admission-copy-status");
@@ -41,8 +49,9 @@
     for (const [kind, value, title] of [
       ["id", item.id, "Copy full submission ID"],
       ["reference", "Human Review submission: " + item.id + "\nProject: " + item.scope, "Copy project-scoped submission reference"],
+      ["content", submissionCopyText(item), "Copy full submission content"],
     ]) {
-      const button = label("button", kind === "id" ? "⧉ ID" : "⧉ Ref", "note-copy note-copy-" + kind);
+      const button = label("button", kind === "content" ? "⧉ Content" : kind === "id" ? "⧉ ID" : "⧉ Ref", "note-copy note-copy-" + kind);
       button.type = "button";
       button.title = title;
       button.setAttribute("aria-label", title);
@@ -50,7 +59,7 @@
         try {
           await navigator.clipboard.writeText(value);
           fallback.hidden = true;
-          feedback.textContent = kind === "id" ? "Submission ID copied" : "Submission reference copied";
+          feedback.textContent = kind === "content" ? "Content copied" : kind === "id" ? "Submission ID copied" : "Submission reference copied";
         } catch {
           feedback.textContent = "Clipboard denied. Copy the selected text manually.";
           fallback.hidden = false;

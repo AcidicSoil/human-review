@@ -194,6 +194,16 @@
       field.append(node("code", id));
       return [field];
     }));
+    const copyDetails = [row.name, "Artifact ID: " + row.id, "Project: " + (row.owner || "Unassigned"),
+      "Source: " + row.sourceTitle, row.sourceText, ...row.comments].join("\n");
+    if (row.hasFile && row.mediaType.startsWith("text/")) {
+      $("identifiers").append(window.hrCopyContent(async () => {
+        const response = await fetch(endpoint(row, "content"), {headers:{"x-human-review-token":document.body.dataset.token},cache:"no-store"});
+        if (!response.ok) throw new Error("Artifact unavailable.");
+        return response.text();
+      }, "Copy original artifact text"));
+    }
+    $("identifiers").append(window.hrCopyContent(copyDetails, "Copy artifact details", "⧉ Details"));
     $("source-title").textContent=row.sourceTitle;$("source-heading").textContent=row.sourceTitle;
     $("source-owner").textContent=ownerName(row.owner);$("source-body").textContent=row.sourceText;$("from").textContent="From "+ownerName(row.owner);
     $("pin-detail").textContent=row.pinned?"Unpin":"Pin";$("archive-detail").textContent=row.archived?"Restore":"Archive";

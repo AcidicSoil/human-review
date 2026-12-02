@@ -43,11 +43,18 @@ test("registered artifacts page, filter, preserve source and safely serve conten
   const win = dom.window;
   const doc = win.document;
   doc.getElementById("artifact-detail").showModal = function () { this.open = true; };
+  win.eval(fs.readFileSync(new URL("../src/notepad/copy-content.js", import.meta.url), "utf8"));
   win.eval(fs.readFileSync(new URL("../src/notepad/artifacts-client.js", import.meta.url), "utf8"));
   win.hrArtifacts.init({ name: path.basename, request: async (method, route) => (await call(route, method)).json() });
   await win.hrArtifacts.openById(first.id);
   assert.equal(doc.querySelector("#artifact-identifiers code")?.textContent, first.id);
   assert.equal(doc.querySelector("#artifact-identifiers .record-identifier:nth-child(2) code")?.textContent, note.id);
+  const copied = [];
+  win.fetch = (url, init) => call(url, init?.method || "GET");
+  Object.defineProperty(win.navigator, "clipboard", { value: { writeText: async value => copied.push(value) } });
+  doc.querySelector("#artifact-identifiers .note-copy-content").click();
+  for (let i=0; i<100 && !copied.length; i++) await new Promise(resolve=>setTimeout(resolve,10));
+  assert.deepEqual(copied, ["# Rollout\n\nCheck the plan."]);
   for (const q of ["  "+first.id.toUpperCase()+"  ",first.id.slice(0,12),note.id,"plan.md"]) {
     const result=await (await call(api+"?q="+encodeURIComponent(q))).json();
     assert.deepEqual(result.artifacts.map(row=>row.id),[first.id],q);

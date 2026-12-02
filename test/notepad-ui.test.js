@@ -230,10 +230,13 @@ test("copy buttons expose stable IDs and project-scoped references", async () =>
     copyReference.click();
     await flush();
     assert.equal(clipboard[1], "Human Review note: " + id + "\nProject: " + project);
+    doc.querySelector(".note-copy-content").click();
+    await flush();
+    assert.equal(clipboard[2], "Tool fails\n\nExpected: works\nActual: fails\nSteps: run tool");
     copyError = true;
     copyReference.click();
     await flush();
-    assert.equal(clipboard.length, 2, "a denied clipboard write cannot claim success");
+    assert.equal(clipboard.length, 3, "a denied clipboard write cannot claim success");
     assert.match(doc.getElementById("message").textContent, /could not copy/i);
   } finally {
     window.close();
@@ -277,7 +280,7 @@ test("notes and issue reports start collapsed and preserve independently opened 
     assert.ok(cards.every(card => !card.open), "all notes start collapsed");
     assert.match(cards[0].querySelector("summary").textContent, /Second note/);
     assert.match(cards[1].querySelector("summary").textContent, /First note/);
-    assert.equal(cards[0].querySelectorAll(".note-copy").length, 2);
+    assert.equal(cards[0].querySelectorAll(".note-copy").length, 3);
 
     cards[1].open = true;
     await flush();

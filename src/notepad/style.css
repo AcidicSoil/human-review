@@ -935,3 +935,8 @@ body[data-widget] {
 .admission-card .note-copy { min-block-size: 24px; }
 .admission-copy-fallback { inline-size: 100%; }
 .admission-copy-fallback[hidden] { display: none; }
+
+.record-copy-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-inline-size: 0; }
+.record-copy-controls .note-copy { min-block-size: 24px; }
+.record-copy-fallback { inline-size: 100%; min-inline-size: 0; }
+.record-copy-fallback[hidden] { display: none; }
