@@ -21,6 +21,7 @@
   let snapshot, signature, busy = false, settingsDirty = false, lastCount = null, trayKey;
   const drafts = new Map();
   const openFeedback = new Set();
+  const openSubmissions = new Set();
   const pending = item => ["queued", "awaiting-human", "revising"].includes(item.state);
   const label = (tag, value, className) => {
     const node = doc.createElement(tag);
@@ -28,6 +29,42 @@
     if (className) node.className = className;
     return node;
   };
+  function submissionCopyControls(item) {
+    const wrapper = label("div", "", "note-identifiers");
+    const feedback = label("small", "", "admission-copy-status");
+    feedback.setAttribute("role", "status");
+    const fallback = doc.createElement("textarea");
+    fallback.className = "admission-copy-fallback";
+    fallback.readOnly = true;
+    fallback.hidden = true;
+    fallback.setAttribute("aria-label", "Manual copy text");
+    for (const [kind, value, title] of [
+      ["id", item.id, "Copy full submission ID"],
+      ["reference", "Human Review submission: " + item.id + "\nProject: " + item.scope, "Copy project-scoped submission reference"],
+    ]) {
+      const button = label("button", kind === "id" ? "⧉ ID" : "⧉ Ref", "note-copy note-copy-" + kind);
+      button.type = "button";
+      button.title = title;
+      button.setAttribute("aria-label", title);
+      button.addEventListener("click", async () => {
+        try {
+          await navigator.clipboard.writeText(value);
+          fallback.hidden = true;
+          feedback.textContent = kind === "id" ? "Submission ID copied" : "Submission reference copied";
+        } catch {
+          feedback.textContent = "Clipboard denied. Copy the selected text manually.";
+          fallback.hidden = false;
+          fallback.value = value;
+          fallback.focus();
+          fallback.select();
+        }
+      });
+      wrapper.append(button);
+    }
+    wrapper.append(feedback, fallback);
+    return wrapper;
+  }
+
   async function request(url, method = "GET", data) {
     const response = await fetch(url, { method, cache: "no-store",
       headers: { "x-human-review-token": doc.body.dataset.token,
@@ -112,14 +149,22 @@
     const nextSignature = JSON.stringify(matches);
     if (nextSignature === signature) return;
     signature = nextSignature;
+    for (const card of list.querySelectorAll(".admission-card")) {
+      if (card.open) openSubmissions.add(card.dataset.expansionKey);
+      else openSubmissions.delete(card.dataset.expansionKey);
+    }
     list.replaceChildren();
     if (!matches.length) list.append(label("p", widget ? "No submissions need your decision." : "No matching submissions.", "empty"));
     for (const item of matches.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))) {
-      const article = doc.createElement("article");
-      article.className = "admission-card";
-      const header = doc.createElement("header");
+      const card = doc.createElement("details");
+      card.className = "admission-card";
+      card.dataset.expansionKey = JSON.stringify([item.id, item.revision, item.state]);
+      card.open = openSubmissions.has(card.dataset.expansionKey);
+      const summary = doc.createElement("summary");
+      summary.className = "admission-card-summary";
+      const header = doc.createElement("span");
       header.className = "admission-card-header";
-      const meta = doc.createElement("div");
+      const meta = doc.createElement("span");
       meta.className = "admission-meta";
       const project = label("strong", item.scope.split(/[\\/]/).filter(Boolean).at(-1) || item.scope, "admission-project");
       project.title = item.scope;
@@ -128,16 +173,21 @@
       meta.append(project, state);
       const lines = item.text.trim().split("\n");
       const title = lines[0].replace(/^#{1,6}\s+/, "").trim();
-      header.append(meta, label("h2", item.message?.title || title, "admission-title"));
+      header.append(meta, label("span", item.message?.title || title, "admission-title"));
       const kind = ({ note: "Note", edit: "Edit", report: "Issue report", message: "Agent message" })[item.kind || "note"] || item.kind;
       header.append(label("small", kind + " · Revision " + item.revision, "admission-kind"));
+      summary.append(header);
+      card.append(summary);
+      const article = doc.createElement("div");
+      article.className = "admission-card-content";
+      const identifiers = doc.createElement("div");
       for (const [name, id] of [["Submission ID", item.id], ["Note ID", item.noteId], ["Source ID", item.sourceId], ["Handoff ID", item.handoffId], ["Thread ID", item.message?.threadId], ["Request ID", item.message?.requestId]]) {
         if (!id || (name === "Note ID" && id === item.id)) continue;
         const field = label("small", name + ": ", "record-identifier");
         field.append(label("code", id));
-        header.append(field);
+        identifiers.append(field);
       }
-      article.append(header);
+      article.append(identifiers, submissionCopyControls(item));
       const body = (item.message?.title && item.message.title !== title ? lines : lines.slice(1)).join("\n").trim();
       if (body) article.append(label("p", body, "admission-text"));
       if (item.reviewSkipped) article.append(label("p", "AI reviewer disabled — manual decision required.", "admission-review-summary"));
@@ -206,7 +256,8 @@
         }
         article.append(feedbackDisclosure, actions);
       }
-      list.append(article);
+      card.append(article);
+      list.append(card);
     }
   }
   async function refresh() {

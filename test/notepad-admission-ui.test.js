@@ -45,7 +45,17 @@ test("review UI approves real queued data and saves persistent preferences", asy
   await waitFor(() => doc.querySelector(".admission-actions button"));
   assert.equal(doc.getElementById("admission-count").textContent, "1");
   assert.match(doc.querySelector(".admission-card").textContent, /Verify original request/);
-  assert.equal(doc.querySelector(".admission-card .record-identifier code")?.textContent, submission.id);
+  const card = doc.querySelector(".admission-card");
+  assert.equal(card.tagName, "DETAILS");
+  assert.equal(card.open, false);
+  assert.match(card.querySelector("summary").textContent, /Verify deployment approval/);
+  assert.equal(card.querySelector("summary .record-identifier"), null);
+  assert.equal(card.querySelector("summary .admission-actions"), null);
+  card.querySelector("summary").click();
+  assert.equal(card.open, true);
+  assert.equal(card.querySelector(".record-identifier code")?.textContent, submission.id);
+  await win.hrAdmission.refresh();
+  assert.equal(doc.querySelector(".admission-card").open, true);
   const search = doc.getElementById("admission-search");
   for (const [query, expected] of [["  " + submission.id.toUpperCase() + "  ", 1], [submission.id.slice(0, 8), 1], ["ui-admission", 1], ["deployment", 1], ["no-match-xyz", 0]]) {
     search.value = query;
@@ -54,6 +64,7 @@ test("review UI approves real queued data and saves persistent preferences", asy
   }
   search.value = submission.id;
   search.dispatchEvent(new win.Event("input"));
+  assert.equal(doc.querySelector(".admission-card").open, true);
   doc.querySelector(".admission-actions button").click();
   await waitFor(() => doc.getElementById("admission-count").textContent === "0");
   assert.equal((await (await request("GET", endpoint)).json()).notes.length, 1);
@@ -62,6 +73,7 @@ test("review UI approves real queued data and saves persistent preferences", asy
   filter.value = "history";
   filter.dispatchEvent(new win.Event("change"));
   assert.equal(doc.querySelectorAll(".admission-card").length, 1);
+  assert.equal(doc.querySelector(".admission-card").open, false);
   const form = doc.getElementById("admission-settings");
   form.elements.visibility.value = "tray";
   form.elements.visibility.dispatchEvent(new win.Event("input", { bubbles: true }));
@@ -253,7 +265,10 @@ test("widget prioritizes project, title and decision state without repeating the
   const card = doc.querySelector(".admission-card");
   assert.equal(card.querySelector(".admission-project").textContent, "abpt");
   assert.equal(card.querySelector(".admission-project").title, "/projects/abpt");
-  assert.equal(card.querySelector("h2").textContent, "Choose deployment target");
+  assert.equal(card.querySelector("summary .admission-title").textContent, "Choose deployment target");
+  assert.equal(card.open, false);
+  card.querySelector("summary").click();
+  assert.equal(card.open, true);
   assert.equal(card.querySelector(".admission-state").textContent, "Needs decision");
   assert.equal(card.querySelector(".admission-text").textContent, "Compare the two supported targets.");
   const disclosure = card.querySelector(".admission-feedback");
@@ -264,10 +279,66 @@ test("widget prioritizes project, title and decision state without repeating the
   feedback.value = "Please clarify the alternative.";
   feedback.dispatchEvent(new win.Event("input"));
   assert.equal(feedback.value, "Please clarify the alternative.");
+  card.querySelector("summary").click();
+  assert.equal(card.open, false);
+  card.querySelector("summary").click();
+  assert.equal(card.open, true);
+  assert.equal(feedback.value, "Please clarify the alternative.");
 
   win.hrWidgetExpanded(true);
   assert.equal(doc.getElementById("widget-toggle").hidden, true);
   assert.equal(doc.getElementById("widget-pending-summary").textContent, "1 awaiting review");
   win.hrWidgetExpanded(false);
   assert.equal(doc.getElementById("widget-toggle").hidden, false);
+});
+
+test("submission disclosures preserve expansion, drafts, and copy exact IDs and references", async t => {
+  const dom = new JSDOM(html, { url: "http://localhost/notepad/test?route=admission", runScripts: "outside-only" });
+  t.after(() => dom.window.close());
+  const win = dom.window;
+  const doc = win.document;
+  const makeSubmission = (id, revision = 1) => ({
+    id, scope: "/projects/demo", text: "Review " + id, revision,
+    state: "awaiting-human", updatedAt: "2026-12-02T00:00:00Z",
+  });
+  let submissions = [makeSubmission("first"), makeSubmission("second")];
+  const copied = [];
+  let denied = false;
+  Object.defineProperty(win.navigator, "clipboard", { value: { writeText: async value => {
+    if (denied) throw new Error("Denied");
+    copied.push(value);
+  } } });
+  win.setInterval = () => 0;
+  win.fetch = async () => ({ ok: true, json: async () => ({ submissions, settings: {} }) });
+  win.eval(script);
+  const cards = () => [...doc.querySelectorAll(".admission-card")];
+  await waitFor(() => cards().length === 2);
+  assert.ok(cards().every(card => !card.open));
+  cards()[0].querySelector("summary").click();
+  assert.equal(cards()[1].open, false);
+  assert.equal(cards()[0].querySelector("summary .note-copy"), null);
+  cards()[0].querySelector(".note-copy-id").click();
+  await waitFor(() => copied.length === 1);
+  cards()[0].querySelector(".note-copy-reference").click();
+  await waitFor(() => copied.length === 2);
+  assert.deepEqual(copied, ["first", "Human Review submission: first\nProject: /projects/demo"]);
+  denied = true;
+  cards()[0].querySelector(".note-copy-id").click();
+  await waitFor(() => cards()[0].querySelector(".admission-copy-status").textContent.includes("denied"));
+  assert.equal(copied.length, 2);
+  const fallback = cards()[0].querySelector(".admission-copy-fallback");
+  assert.equal(fallback.hidden, false);
+  assert.equal(fallback.value, "first");
+  const feedback = cards()[0].querySelector(".admission-feedback textarea");
+  feedback.value = "Keep this draft";
+  feedback.dispatchEvent(new win.Event("input"));
+  submissions = [...submissions, makeSubmission("third")];
+  await win.hrAdmission.refresh();
+  assert.deepEqual(cards().map(card => card.open), [true, false, false]);
+  assert.equal(cards()[0].querySelector(".admission-feedback textarea").value, "Keep this draft");
+  cards()[1].querySelector("summary").click();
+  cards()[0].querySelector("summary").click();
+  submissions = [makeSubmission("first", 2), ...submissions.slice(1)];
+  await win.hrAdmission.refresh();
+  assert.deepEqual(cards().map(card => card.open), [false, true, false]);
 });

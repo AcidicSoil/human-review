@@ -757,10 +757,16 @@ footer { border-top: 1px solid var(--pn-line); padding-top: 11px; display: flex;
 #workspace-note-grouping { inline-size: auto; }
 
 #admission-list { display: grid; gap: 12px; max-width: 780px; }
-.admission-card { display: grid; gap: 12px; padding: 16px; border: 1px solid var(--pn-line); border-radius: var(--radius); background: var(--pn-surface); min-inline-size: 0; }
+.admission-card { padding: 0; border: 1px solid var(--pn-line); border-radius: var(--radius); background: var(--pn-surface); min-inline-size: 0; }
 .admission-card p { margin: 0; overflow-wrap: anywhere; }
 .admission-card small { color: var(--pn-quiet); overflow-wrap: anywhere; }
-.admission-card-header { display: grid; gap: 5px; min-inline-size: 0; }
+.admission-card-header { display: grid; gap: 5px; min-inline-size: 0; flex: 1; }
+.admission-card-summary { display: flex; align-items: flex-start; gap: 10px; padding: 16px; cursor: pointer; list-style: none; }
+.admission-card-summary::-webkit-details-marker { display: none; }
+.admission-card-summary::before { content: "›"; color: var(--pn-quiet); font-size: 18px; line-height: 1; flex: none; }
+.admission-card[open] > .admission-card-summary::before { content: "⌄"; }
+.admission-card-summary:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; border-radius: var(--radius); }
+.admission-card-content { display: grid; gap: 12px; padding: 0 16px 16px; min-inline-size: 0; }
 .admission-meta { display: flex; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; gap: 4px 10px; }
 .admission-project { font-size: var(--pn-type-body); font-weight: var(--pn-weight-strong); color: var(--pn-text); overflow-wrap: anywhere; }
 .admission-state { font-size: var(--pn-type-meta); color: var(--pn-quiet); font-weight: var(--pn-weight-medium); }
@@ -823,7 +829,8 @@ body[data-widget] {
 #widget-minimize { width: 34px; padding: 0; font-size: 20px; }
 #widget-panel .admission-actions { gap: 8px; }
 #widget-panel .admission-actions button { flex: 1 1 auto; min-block-size: 36px; }
-#widget-panel .admission-card { padding: 12px; gap: 10px; }
+#widget-panel .admission-card-summary { padding: 12px; }
+#widget-panel .admission-card-content { padding: 0 12px 12px; gap: 10px; }
 #widget-panel .admission-card textarea { background: var(--pn-bg); }
 
 
@@ -924,3 +931,7 @@ body[data-widget] {
 .record-identifier { display: block; min-inline-size: 0; font-size: 12px; color: var(--pn-quiet); overflow-wrap: anywhere; }
 .record-identifier code { font: 11px/1.5 ui-monospace, monospace; color: var(--pn-text); user-select: text; overflow-wrap: anywhere; }
 #artifact-identifiers { display: flex; flex-wrap: wrap; gap: 4px 16px; padding: 6px 14px; border-block-end: 1px solid var(--pn-line); }
+
+.admission-card .note-copy { min-block-size: 24px; }
+.admission-copy-fallback { inline-size: 100%; }
+.admission-copy-fallback[hidden] { display: none; }
