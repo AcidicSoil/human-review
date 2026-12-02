@@ -1,0 +1,22 @@
+# Targeted checks only; exhaustive tests remain in CI.
+pre-push:
+  parallel: false
+  jobs:
+    - name: changed-js-lint
+      glob: "*.{js,mjs,cjs,jsx,ts,tsx}"
+      exclude: "src/plate-review/client.bundle.js"
+      run: pnpm exec oxlint {push_files}
+    - name: admission-tests
+      glob:
+        - "src/notepad/admission/**"
+        - "src/notepad/routes.js"
+        - "test/notepad-*.test.js"
+      run: node --test test/notepad-system-one.test.js test/notepad-reviewer-provider.test.js test/notepad-admission.test.js test/notepad-admission-ui.test.js
+    - name: package-build
+      glob:
+        - "package.json"
+        - "pnpm-lock.yaml"
+        - "src/plate-review/**"
+        - "scripts/build-plate-review.mjs"
+        - "scripts/sync-plugin-skill.mjs"
+      run: pnpm run build

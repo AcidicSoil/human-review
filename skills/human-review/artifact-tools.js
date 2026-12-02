@@ -81,7 +81,7 @@
     return items.map((item, index) => {
       const nested = [];
       const primary = [];
-      for (const child of [...item.childNodes]) {
+      for (const child of item.childNodes) {
         if (child.nodeType === Node.ELEMENT_NODE && (child.tagName === "UL" || child.tagName === "OL")) {
           nested.push(listMarkdown(child, depth + 1));
         } else {

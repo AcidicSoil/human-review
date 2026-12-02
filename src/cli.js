@@ -79,7 +79,7 @@ function request(server, options, body) {
         host: "127.0.0.1",
         port,
         ...options,
-        headers: { ...(token ? { "x-human-review-token": token } : {}), ...(options.headers || {}) },
+        headers: { ...(token ? { "x-human-review-token": token } : {}), ...options.headers },
       },
       (res) => {
         let raw = "";

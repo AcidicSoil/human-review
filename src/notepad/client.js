@@ -78,6 +78,7 @@ let workspaceReadFailed = false;
 let reviewsLoading = false;
 let workspaceSavedViews = [];
 const workspaceRows = new Map();
+const recordGroupExpansion = new Map();
 let projectScopeOpen = false;
 let projectScopePending = null;
 let projectScopeRosterSignature = "";
@@ -93,8 +94,8 @@ if (projectScopeNative) projectScopePanel.setAttribute("popover", "manual");
 
 const workspace = document.querySelector(".hud");
 const projectsToggle = document.getElementById("projects-toggle");
-let projectsCollapsed = false;
-if (window.matchMedia?.("(max-width: 900px)").matches) workspace.classList.add("sidebar-collapsed");
+let projectsCollapsed = true;
+workspace.classList.add("sidebar-collapsed");
 const workspaceLinks = [...document.querySelectorAll("[data-route]")];
 const settingsLinks = [...document.querySelectorAll("[data-settings-view]")];
 const settingsInputs = [...document.querySelectorAll("[data-pref]")];
@@ -115,8 +116,8 @@ function routeDefaults(value) {
   return { kind: routeKinds[value] || "all", query: "", status: "all",
     group: value === "notepad" ? "group" : value === "workspace" ? "project" : "status", sort: value === "workspace" ? "oldest" : "newest" };
 }
+workspaceInspectorOpen = !preferences.startCollapsed;
 if (isAggregateRoute(initialRoute) && initialRoute !== "workspace") {
-  workspaceInspectorOpen = !preferences.startCollapsed;
   for (const [key, value] of Object.entries(routeDefaults(initialRoute))) document.getElementById("workspace-" + key).value = value;
 }
 
@@ -373,7 +374,7 @@ function renderProjectRoster() {
 function visibleNotebookRecords() {
   const query = noteQuery.value.trim().toLowerCase();
   return (view === "inbox" ? reports : notes.filter(note => filter === "all" || note.status === filter))
-    .filter(note => !query || note.text.toLowerCase().includes(query));
+    .filter(note => !query || note.text.toLowerCase().includes(query) || note.id.toLowerCase().includes(query));
 }
 
 function switchScope(next, nextFilter = "pending", nextView = "notes") {
@@ -927,7 +928,7 @@ function render() {
   }
   capture.hidden = inbox;
   newNoteButton.hidden = inbox;
-  noteQuery.placeholder = inbox ? "Search issue reports…" : "Search notes…";
+  noteQuery.placeholder = inbox ? "Search issue reports or IDs…" : "Search notes or IDs…";
   filterBar.hidden = inbox;
   sendRow.hidden = inbox;
   reportPanel.hidden = inbox || !reportingNoteId;
@@ -1302,7 +1303,7 @@ async function observeWindow(viewedScope, signal) {
           }
         }
       }
-    } catch (error) {
+    } catch {
       if (signal.aborted) return;
     }
     if (!signal.aborted) await new Promise(resolve => setTimeout(resolve, 600));
@@ -1384,7 +1385,7 @@ function renderWorkspace() {
   reportView.value = route === "reports" ? "reports" : "inbox";
   document.getElementById("workspace-capture").hidden = !["workspace", "notepad", "tasks"].includes(route);
   for (const id of ["workspace-note-group-tools", "workspace-assign-group"]) document.getElementById(id).hidden = !["workspace","notepad","tasks"].includes(route);
-  document.getElementById("workspace-query").placeholder = "Search " + ({"needs-you":"requests", inbox:"issue reports", reports:"reports", handoffs:"handoffs", tasks:"notes", workspace:"records"}[route] || "notes") + "…";
+  document.getElementById("workspace-query").placeholder = "Search " + ({"needs-you":"requests", inbox:"issue reports", reports:"reports", handoffs:"handoffs", tasks:"notes", workspace:"records"}[route] || "notes") + " or IDs…";
   for (const key of ["workspace", "notes", "reviews", "admission", "conversations", "artifacts", "settings"]) {
     document.getElementById(key + "-page").hidden = key !== (aggregate ? "workspace" : route);
   }
@@ -1606,7 +1607,8 @@ function projectScopeSetPending(ids) {
 }
 function projectScopeToggle(owner, checked) {
   const ids = new Set(projectScopePending);
-  checked ? ids.add(owner) : ids.delete(owner);
+  if (checked) ids.add(owner);
+  else ids.delete(owner);
   projectScopeSetPending(ids);
 }
 function projectScopeClear() {
@@ -1816,7 +1818,7 @@ function aggregateRecords(project) {
       && (route !== "inbox" || record.kind === "reports")
       && (kind === "all" || kind === record.kind || (kind === "reports" && !!record.item.bugReport))
       && (status === "all" || status === state)
-      && (!query || [record.owner, aggregateRecordLabel(record), record.item.text || "", project.groups?.find(group => group.id === record.item.groupId)?.name || ""].join(" ").toLowerCase().includes(query));
+      && (!query || [record.item.id, record.owner, aggregateRecordLabel(record), record.item.text || "", project.groups?.find(group => group.id === record.item.groupId)?.name || ""].join(" ").toLowerCase().includes(query));
   });
 }
 
@@ -1848,8 +1850,22 @@ function groupedNoteSections(records) {
   return result;
 }
 
+function configureRecordBand(section, band, key, searching) {
+  const setExpanded = expanded => {
+    section.classList.toggle("group-collapsed", !expanded);
+    band.setAttribute("aria-expanded", String(expanded));
+  };
+  setExpanded(recordGroupExpansion.get(key) ?? searching);
+  band.onclick = () => {
+    const expanded = section.classList.contains("group-collapsed");
+    recordGroupExpansion.set(key, expanded);
+    setExpanded(expanded);
+  };
+}
+
 function renderAggregateRecords() {
   const result = document.getElementById("workspace-results");
+  const searching = Boolean(document.getElementById("workspace-query").value.trim());
   const all = workspaceProjects
     .filter(project => workspaceSelectedScopes === null || workspaceSelectedScopes.has(project.scope))
     .flatMap(aggregateRecords);
@@ -1882,10 +1898,10 @@ function renderAggregateRecords() {
     section.dataset.group = group.owner;
     if (!section.firstChild) {
       const band = aggregateElement("button", undefined, "record-band");
-      band.type = "button"; band.setAttribute("aria-expanded", "true");
-      band.addEventListener("click", () => { const collapsed = section.classList.toggle("group-collapsed"); band.setAttribute("aria-expanded", String(!collapsed)); });
+      band.type = "button";
       section.append(band);
     }
+    configureRecordBand(section, section.firstChild, JSON.stringify([route, grouping, group.owner, searching]), searching);
     const label = grouping === "group"
       ? [workspaceWholeOwner() ? "" : aggregateScopeLabel(group.project), group.label].filter(Boolean).join(" · ")
       : grouping === "attention" ? attentionLabels[group.owner] : grouping === "project" ? aggregateScopeLabel(group.owner) : grouping === "status" ? ({pending:"Pending",sent:"Sent to agent",done:"Completed"}[group.owner]) : group.owner;
@@ -2885,7 +2901,7 @@ let reviewRecords = [];
 let inspectedReview = null;
 const reviewStatusLabels = { open: "Open", "feedback-waiting": "Feedback waiting", idle: "Idle" };
 function reviewTitle(review) {
-  return review.target.split(/[\/]/).filter(Boolean).at(-1) || review.target;
+  return review.target.split("/").filter(Boolean).at(-1) || review.target;
 }
 function reviewAction(review) {
   if (review.activePath) return reviewLink(review.activePath, "Open native editor");
@@ -2938,8 +2954,8 @@ function renderReviewRows() {
     if (!records.length) continue;
     const section = aggregateElement("section");
     const band = aggregateElement("button", reviewStatusLabels[state] + "  " + records.length, "record-band");
-    band.type = "button"; band.setAttribute("aria-expanded", "true");
-    band.addEventListener("click", () => band.setAttribute("aria-expanded", String(!section.classList.toggle("group-collapsed"))));
+    band.type = "button";
+    configureRecordBand(section, band, JSON.stringify(["reviews", state, Boolean(query)]), Boolean(query));
     section.append(band);
     for (const review of records) {
       const row = aggregateElement("div", undefined, "workspace-aggregate-row review-row");

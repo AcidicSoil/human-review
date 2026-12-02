@@ -1,0 +1,94 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": [
+    "import",
+    "jsx-a11y",
+    "oxc",
+    "promise",
+    "react",
+    "typescript",
+    "unicorn",
+    "vitest"
+  ],
+  "env": {
+    "browser": true,
+    "node": true,
+    "es2024": true
+  },
+  "categories": {
+    "correctness": "error",
+    "perf": "warn",
+    "suspicious": "warn"
+  },
+  "rules": {
+    "eslint/no-unused-vars": [
+      "error",
+      {
+        "argsIgnorePattern": "^_",
+        "varsIgnorePattern": "^_"
+      }
+    ],
+    "typescript/consistent-type-imports": [
+      "error",
+      {
+        "prefer": "type-imports",
+        "fixStyle": "separate-type-imports"
+      }
+    ],
+    "typescript/no-explicit-any": "error",
+    "react/rules-of-hooks": "error",
+    "react/exhaustive-deps": "warn",
+    "react/only-export-components": [
+      "warn",
+      {
+        "allowConstantExport": true
+      }
+    ],
+    "react/jsx-key": "error",
+    "react/no-array-index-key": "warn",
+    "react/react-in-jsx-scope": "off",
+    "import/no-unassigned-import": "off",
+    "unicorn/prefer-node-protocol": "error",
+    "jsx-a11y/prefer-tag-over-role": "off",
+    "import/no-named-as-default-member": "off"
+  },
+  "ignorePatterns": [
+    "node_modules/**",
+    "src/plate-review/client.bundle.js",
+    "skills/human-review/*.js",
+    "skills/human-review/*.mjs",
+    ".next/**",
+    "dist/**",
+    "build/**",
+    "coverage/**",
+    ".stackforge/**",
+    ".repowise/**",
+    "playwright-report/**",
+    "test-results/**",
+    ".lighthouseci/**",
+    ".claude/skills/**",
+    ".agents/skills/**",
+    "next-env.d.ts",
+    ".git/",
+    ".worktrees/",
+    ".archived/",
+    ".repowise/",
+    ".design/",
+    ".tools/",
+    ".stackforge/",
+    ".venv/",
+    "venv/",
+    "node_modules/",
+    "vendor/",
+    "dist/",
+    "build/",
+    "coverage/",
+    "target/",
+    ".next/",
+    "__pycache__/",
+    ".pytest_cache/",
+    ".ruff_cache/",
+    ".project-preferences.json",
+    "src/components/ui/**"
+  ]
+}

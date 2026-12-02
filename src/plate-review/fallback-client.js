@@ -22,7 +22,7 @@
 
     const groups = [];
     let current = null;
-    for (const node of [...root.childNodes]) {
+    for (const node of root.childNodes) {
       if (node.nodeType === Node.ELEMENT_NODE && /^(H1|H2)$/.test(node.tagName)) {
         const label = node.textContent.trim();
         current = { id: slug(label, `section-${groups.length + 1}`), label, actions: [], nodes: [] };

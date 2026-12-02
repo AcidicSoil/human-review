@@ -1,0 +1,22 @@
+{
+  "project_name": "human-review",
+  "target_dir": "/home/user/tools/human-review",
+  "variant": "setup",
+  "package_manager": "none",
+  "git": {
+    "mode": "none"
+  },
+  "skills": {
+    "mode": "none"
+  },
+  "validation": {
+    "profile": "none"
+  },
+  "artifacts": {
+    "root": "/home/user/tools/human-review/.stackforge"
+  },
+  "generator": {
+    "version": "0.1.0",
+    "catalog_version": "setup-v1"
+  }
+}

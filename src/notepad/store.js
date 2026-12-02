@@ -205,7 +205,7 @@ export class NotepadStore {
     if (action === "assign" || action === "remove") {
       this.scopes[scope] = this.list(scope).map(note => {
         if (!(action === "assign" ? ids.has(note.id) : note.groupId === groupId)) return note;
-        const { groupId: old, ...rest } = note;
+        const { groupId: _old, ...rest } = note;
         return action === "assign" && group ? { ...rest, groupId: group.id } : rest;
       });
     }
@@ -278,7 +278,7 @@ export class NotepadStore {
     if (scope === destination) throw new TypeError("Choose another project notebook.");
     if (!this.notebooks.has(destination)) throw new TypeError("Unknown destination notebook.");
     if (all && noteIds !== undefined) throw new TypeError("Move all does not accept selected note IDs.");
-    const moved = (all ? this.list(scope) : this.selectedNotes(scope, noteIds)).map(({ groupId, ...note }) => note);
+    const moved = (all ? this.list(scope) : this.selectedNotes(scope, noteIds)).map(({ groupId: _groupId, ...note }) => note);
     if (!moved.length) throw new TypeError("No notes to move.");
     if (expectedNoteIds !== undefined && (!all || !Array.isArray(expectedNoteIds) ||
         expectedNoteIds.length !== moved.length || new Set(expectedNoteIds).size !== moved.length ||

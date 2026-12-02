@@ -391,7 +391,7 @@ export class Store {
         row.updatedAt = Date.now();
         return;
       }
-      page.edits.push({ label, kind, before, after, before_html: beforeHtml, after_html: afterHtml, ...(extra || {}), at: Date.now(), updatedAt: Date.now() });
+      page.edits.push({ label, kind, before, after, before_html: beforeHtml, after_html: afterHtml, ...extra, at: Date.now(), updatedAt: Date.now() });
     });
   }
 

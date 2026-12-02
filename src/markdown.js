@@ -65,6 +65,7 @@ const escapeHtml = (value) =>
 
 function safeUrl(value, { image = false } = {}) {
   const url = String(value || "").trim();
+  // oxlint-disable-next-line eslint/no-control-regex -- Strip control characters to detect obfuscated schemes.
   const probe = url.replace(/[\u0000-\u0020\u007f]+/g, "");
   const match = /^([a-z][a-z0-9+.-]*):/i.exec(probe);
   if (!match) return url;

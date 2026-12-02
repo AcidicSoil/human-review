@@ -1,4 +1,4 @@
-import {mkdtemp, writeFile, rm, readFile} from 'node:fs/promises';
+import {mkdtemp, writeFile, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {execFile} from 'node:child_process';

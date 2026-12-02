@@ -201,8 +201,9 @@ function CommentCard({ comment }) {
   );
 }
 
-function CommentComposer({ onSubmit, placeholder = "Add comment…", autoFocus = false }) {
+function CommentComposer({ onSubmit, placeholder = "Add comment…", focusOnMount = false }) {
   const [text, setText] = React.useState("");
+  const focusComposer = React.useCallback(node => { if (focusOnMount && node) node.focus(); }, [focusOnMount]);
   const submit = () => {
     const value = text.trim();
     if (!value) return;
@@ -212,7 +213,7 @@ function CommentComposer({ onSubmit, placeholder = "Add comment…", autoFocus =
   return (
     <div className="hr-comment-compose" contentEditable={false}>
       <textarea
-        autoFocus={autoFocus}
+        ref={focusComposer}
         value={text}
         placeholder={placeholder}
         onChange={(event) => setText(event.target.value)}
@@ -319,7 +320,7 @@ function BlockDiscussion(_pluginProps) {
         {visible && draftActive && commentingHere && (
           <div className="hr-thread" contentEditable={false}>
             <div className="hr-thread-head"><strong>New comment</strong></div>
-            <CommentComposer autoFocus onSubmit={createFirstComment} />
+            <CommentComposer focusOnMount onSubmit={createFirstComment} />
           </div>
         )}
         {visible && !draftActive && active && <DiscussionThread discussion={active} editor={editor} />}
@@ -420,7 +421,7 @@ function sourceSections(sourceHtml) {
     groups.push(current);
   };
 
-  for (const node of [...root.childNodes]) {
+  for (const node of root.childNodes) {
     if (node.nodeType === Node.ELEMENT_NODE && /^(H1|H2)$/.test(node.tagName)) start(node.textContent.trim());
     if (!current) start("Overview");
     current.nodes.push(node.cloneNode(true));

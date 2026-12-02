@@ -39,6 +39,18 @@ test("inbox shows real decisions, question navigator, attachments, and sends ans
   win.eval(script);
   await wait(()=>doc.querySelector(".conversation-row"));
   assert.match(doc.getElementById("conversation-list").textContent,/Waiting on you/);
+  const group = doc.querySelector(".conversation-group");
+  assert.equal(group.open, false);
+  group.querySelector("summary").click();
+  assert.equal(group.open, true);
+  const row = doc.querySelector(".conversation-row");
+  assert.equal(row.querySelector(".conversation-project").textContent, "project");
+  assert.equal(row.querySelector(".conversation-project").title, owner);
+  assert.equal(row.querySelector(".conversation-agent").textContent, "Codex");
+  assert.equal(row.querySelector(".conversation-subject").textContent, "Reader design");
+  assert.equal(row.querySelector(".conversation-excerpt").textContent, "Choose a reader");
+  assert.equal(row.querySelector("time").dateTime.length > 0, true);
+
   doc.querySelector(".conversation-row").click();
   await wait(()=>doc.querySelector(".conversation-question"));
   assert.equal(doc.getElementById("conversation-question-count").textContent,"2 open questions");

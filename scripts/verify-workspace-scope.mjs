@@ -27,7 +27,7 @@ try{
  ws=new WebSocket(targets.find(t=>t.type==='page').webSocketDebuggerUrl);
  await new Promise((resolve,reject)=>{ws.onopen=resolve;ws.onerror=reject});
  let seq=0;const pending=new Map(),errors=[];
- ws.onmessage=e=>{const m=JSON.parse(e.data);if(m.id){const p=pending.get(m.id);pending.delete(m.id);m.error?p.reject(Error(m.error.message)):p.resolve(m.result)}else if(m.method==='Runtime.exceptionThrown'||m.method==='Log.entryAdded'&&m.params.entry.level==='error')errors.push(m.params)};
+ ws.onmessage=e=>{const m=JSON.parse(e.data);if(m.id){const p=pending.get(m.id);pending.delete(m.id);if(m.error)p.reject(Error(m.error.message));else p.resolve(m.result)}else if(m.method==='Runtime.exceptionThrown'||m.method==='Log.entryAdded'&&m.params.entry.level==='error')errors.push(m.params)};
  const c=(method,params={})=>new Promise((resolve,reject)=>{const id=++seq;pending.set(id,{resolve,reject});ws.send(JSON.stringify({id,method,params}))});
  const ev=async expression=>{const r=await c('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.text);return r.result.value};
  const click=async sel=>{const [x,y]=await ev('(()=>{const e=document.querySelector('+JSON.stringify(sel)+');e.scrollIntoView({block:"center"});const r=e.getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]})()');await c('Input.dispatchMouseEvent',{type:'mousePressed',x,y,button:'left',clickCount:1});await c('Input.dispatchMouseEvent',{type:'mouseReleased',x,y,button:'left',clickCount:1})};
@@ -80,7 +80,7 @@ try{
    });
    await run('T4 hidden record selection and filters survive',async()=>{
      await reset();await click('#workspace-query');await c('Input.insertText',{text:'Review'});
-     const owner='/projects/abpt';const k=await ev('[...document.querySelectorAll("[data-workspace-select]")].find(e=>JSON.parse(e.dataset.workspaceSelect)[0]==="/projects/abpt").dataset.workspaceSelect');
+     const k=await ev('[...document.querySelectorAll("[data-workspace-select]")].find(e=>JSON.parse(e.dataset.workspaceSelect)[0]==="/projects/abpt").dataset.workspaceSelect');
      await click('[data-workspace-select='+JSON.stringify(k)+']');await click('[data-workspace-record='+JSON.stringify(k)+']');const before=await state();assert.equal(before.inspected,k);assert.match(before.ledger,/1 selected/);
      await open();await c('Input.insertText',{text:'/work/human-review'});await click(sel('only','/work/human-review'));const hidden=await state();assert.match(hidden.ledger,/1 hidden/);assert.deepEqual(hidden.filter,before.filter);assert.equal(hidden.owner,before.owner);await reset();const after=await state();assert.match(after.ledger,/1 selected/);assert.equal(await ev('document.querySelector('+JSON.stringify('[data-workspace-select='+JSON.stringify(k)+']')+').checked'),true);assert.deepEqual(after.filter,before.filter);assert.equal(after.owner,before.owner);r.observations.context={before,hidden,after,originalInspectionRestored:after.inspected===k};assert.equal(after.inspected,k,'committed scope round trip restores inspection');
    });

@@ -13,9 +13,9 @@
   <link rel="stylesheet" href="/notepad-artifacts.css">
 </head>
 <body data-token="__TOKEN__" data-decision-token="__DECISION_TOKEN__">
-  <main class="hud">
+  <main class="hud sidebar-collapsed">
     <aside id="workspace-sidebar" class="workspace-sidebar" aria-label="Workspace">
-      <div class="workspace-brand"><button id="sidebar-brand-toggle" class="brand-mark" data-sidebar-toggle type="button" aria-label="Collapse sidebar" aria-controls="workspace-sidebar" aria-expanded="true" title="Collapse sidebar"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg></button>
+      <div class="workspace-brand"><button id="sidebar-brand-toggle" class="brand-mark" data-sidebar-toggle type="button" aria-label="Expand sidebar" aria-controls="workspace-sidebar" aria-expanded="false" title="Expand sidebar"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg></button>
         <div><strong>Human Review</strong><small>Project workspace</small></div></div>
       <label class="sr-only" for="project-notebooks">Project notebook</label>
       <select id="project-notebooks" class="project-picker" title="Switch project notebook"></select>
@@ -32,8 +32,8 @@
 
       </nav>
       <section id="conversation-agents" hidden aria-label="Agent conversations"><h2 class="project-list-heading">Agents</h2><nav id="conversation-agent-shortcuts" aria-label="Recent agent conversations"></nav></section>
-      <button id="projects-toggle" class="project-list-heading" type="button" aria-expanded="true" aria-controls="notebook-project-list"><span>Projects</span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
-      <nav id="notebook-project-list" aria-label="Project notebooks"></nav>
+      <button id="projects-toggle" class="project-list-heading" type="button" aria-expanded="false" aria-controls="notebook-project-list"><span>Projects</span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+      <nav id="notebook-project-list" hidden aria-label="Project notebooks"></nav>
       <div class="workspace-sidebar-caption"><button class="workspace-link" data-route="settings" type="button" aria-label="Settings" title="Settings"><span aria-hidden="true">⚙</span><span class="nav-label">Settings</span></button></div>
       <div id="sidebar-resize" class="pane-resizer" data-resize="sidebar" role="separator" tabindex="0" aria-label="Resize sidebar" aria-controls="workspace-sidebar" aria-orientation="vertical" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50"></div>
     </aside>
@@ -63,12 +63,12 @@
       <section id="workspace-page" class="workspace-page" aria-labelledby="workspace-title" hidden>
         <section id="workspace-record-list" class="workspace-aggregate-list" aria-label="Records">
           <header class="workspace-aggregate-heading">
-            <button id="workspace-sidebar-toggle" data-sidebar-toggle aria-controls="workspace-sidebar" class="detail-close" type="button" aria-label="Toggle sidebar" aria-expanded="true">▥</button>
+            <button id="workspace-sidebar-toggle" data-sidebar-toggle aria-controls="workspace-sidebar" class="detail-close" type="button" aria-label="Toggle sidebar" aria-expanded="false">▥</button>
             <h1 id="workspace-title">Notepad</h1><span id="workspace-scope-path"></span>
             <button id="workspace-capture" class="primary" type="button">＋ New note</button>
           </header>
         <div class="workspace-aggregate-filters">
-          <label><input id="workspace-query" type="search" aria-label="Search records" placeholder="Search notes…"></label>
+          <label><input id="workspace-query" type="search" aria-label="Search records" placeholder="Search notes or IDs…"></label>
           <label><select aria-label="Status" id="workspace-status"><option value="all">All statuses</option><option value="pending">Pending</option><option value="done">Completed</option><option value="sent">Sent</option></select></label>
           <label hidden><select id="workspace-report-view" aria-label="Issue view"><option value="inbox">Incoming issues</option><option value="reports">All reports</option></select></label>
           <button id="workspace-reset" type="button" class="status">Reset</button>
@@ -114,7 +114,7 @@
       </section>
       <div id="notes-page" class="workspace-page">
     <header class="heading">
-      <button data-sidebar-toggle aria-controls="workspace-sidebar" class="detail-close" type="button" aria-label="Toggle sidebar" aria-expanded="true">▥</button>
+      <button data-sidebar-toggle aria-controls="workspace-sidebar" class="detail-close" type="button" aria-label="Toggle sidebar" aria-expanded="false">▥</button>
       <span class="symbol" aria-hidden="true">✎</span>
       <div class="identity">
         <h1>Notepad</h1>
@@ -156,7 +156,7 @@
     </dialog>
 
     <section class="entries" aria-label="Saved notes">
-      <div class="notes-search"><input type="search" id="notes-query" aria-label="Search notes and reports" placeholder="Search notes…"><button class="status" type="button" id="notes-search-reset">Reset</button></div>
+      <div class="notes-search"><input type="search" id="notes-query" aria-label="Search notes and reports" placeholder="Search notes or IDs…"><button class="status" type="button" id="notes-search-reset">Reset</button></div>
       <div class="filters" role="group" aria-label="Filter notes">
         <button class="filter active" data-filter="pending" aria-pressed="true" type="button">Pending</button>
         <button class="filter" data-filter="done" aria-pressed="false" type="button">Done</button>
@@ -221,7 +221,7 @@
       </section>
       <section id="reviews-page" class="workspace-page" aria-labelledby="reviews-title" hidden>
         <section id="review-record-list" class="workspace-aggregate-list" aria-label="Registered reviews">
-          <header class="workspace-aggregate-heading"><button data-sidebar-toggle aria-controls="workspace-sidebar" class="detail-close" type="button" aria-label="Toggle sidebar" aria-expanded="true">▥</button>
+          <header class="workspace-aggregate-heading"><button data-sidebar-toggle aria-controls="workspace-sidebar" class="detail-close" type="button" aria-label="Toggle sidebar" aria-expanded="false">▥</button>
             <h1 id="reviews-title">Reviews</h1><span class="toolbar-spacer"></span>
             <button id="review-new" class="primary" type="button">＋ New review</button>
           </header>
@@ -240,7 +240,7 @@
 <section id="artifacts-page" class="workspace-page" hidden aria-label="Artifacts"><header class="artifact-heading"><button data-sidebar-toggle aria-controls="workspace-sidebar" class="detail-close" type="button" aria-label="Toggle sidebar">▥</button><h1 id="artifact-title">Artifacts</h1><button id="artifact-add" class="primary" type="button">＋ Register artifact</button></header><div id="artifact-toolbar"><div class="artifact-tabs" role="group" aria-label="Artifact filters"><button data-artifact-tab="All" aria-pressed="true">All <b id="artifact-total"></b></button><button data-artifact-tab="Pinned" aria-pressed="false">Pinned <b id="artifact-pins"></b></button><span class="artifact-divider"></span><button data-artifact-tab="Images">Images</button><button data-artifact-tab="Videos">Videos</button><button data-artifact-tab="Pages">Pages</button><button data-artifact-tab="Documents">Documents</button><button data-artifact-tab="Other files">Other files</button></div><div class="artifact-tools"><input type="search" id="artifact-search" placeholder="Search artifacts…" aria-label="Search artifacts"><button id="artifact-small" aria-label="Smaller tiles" title="Smaller tiles" aria-pressed="true">▦</button><button id="artifact-large" aria-label="Larger tiles" title="Larger tiles" aria-pressed="false">⊞</button><button id="artifact-list" aria-label="List view" title="List view" aria-pressed="false">☰</button><button id="artifact-filter" aria-expanded="false" aria-controls="artifact-filter-panel" title="Filter" aria-label="Filter">☷</button></div></div><div id="artifact-filter-panel" hidden><label><input type="checkbox" id="artifact-archived"> Show archived</label><label>Project <select id="artifact-owner"><option value="">All projects</option></select></label></div><div id="artifact-results" aria-live="polite"></div><footer class="artifact-gallery-foot"><span id="artifact-count"></span><span id="artifact-active-owner"></span><button id="artifact-more" type="button" hidden>Load more</button></footer></section>
 
       <section id="settings-page" class="workspace-page" aria-labelledby="settings-title" hidden>
-        <header class="workspace-aggregate-heading"><button data-sidebar-toggle aria-controls="workspace-sidebar" class="detail-close" type="button" aria-label="Toggle sidebar" aria-expanded="true">▥</button><h1 id="settings-title">Settings</h1></header>
+        <header class="workspace-aggregate-heading"><button data-sidebar-toggle aria-controls="workspace-sidebar" class="detail-close" type="button" aria-label="Toggle sidebar" aria-expanded="false">▥</button><h1 id="settings-title">Settings</h1></header>
         <div class="settings-layout">
           <nav class="settings-nav" aria-label="Settings sections">
             <button type="button" data-settings-view="appearance" aria-current="page">Appearance</button>

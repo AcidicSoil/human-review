@@ -1,0 +1,24 @@
+{
+  "spec_path": "/home/user/.local/share/stackforge/compiled-setups/stackforge/blitz/setup.toml",
+  "target_dir": "/home/user/tools/human-review",
+  "safe_to_apply": true,
+  "changes": [
+    {
+      "target": "files",
+      "path": ".agents/skills/api-verification/SKILL.md",
+      "action": "add"
+    },
+    {
+      "target": "files",
+      "path": ".mise/conf.d/blitz.toml",
+      "action": "add"
+    },
+    {
+      "target": "files",
+      "path": "scripts/blitz-verify.py",
+      "action": "add"
+    }
+  ],
+  "conflicts": [],
+  "post_apply": []
+}

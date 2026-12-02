@@ -35,7 +35,8 @@ async function open(options = {}) {
   window.fetch = async url => ({
     ok: true, status: 200,
     json: async () => url === "/api/notepad/scopes" ? { scopes: [project] }
-      : url === "/api/notepad/workspace" ? { projects: [{ scope: project, notes: options.notes || notes, reports, handoffs: [] }] }
+      : url === "/api/notepad/reviews" ? { reviews: options.reviews || [] }
+      : url === "/api/notepad/workspace" ? { projects: [{ scope: project, notes: options.notes || notes, reports, handoffs: options.handoffs || [] }] }
       : { notes, reports, handoffs: [] },
   });
   if (options.storage) {
@@ -159,7 +160,7 @@ test("settings navigation and display preferences persist without changing notes
 test("settings previews reflect project records and display preferences", async () => {
   const dom = await open();
   try {
-    const { document, Event } = dom.window;
+    const { document } = dom.window;
     document.querySelector('[data-route="settings"]').click();
     document.querySelector('[data-settings-view="notepad"]').click();
     const notePreview = document.getElementById("settings-note-preview");
@@ -221,6 +222,9 @@ test("every record route uses the shared inbox and sidebar collapse preserves na
       assert.equal(document.getElementById("workspace-inspector").hidden, true);
     }
     const toggle = document.getElementById("workspace-sidebar-toggle");
+    assert.equal(toggle.getAttribute("aria-expanded"), "false");
+    toggle.click();
+    document.getElementById("projects-toggle").click();
     toggle.click();
     assert.equal(document.querySelector(".hud").classList.contains("sidebar-collapsed"), true);
     assert.equal(document.getElementById("notebook-project-list").hidden, true);
@@ -245,6 +249,11 @@ test("Projects disclosure and sidebar collapse are independent", async () => {
     const toggle = document.getElementById("projects-toggle");
     const sidebar = document.getElementById("sidebar-brand-toggle");
     assert.ok(toggle && sidebar);
+    assert.equal(sidebar.getAttribute("aria-expanded"), "false");
+    sidebar.click();
+    assert.equal(projects.hidden, true);
+    assert.equal(toggle.getAttribute("aria-expanded"), "false");
+    toggle.click();
     assert.equal(projects.hidden, false);
     toggle.click();
     assert.equal(toggle.getAttribute("aria-expanded"), "false");
@@ -310,4 +319,75 @@ test("redundant sidebar destinations are consolidated without losing promoted re
     assert.equal(document.getElementById("workspace-note-grouping").value, "status");
     assert.equal(document.querySelectorAll("[data-workspace-record]").length, 2);
   } finally { legacy.window.close(); }
+});
+
+test("notepad searches full and partial record IDs alongside existing text and project matches", async () => {
+  const dom = await open({ route: "workspace", handoffs: [
+    { id: "delivery-xyz", notes: [], status: "pending" },
+  ] });
+  try {
+    const { document, Event } = dom.window;
+    const query = document.getElementById("workspace-query");
+    const band = () => document.querySelector("#workspace-results .record-band");
+    assert.equal(band().getAttribute("aria-expanded"), "false");
+    assert.equal(document.getElementById("workspace-inspector").hidden, true);
+    band().click();
+    assert.equal(band().getAttribute("aria-expanded"), "true");
+    await flush();
+    assert.equal(band().getAttribute("aria-expanded"), "true");
+    band().click();
+    for (const [value, ids] of [
+      ["  NOTE-A  ", ["note-a"]],
+      ["note-", ["note-a", "note-b"]],
+      ["REPORT-A", ["report-a"]],
+      ["delivery-xyz", ["delivery-xyz"]],
+      ["Onboarding", ["note-a"]],
+      [project, ["delivery-xyz", "note-a", "note-b", "report-a"]],
+      ["not-found", []],
+    ]) {
+      query.value = value;
+      query.dispatchEvent(new Event("input"));
+      const actual = [...document.querySelectorAll("[data-workspace-record]")]
+        .map(row => JSON.parse(row.dataset.workspaceRecord)[2]).toSorted();
+      assert.deepEqual(actual, ids, value);
+      if (ids.length) assert.equal(band().getAttribute("aria-expanded"), "true", value);
+    }
+    query.value = "";
+    query.dispatchEvent(new Event("input"));
+    assert.equal(band().getAttribute("aria-expanded"), "false");
+    const localQuery = document.getElementById("notes-query");
+    document.querySelector('[data-filter="all"]').click();
+    localQuery.value = "  NOTE-B  ";
+    localQuery.dispatchEvent(new Event("input"));
+    assert.equal(document.querySelectorAll(".note").length, 1);
+    assert.match(document.querySelector(".note").textContent, /Resolved export/);
+  } finally { dom.window.close(); }
+});
+
+test("review groups start closed, preserve manual expansion, and reveal search matches", async () => {
+  const dom = await open({ reviews: [
+    { key: "review-a", target: "/workspace/demo/alpha.md", owner: project, mode: "file", status: "open" },
+    { key: "review-b", target: "/workspace/demo/beta.md", owner: project, mode: "file", status: "idle" },
+  ] });
+  try {
+    const { document, Event } = dom.window;
+    document.querySelector('[data-route="reviews"]').click();
+    await flush();
+    const bands = () => [...document.querySelectorAll("#review-list .record-band")];
+    assert.equal(bands().length, 2);
+    assert.ok(bands().every(band => band.getAttribute("aria-expanded") === "false"));
+    bands()[0].click();
+    document.getElementById("reviews-refresh").click();
+    await flush();
+    assert.equal(bands()[0].getAttribute("aria-expanded"), "true");
+    const query = document.getElementById("review-query");
+    query.value = "beta";
+    query.dispatchEvent(new Event("input"));
+    assert.equal(bands().length, 1);
+    assert.equal(bands()[0].getAttribute("aria-expanded"), "true");
+    query.value = "";
+    query.dispatchEvent(new Event("input"));
+    assert.equal(bands()[0].getAttribute("aria-expanded"), "true");
+    assert.equal(bands()[1].getAttribute("aria-expanded"), "false");
+  } finally { dom.window.close(); }
 });

@@ -19,6 +19,7 @@
   }
   let snapshot, signature, busy = false, settingsDirty = false, lastCount = null, trayKey;
   const drafts = new Map();
+  const openFeedback = new Set();
   const pending = item => ["queued", "awaiting-human", "revising"].includes(item.state);
   const label = (tag, value, className) => {
     const node = doc.createElement(tag);
@@ -44,6 +45,8 @@
     }
     const awaiting = snapshot.submissions.filter(item => item.state === "awaiting-human").length;
     count.textContent = String(awaiting);
+    const pendingSummary = doc.getElementById("widget-pending-summary");
+    if (pendingSummary) pendingSummary.textContent = awaiting ? awaiting + " awaiting review" : "You're all caught up";
     count.hidden = !awaiting || (widget && !snapshot.settings.badge);
     if (widget && window.chrome?.webview) {
       const theme = doc.documentElement.dataset.theme;
@@ -104,20 +107,37 @@
     if (nextSignature === signature) return;
     signature = nextSignature;
     list.replaceChildren();
-    if (!visible.length) list.append(label("p", "No matching submissions.", "empty"));
+    if (!visible.length) list.append(label("p", widget ? "No submissions need your decision." : "No matching submissions.", "empty"));
     for (const item of visible.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))) {
       const article = doc.createElement("article");
       article.className = "admission-card";
-      article.append(label("small", item.scope + " · " + (item.kind || "note") + " · Revision " + item.revision),
-        label("strong", item.text.split("\n")[0]), label("p", item.state.replaceAll("-", " "), "hint"),
-        label("p", item.text, "admission-text"));
-      if (item.reviewSkipped) article.append(label("p", "AI reviewer disabled — manual decision required.", "hint"));
+      const header = doc.createElement("header");
+      header.className = "admission-card-header";
+      const meta = doc.createElement("div");
+      meta.className = "admission-meta";
+      const project = label("strong", item.scope.split(/[\\/]/).filter(Boolean).at(-1) || item.scope, "admission-project");
+      project.title = item.scope;
+      const state = label("span", ({ "awaiting-human": "Needs decision", queued: "Reviewing", revising: "Revision requested", published: "Approved", declined: "Declined" })[item.state] || item.state.replaceAll("-", " "), "admission-state");
+      state.dataset.state = item.state;
+      meta.append(project, state);
+      const lines = item.text.trim().split("\n");
+      const title = lines[0].replace(/^#{1,6}\s+/, "").trim();
+      header.append(meta, label("h2", item.message?.title || title, "admission-title"));
+      const kind = ({ note: "Note", edit: "Edit", report: "Issue report", message: "Agent message" })[item.kind || "note"] || item.kind;
+      header.append(label("small", kind + " · Revision " + item.revision, "admission-kind"));
+      article.append(header);
+      const body = (item.message?.title && item.message.title !== title ? lines : lines.slice(1)).join("\n").trim();
+      if (body) article.append(label("p", body, "admission-text"));
+      if (item.reviewSkipped) article.append(label("p", "AI reviewer disabled — manual decision required.", "admission-review-summary"));
       if (item.review) {
+        const reviewBox = doc.createElement("section");
+        reviewBox.className = "admission-review";
         const review = item.review;
         const metric = review.judgments ? " decision score" : "% confidence";
         const score = Math.round(review.confidence * 100) + (review.judgments ? "%" : "");
-        article.append(label("p", "Reviewer: " + review.verdict + (review.verdict === "uncertain" && review.judgments ? "" : " · " + score + metric), "admission-verdict"),
-          label("p", review.summary, "hint"));
+        const verdict = label("p", ({ approve: "Recommend approval", reject: "Recommend decline", uncertain: "Needs confirmation" })[review.verdict] + (review.verdict === "uncertain" && review.judgments ? "" : " · " + score + metric), "admission-verdict");
+        verdict.dataset.verdict = review.verdict;
+        reviewBox.append(verdict, label("p", review.summary, "admission-review-summary"));
         if (review.checks) {
           const criteria = doc.createElement("ul");
           criteria.className = "admission-criteria";
@@ -126,17 +146,28 @@
             check.dataset.result = result;
             criteria.append(check);
           }
-          article.append(criteria);
+          reviewBox.append(criteria);
         }
-        if (review.decisionModel) article.append(label("p", "Model: " + review.decisionModel.split(/[/\\]/).at(-1), "hint"));
-        if (review.provenance === "unverified") article.append(label("p", "Human confirmation required for user authorization.", "hint"));
+        if (review.decisionModel) reviewBox.append(label("p", "Model: " + review.decisionModel.split(/[/\\]/).at(-1), "admission-kind"));
+        if (review.provenance === "unverified") reviewBox.append(label("p", "Human confirmation required for user authorization.", "admission-review-summary"));
+        article.append(reviewBox);
       }
       if (item.state === "awaiting-human") {
         const feedback = doc.createElement("textarea");
         feedback.setAttribute("aria-label", "Revision feedback");
         feedback.placeholder = "Optional revision feedback";
+        feedback.rows = 2;
         feedback.value = drafts.get(item.id) || "";
         feedback.addEventListener("input", () => drafts.set(item.id, feedback.value));
+        const feedbackDisclosure = doc.createElement("details");
+        feedbackDisclosure.className = "admission-feedback";
+        feedbackDisclosure.open = openFeedback.has(item.id) || Boolean(feedback.value);
+        feedbackDisclosure.append(label("summary", "Add revision feedback"), feedback);
+        feedbackDisclosure.addEventListener("toggle", () => {
+          if (!feedbackDisclosure.isConnected) return;
+          if (feedbackDisclosure.open) openFeedback.add(item.id);
+          else openFeedback.delete(item.id);
+        });
         const actions = doc.createElement("div");
         actions.className = "admission-actions";
         for (const [action, title] of [["approve", "Approve"], ["decline", "Decline"], ["regenerate", "Regenerate"]]) {
@@ -151,6 +182,7 @@
             try {
               await request(endpoint + "/" + item.id + "/decision", "POST", { action, revision: item.revision, feedback: feedback.value });
               drafts.delete(item.id);
+              openFeedback.delete(item.id);
               signature = null;
               await refresh();
             } catch (error) {
@@ -160,7 +192,7 @@
           });
           actions.append(button);
         }
-        article.append(feedback, actions);
+        article.append(feedbackDisclosure, actions);
       }
       list.append(article);
     }
@@ -292,10 +324,13 @@
     doc.getElementById("widget-open").addEventListener("click", () => post("open"));
     doc.getElementById("widget-minimize").addEventListener("click", () => post("minimize"));
     window.hrWidgetExpanded = expanded => {
-      const restoreFocus = !expanded && panel.contains(doc.activeElement);
+      const active = doc.activeElement;
+      const restoreFocus = !expanded && panel.contains(active);
       panel.hidden = !expanded;
+      toggle.hidden = expanded;
       toggle.setAttribute("aria-expanded", String(expanded));
       if (restoreFocus) toggle.focus();
+      else if (expanded && active === toggle) doc.getElementById("widget-minimize").focus();
     };
   }
   void refresh();

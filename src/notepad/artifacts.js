@@ -119,7 +119,7 @@ function register(body,data,pages) {
   return rows(data,pages).find(row=>row.id===id);
 }
 function update(row,body,data) {
-  const pref={...(data.preferences[row.id] || {})};
+  const pref={...data.preferences[row.id]};
   for(const key of ["pinned","archived"]) if(Object.hasOwn(body,key)){
     if(typeof body[key]!=="boolean") throw new TypeError("Invalid artifact preference.");
     pref[key]=body[key];

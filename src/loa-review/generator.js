@@ -2,13 +2,10 @@ import { REVIEW_THEME, REVIEW_THEME_SCRIPT } from "../review-theme.js";
 import fs from "node:fs";
 import path from "node:path";
 import { openBrowser } from "../browser-open.js";
-import { fileURLToPath } from "node:url";
 import { LOA_CLIENT_SOURCE } from "./runtime.js";
 import { REVIEW_HOST_SOURCE } from "../review-host.js";
 import { discoverCodexCatalog } from "./catalog.js";
 import { validateResourceManifest, SNAP_IN_KINDS } from "./resource-manifest.js";
-
-const here = path.dirname(fileURLToPath(import.meta.url));
 
 export const LOA_REVIEW_CSS = `${REVIEW_THEME}
 

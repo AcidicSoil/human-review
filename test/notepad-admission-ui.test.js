@@ -213,3 +213,45 @@ test("widget minimize restores the collapsed control and preserves native host o
   assert.equal(doc.getElementById("widget-toggle").getAttribute("aria-expanded"), "false");
   assert.equal(doc.activeElement.id, "widget-toggle");
 });
+
+test("widget prioritizes project, title and decision state without repeating the title", async t => {
+  const server = await start(0, { reviewRunner: async () => ({
+    verdict: "uncertain", confidence: 0.6, summary: "Confirm the deployment target.",
+    checks: { intent: "unknown", unfinished: "pass", actionable: "pass", unique: "pass" },
+  }) });
+  t.after(() => server.dispose());
+  const base = "http://127.0.0.1:" + server.port;
+  const headers = { "x-human-review-token": server.token, "x-human-review-decision": server.humanToken, "content-type": "application/json" };
+  await fetch(base + "/api/notepad?scope=" + encodeURIComponent("/projects/abpt"), {
+    method: "POST", headers, body: JSON.stringify({ author: "agent", text: "# Choose deployment target\n\nCompare the two supported targets." }),
+  });
+  const opened = await (await fetch(base + "/api/notepad/open?scope=widget-polish", { headers })).json();
+  const url = base + opened.path.split("?")[0] + "/widget";
+  const dom = new JSDOM(await (await fetch(url)).text(), { url, runScripts: "outside-only" });
+  t.after(() => dom.window.close());
+  const win = dom.window, doc = win.document;
+  win.setInterval = () => 0;
+  win.fetch = (url, init) => fetch(new URL(url, base), init);
+  win.eval(script);
+  await waitFor(() => doc.querySelector(".admission-actions button"));
+  const card = doc.querySelector(".admission-card");
+  assert.equal(card.querySelector(".admission-project").textContent, "abpt");
+  assert.equal(card.querySelector(".admission-project").title, "/projects/abpt");
+  assert.equal(card.querySelector("h2").textContent, "Choose deployment target");
+  assert.equal(card.querySelector(".admission-state").textContent, "Needs decision");
+  assert.equal(card.querySelector(".admission-text").textContent, "Compare the two supported targets.");
+  const disclosure = card.querySelector(".admission-feedback");
+  assert.equal(disclosure.open, false);
+  assert.equal(disclosure.querySelector("summary").textContent, "Add revision feedback");
+  disclosure.open = true;
+  const feedback = disclosure.querySelector("textarea");
+  feedback.value = "Please clarify the alternative.";
+  feedback.dispatchEvent(new win.Event("input"));
+  assert.equal(feedback.value, "Please clarify the alternative.");
+
+  win.hrWidgetExpanded(true);
+  assert.equal(doc.getElementById("widget-toggle").hidden, true);
+  assert.equal(doc.getElementById("widget-pending-summary").textContent, "1 awaiting review");
+  win.hrWidgetExpanded(false);
+  assert.equal(doc.getElementById("widget-toggle").hidden, false);
+});

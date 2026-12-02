@@ -6,7 +6,7 @@
   let threads = [], selected = null, loading = null, detailSignature, listSignature, roster, agentSignature, reading = false;
   const newInView = new Set();
   const drafts = new Map(), replyDrafts = new Map(), thumbnailUrls = new Set(), operations = new Map();
-  const openGroups = new Map([["waiting", true], ["new", true], ["quiet", false]]);
+  const openGroups = new Map();
   const name = scope => scope.split(/[\\/]/).filter(Boolean).at(-1) || scope;
   const time = value => new Date(value).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
   const el = (tag, text, cls) => {
@@ -65,7 +65,7 @@
     const rows = threads.filter(t => (!$("project").value || t.scope === $("project").value) && (!$("agent").value || t.agent === $("agent").value) &&
       (!q || [t.title,t.agent,t.scope,...t.messages.map(m=>m.message.text),...t.openQuestions.map(q=>q.prompt)].join(" ").toLowerCase().includes(q)));
     renderAgentShortcuts();
-    const signature = JSON.stringify([selected, rows.map(t => [t.id,t.group,t.updatedAt,t.unread,t.openQuestions,t.title,t.agent,t.scope])]);
+    const signature = JSON.stringify([selected, q, rows.map(t => [t.id,t.group,t.updatedAt,t.unread,t.openQuestions,t.title,t.agent,t.scope])]);
     if (signature === listSignature) return;
     listSignature = signature;
     const list = $("list");
@@ -74,17 +74,36 @@
       const matches = rows.filter(t => t.group === group);
       if (!matches.length) continue;
       const details = el("details", null, "conversation-group");
-      details.open = openGroups.get(group);
-      details.ontoggle = () => openGroups.set(group, details.open);
-      details.append(el("summary", title + "  " + matches.length));
+      const expansionKey = JSON.stringify([group, Boolean(q)]);
+      const initialOpen = openGroups.get(expansionKey) ?? Boolean(q);
+      details.open = initialOpen;
+      details.ontoggle = () => {
+        if (details.isConnected) openGroups.set(expansionKey, details.open);
+      };
+      const summary = el("summary");
+      summary.append(el("span", title, "conversation-group-label"), el("span", String(matches.length), "conversation-group-count"));
+      details.append(summary);
       for (const row of matches) {
         const item = button(null, () => selectThread(row.id), "conversation-row");
         item.setAttribute("aria-current", row.id === selected ? "true" : "false");
-        const top = el("span", null, "conversation-row-meta");
-        top.append(el("span", row.agent + " · " + name(row.scope)), el("time", time(row.updatedAt)));
-        item.append(top, el("strong", row.title), el("span", row.openQuestions[0]?.prompt || row.messages.at(-1).message.text.split("\n")[0], "conversation-excerpt"));
-        if (row.openQuestions.length) item.append(el("small", row.openQuestions.length + " open question" + (row.openQuestions.length === 1 ? "" : "s"), "conversation-waiting"));
-        else if (row.unread) item.append(el("small", row.unread + " new", "conversation-waiting"));
+        item.dataset.group = group;
+        const identity = el("span", null, "conversation-row-identity");
+        const project = el("strong", name(row.scope), "conversation-project");
+        project.title = row.scope;
+        identity.append(project, el("span", row.agent, "conversation-agent"));
+        const content = el("span", null, "conversation-row-content");
+        const subject = el("strong", row.title, "conversation-subject");
+        subject.title = row.title;
+        const excerpt = el("span", row.openQuestions[0]?.prompt || row.messages.at(-1).message.text.split("\n")[0], "conversation-excerpt");
+        content.append(subject, excerpt);
+        const end = el("span", null, "conversation-row-end");
+        const updated = el("time", time(row.updatedAt));
+        updated.dateTime = row.updatedAt;
+        updated.title = new Date(row.updatedAt).toLocaleString();
+        end.append(updated);
+        if (row.openQuestions.length) end.append(el("small", row.openQuestions.length + " open question" + (row.openQuestions.length === 1 ? "" : "s"), "conversation-waiting"));
+        else if (row.unread) end.append(el("small", row.unread + " new", "conversation-waiting"));
+        item.append(identity, content, end);
         details.append(item);
       }
       list.append(details);

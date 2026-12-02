@@ -306,7 +306,7 @@ export function createServer({ reviewRunner } = {}) {
   function releasePollers(entryKey, payload) {
     const set = pollers.get(entryKey);
     if (!set) return;
-    for (const poller of [...set]) {
+    for (const poller of Array.from(set)) {
       clearInterval(poller.timer);
       clearTimeout(poller.graceTimer);
       set.delete(poller);
@@ -386,7 +386,7 @@ export function createServer({ reviewRunner } = {}) {
   function deliver(entryKey, batch) {
     const set = pollers.get(entryKey);
     if (!set || set.size === 0) return false;
-    for (const poller of [...set]) {
+    for (const poller of Array.from(set)) {
       clearInterval(poller.timer);
       set.delete(poller);
       poller.res.end(JSON.stringify(batch));
@@ -735,7 +735,7 @@ export function createServer({ reviewRunner } = {}) {
         "content-type": MIME[path.extname(file).toLowerCase()] || "application/octet-stream",
         "cache-control": "no-store",
         "x-content-type-options": "nosniff",
-        ...(extraHeaders || {}),
+        ...extraHeaders,
       });
       res.end(buf);
     });
@@ -1501,7 +1501,7 @@ export function createServer({ reviewRunner } = {}) {
 
     // A window with no SSE client for a while is gone for good — a crash, a
     // laptop that never woke — so the review ends and any waiting agent is freed.
-    for (const session of [...sessions.values()]) {
+    for (const session of Array.from(sessions.values())) {
       if (session.clients.size === 0 && now - session.lastSeen > SESSION_TTL_MS) endSession(session, "window_closed");
       // Opened by the CLI but no browser ever showed up: nothing to wait for.
       else if (!session.everConnected && session.clients.size === 0 && now - (session.createdAt || 0) > NEVER_OPENED_MS) endSession(session, "window_closed");

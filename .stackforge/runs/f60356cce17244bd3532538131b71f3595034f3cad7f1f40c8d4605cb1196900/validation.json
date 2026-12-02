@@ -1,0 +1,12 @@
+{
+  "profile": "setup",
+  "status": "passed",
+  "checks": [
+    {
+      "id": "setup_apply",
+      "status": "passed",
+      "message": "setup desired state applied without conflicts"
+    }
+  ],
+  "commands": []
+}

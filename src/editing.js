@@ -96,6 +96,7 @@ export function linkStyleFixup(anchorComputed, parentComputed) {
  * unknown scheme (javascript:, data:, …) is rejected outright.
  */
 export function normalizeHref(raw) {
+  // oxlint-disable-next-line eslint/no-control-regex -- Sanitize control characters before URL validation.
   const href = String(raw || "").replace(/[\u0000-\u001f\u007f]/g, "").trim();
   if (!href) return "";
   let candidate = href;

@@ -45,7 +45,7 @@ test("empty complete comparison corpus is unique without a model question", () =
   const questions = systemOneQuestions("", empty);
   assert.ok(!("unique_yes" in questions));
   assert.ok(!("unique_no" in questions));
-  const { unique_yes, unique_no, ...answers } = positive;
+  const { unique_yes: _uniqueYes, unique_no: _uniqueNo, ...answers } = positive;
   assert.equal(decideJudgments(answers, empty).checks.unique, "pass");
   assert.throws(() => decideJudgments(answers, { ...empty, contextTruncated: true }), /Invalid System One answer/);
 });

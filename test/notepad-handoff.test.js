@@ -180,6 +180,7 @@ test("sent snapshots remain stable when an original note is deleted", () => {
   const scope = "removed-after-send";
   const note = store.add(scope, "Original note to read", "user");
   const handoff = store.send(scope, [note.id]);
+  assert.ok(handoff.id);
   assert.ok(store.remove(scope, note.id));
   assert.deepEqual(store.list(scope), []);
   assert.equal(new NotepadStore().inbox(scope)[0].notes[0].text, "Original note to read");

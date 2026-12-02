@@ -34,7 +34,10 @@
     "prepack": "npm run build:plate-review && npm run sync:plugin-skill",
     "postpack": "node -e \"require('node:fs').rmSync('src/plate-review/client.bundle.js',{force:true})\"",
     "test": "node --test --test-force-exit --test-timeout=60000",
-    "start": "node src/cli.js"
+    "start": "node src/cli.js",
+    "lint": "oxlint scripts src test",
+    "build": "pnpm run build:plate-review && pnpm run sync:plugin-skill",
+    "check": "pnpm run lint && pnpm run test && pnpm run build"
   },
   "keywords": [
     "html",
@@ -70,6 +73,7 @@
     "@platejs/list-classic": "53.0.0",
     "esbuild": "0.28.1",
     "jsdom": "^29.1.1",
+    "oxlint": "1.90.0",
     "platejs": "53.3.3",
     "react": "19.2.7",
     "react-dom": "19.2.7"

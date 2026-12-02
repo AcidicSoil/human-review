@@ -351,10 +351,6 @@ function isBlock(el) {
   return /^(block|flex|grid|list-item|table|flow-root)$/.test(display);
 }
 
-function hasOwnText(el) {
-  return [...el.childNodes].some((n) => n.nodeType === 3 && n.nodeValue.trim());
-}
-
 /** A body-anchored, fully indexed path, so it resolves to one element only. */
 function cssPath(el) {
   const parts = [];
@@ -1618,7 +1614,7 @@ function boot() {
     (event) => {
       if (isOurs(event.target)) return;
       const items = event.clipboardData ? [...event.clipboardData.items] : [];
-      const images = items.filter((item) => item.kind === "file" && /^image\//.test(item.type));
+      const images = items.filter((item) => item.kind === "file" && item.type.startsWith("image/"));
       if (!images.length) return;
       event.preventDefault();
       event.stopPropagation();
@@ -1653,9 +1649,8 @@ function boot() {
       document.body.appendChild(img);
     }
     const landed = targetFor(img);
-    emitBlockEdit(landed ? landed.el : img, landed ? landed.label : "Pasted image", {
-      ...(stagedId ? { staged_assets: [{ id: stagedId, preview_src: src }] } : {}),
-    });
+    emitBlockEdit(landed ? landed.el : img, landed ? landed.label : "Pasted image",
+      stagedId ? { staged_assets: [{ id: stagedId, preview_src: src }] } : {});
     flushSave();
   };
 
