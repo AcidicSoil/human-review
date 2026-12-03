@@ -75,6 +75,7 @@ export async function finishModelTest(config, session, context) {
   let result;
   try {
     if (!session.started) result = { status: "not-tested", detail: "No inference was started." };
+    else if (session.unloadAfterTest === false && ["lmstudio", "system-one", "ollama"].includes(config.provider)) result = { status: "disabled", detail: "Automatic test cleanup is disabled; the provider retains its normal model lifecycle." };
     else if (config.provider === "lmstudio") result = await cleanupLmStudioTest(config, session, signal);
     else if (config.provider === "system-one") result = await cleanupSystemOneTest(session, signal);
     else if (config.provider === "ollama") result = await cleanupOllama(config, session, signal);

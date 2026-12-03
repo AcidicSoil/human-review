@@ -232,6 +232,7 @@
     }
     if (reviewerForm && !reviewerDirty && snapshot.settings.reviewer) {
       reviewerForm.elements.reviewerEnabled.checked = snapshot.settings.reviewerEnabled !== false;
+      reviewerForm.elements.unloadAfterTest.checked = snapshot.settings.unloadAfterTest !== false;
       for (const [key, value] of Object.entries(snapshot.settings.reviewer)) {
         const field = reviewerForm.elements.namedItem(key);
         if (field) field.value = value;
@@ -421,6 +422,9 @@
     const reasoningEnabled = enabled && !endpointEnabled && !local;
     doc.getElementById("reviewer-reasoning").hidden = !reasoningEnabled;
     fields.reasoning.disabled = !reasoningEnabled;
+    const unloadSupported = ["system-one", "lmstudio", "ollama"].includes(provider);
+    doc.getElementById("reviewer-test-unload").hidden = !unloadSupported;
+    fields.unloadAfterTest.disabled = !enabled || !unloadSupported;
     window.hrModelPicker?.sync();
     window.hrSettingsControls?.sync();
     doc.getElementById("reviewer-auth-hint").textContent = enabled ? authHints[provider] || "" : "No model requests are made while the review agent is disabled.";
@@ -476,7 +480,7 @@
       save.disabled = true;
       try {
         const reviewerEnabled = reviewerForm.elements.reviewerEnabled.checked;
-        const response = await request(endpoint + "/settings", "PATCH", { reviewerEnabled, ...(reviewerEnabled ? { reviewer: reviewerValues() } : {}) });
+        const response = await request(endpoint + "/settings", "PATCH", { reviewerEnabled, unloadAfterTest: reviewerForm.elements.unloadAfterTest.checked, ...(reviewerEnabled ? { reviewer: reviewerValues() } : {}) });
         reviewerDirty = false;
         if (snapshot) { snapshot.settings = response.settings; render(); }
         result.textContent = "Reviewer saved.";
@@ -489,7 +493,7 @@
       testButton.disabled = true;
       result.textContent = "Checking endpoint and structured output with synthetic data (up to 120 seconds, plus model cleanup)…";
       try {
-        const response = await request(endpoint + "/reviewer/test", "POST", reviewerValues());
+        const response = await request(endpoint + "/reviewer/test", "POST", { ...reviewerValues(), unloadAfterTest: reviewerForm.elements.unloadAfterTest.checked });
         if (response.connectivity && response.structuredOutput) {
           const endpointResult = response.connectivity;
           const output = response.structuredOutput;

@@ -263,7 +263,10 @@ export function createNotepadRoute({ token, viewToken, reviewRunner }) {
     }
     if (route === "/api/notepad/admission/reviewer/test" && req.method === "POST") {
       if (!human(req)) { json(res, 403, { error: "Human review credential required." }); return true; }
-      try { json(res, 200, await checkReviewerConnection(await readBody(req))); }
+      try {
+        const { unloadAfterTest = admission().settings.unloadAfterTest, ...config } = await readBody(req);
+        json(res, 200, await checkReviewerConnection(config, undefined, { unloadAfterTest }));
+      }
       catch (error) { badInput(error, res, json); }
       return true;
     }

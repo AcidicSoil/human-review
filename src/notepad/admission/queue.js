@@ -3,7 +3,7 @@ import { defaultReviewer, normalizeReviewer } from "./config.js";
 import { ConversationInbox, validateReplacement, normalizeMessage, messageReviewText } from "../conversations.js";
 
 export const defaults = {
-  reviewer: defaultReviewer, reviewerVersion: 1, reviewerEnabled: true, automatic: false, approveThreshold: 0.9, rejectThreshold: 0.95,
+  reviewer: defaultReviewer, reviewerVersion: 1, reviewerEnabled: true, unloadAfterTest: true, automatic: false, approveThreshold: 0.9, rejectThreshold: 0.95,
   policyVersion: 1, policy: "", theme: null, visibility: "pending", alwaysOnTop: true,
   notifications: true, badge: true, position: "bottom-right",
 };
@@ -108,7 +108,7 @@ export class AdmissionQueue {
     const previous = this.store.admission.settings;
     const previousHistory = this.store.admission.policyHistory;
     const next = { ...this.settings };
-    for (const key of ["automatic", "alwaysOnTop", "notifications", "badge"]) {
+    for (const key of ["automatic", "alwaysOnTop", "notifications", "badge", "unloadAfterTest"]) {
       if (!Object.hasOwn(patch, key)) continue;
       if (typeof patch[key] !== "boolean") throw new TypeError("Invalid " + key);
       next[key] = patch[key];

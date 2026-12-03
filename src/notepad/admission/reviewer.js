@@ -90,7 +90,8 @@ export async function runReview(prompt, configuration = defaultReviewer, signal 
   return result.value;
 }
 
-export async function checkReviewerConnection(configuration, cancellation) {
+export async function checkReviewerConnection(configuration, cancellation, { unloadAfterTest = true } = {}) {
+  if (typeof unloadAfterTest !== "boolean") throw new TypeError("Invalid unloadAfterTest");
   const config = normalizeReviewer(configuration);
   const deadline = AbortSignal.timeout(REVIEW_TIMEOUT_MS);
   const signal = cancellation ? AbortSignal.any([cancellation, deadline]) : deadline;
@@ -98,7 +99,7 @@ export async function checkReviewerConnection(configuration, cancellation) {
   const context = { operation: "connection-test", diagnosticId };
   try {
     return await withLocalRuntime(config, signal, async () => {
-      const session = {};
+      const session = { unloadAfterTest };
       let result, cleanup;
       try { result = await testReviewer(config, signal, context, session); }
       finally { cleanup = await finishModelTest(config, session, context); }
@@ -127,9 +128,9 @@ async function testReviewer(config, signal, context, session) {
   }
   const prompt = 'Synthetic connectivity check only. No real project data is present. Return this JSON: {"verdict":"uncertain","confidence":0,"summary":"Synthetic check","checks":{"intent":"unknown","unfinished":"unknown","actionable":"unknown","unique":"unknown"}}';
   try {
-    await prepareModelTest(config, session, signal);
+    if (session.unloadAfterTest) await prepareModelTest(config, session, signal);
     session.started = true;
-    const result = await withReviewRetry(async () => validateReview(await runProvider(prompt, reviewSchema, signal, config, policy, "", session)), config, signal, context);
+    const result = await withReviewRetry(async () => validateReview(await runProvider(prompt, reviewSchema, signal, config, policy, "", session.unloadAfterTest ? session : undefined)), config, signal, context);
     if (connectivity.status === "not-tested") connectivity = { status: "passed", detail: "Connection verified by successful inference." };
     return { ok: true, connectivity, structuredOutput: { status: "passed", attempts: result.attempts }, durationMs: Date.now() - started, diagnosticId };
   } catch (error) {

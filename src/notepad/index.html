@@ -275,6 +275,7 @@
                 <datalist id="reviewer-profiles"></datalist>
                 <label class="preference-row" id="reviewer-endpoint" hidden>Base URL <input name="baseUrl" type="url" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="500" placeholder="http://127.0.0.1:11434"></label>
                 <label class="preference-row" id="reviewer-reasoning">Reasoning effort <select name="reasoning"><option value="default">Provider default</option><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></label>
+                <label class="preference-row" id="reviewer-test-unload"><span><strong>Unload models after testing</strong><small>Release models loaded by the connection test. Already-loaded models stay available.</small></span><input name="unloadAfterTest" type="checkbox" checked></label>
                 <p class="hint" id="reviewer-auth-hint"></p>
                 <p class="hint">API providers receive submission text and related project notes. Credentials stay in the server environment. Changing the reviewer disables automatic decisions until recalibrated.</p>
                 <div class="reviewer-actions"><button class="primary" type="submit">Save reviewer</button><button id="reviewer-test" class="status" type="button">Test connection</button></div>

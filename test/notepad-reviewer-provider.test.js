@@ -302,6 +302,12 @@ test("Ollama connection tests unload a cold model even when structured output fa
   assert.equal(warm.cleanup.status,"preserved");
   assert.equal(loaded,true);
   assert.equal(unloads,2);
+  loaded=false;
+  const retained=await checkReviewerConnection(config,undefined,{unloadAfterTest:false});
+  assert.equal(retained.ok,true);
+  assert.equal(retained.cleanup.status,"disabled");
+  assert.equal(loaded,true);
+  assert.equal(unloads,2);
 });
 
 test("LM Studio test owns a distinct cold instance and preserves preloaded instances", async () => {
@@ -376,4 +382,19 @@ test("local runtime does not interleave a review with test cleanup or strand the
   release();
   await Promise.all([first, next]);
   assert.deepEqual(order, ["test", "cleanup", "review"]);
+});
+
+
+test("test unload preference persists independently of reviewer calibration", () => {
+  const queue = new AdmissionQueue(new NotepadStore());
+  queue.configure({reviewerEnabled:true,automatic:true});
+  assert.equal(queue.settings.unloadAfterTest,true);
+  const version=queue.settings.reviewerVersion;
+  const updated=queue.configure({unloadAfterTest:false});
+  assert.equal(updated.unloadAfterTest,false);
+  assert.equal(updated.reviewerVersion,version);
+  assert.equal(updated.automatic,true);
+  assert.equal(new AdmissionQueue(new NotepadStore()).settings.unloadAfterTest,false);
+  assert.throws(()=>queue.configure({unloadAfterTest:"false"}),/Invalid unloadAfterTest/);
+  queue.configure({unloadAfterTest:true});
 });

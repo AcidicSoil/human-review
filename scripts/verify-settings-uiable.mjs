@@ -18,7 +18,7 @@ const provider=http.createServer(async(req,res)=>{
  let raw='';for await(const chunk of req)raw+=chunk;
  const body=JSON.parse(raw);
  if(req.url==='/api/generate'){assert.equal(body.keep_alive,0);testModelLoaded=false;return res.end(JSON.stringify({done:true,done_reason:'unload'}));}
- assert.equal(req.url,'/api/chat');assert.equal(body.keep_alive,0);testModelLoaded=true;
+ assert.equal(req.url,'/api/chat');testModelLoaded=true;
  res.end(JSON.stringify({model:'test-model:latest',message:{role:'assistant',content:JSON.stringify({verdict:'uncertain',confidence:0,summary:'Synthetic check',checks:{intent:'unknown',unfinished:'unknown',actionable:'unknown',unique:'unknown'}})},done:true,done_reason:'stop',prompt_eval_count:1,eval_count:1}));
 });
 await new Promise(resolve=>provider.listen(0,'127.0.0.1',resolve));
@@ -63,6 +63,20 @@ try{
  for(let i=0;i<100;i++){if(await ev('document.getElementById("reviewer-settings-status").textContent.includes("Model cleanup: unloaded")'))break;await sleep(50)}
  assert.match(await ev('document.getElementById("reviewer-settings-status").textContent'),/Model cleanup: unloaded/);
  assert.equal(testModelLoaded,false);
+ const unloadSwitch='#settings-notepad [data-hr-field=unloadAfterTest] [role=switch]';
+ assert.equal(await ev('document.querySelector('+JSON.stringify(unloadSwitch)+').getAttribute("aria-checked")'),'true');
+ for(let i=0;i<100;i++){if(await ev('document.querySelector("#reviewer-model-input").getAttribute("aria-expanded")==="false"'))break;await sleep(50)}
+ await click(unloadSwitch);
+ assert.equal(await ev('document.querySelector('+JSON.stringify(unloadSwitch)+').getAttribute("aria-checked")'),'false');
+ await click('#reviewer-settings [type=submit]');
+ for(let i=0;i<100;i++){if(await ev('document.getElementById("reviewer-settings-status").textContent==="Reviewer saved."'))break;await sleep(50)}
+ const retainedSettings=await(await fetch('http://127.0.0.1:'+app.port+'/api/notepad/admission',{headers:{'x-human-review-token':app.token}})).json();
+ assert.equal(retainedSettings.settings.unloadAfterTest,false);
+ await click('#reviewer-test');
+ for(let i=0;i<100;i++){if(await ev('document.getElementById("reviewer-settings-status").textContent.includes("Model cleanup: disabled")'))break;await sleep(50)}
+ assert.match(await ev('document.getElementById("reviewer-settings-status").textContent'),/Model cleanup: disabled/);
+ assert.equal(testModelLoaded,true);
+ await click(unloadSwitch);
  for(let i=0;i<100;i++){if(await ev('document.querySelector("#reviewer-model-input").getAttribute("aria-expanded")==="false"'))break;await sleep(50)}
  await click('#settings-notepad [data-hr-field=provider] [data-slot=select-trigger]');
  await sleep(150);
