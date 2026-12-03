@@ -5,6 +5,7 @@ import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { normalizeReviewer, reviewerCredential, defaultReviewer } from "./config.js";
 import { runSystemOne } from "./system-one.js";
+import { probeLmStudio, runLmStudioReview } from "./lmstudio.js";
 import { probeReviewer, runCompatibleReview } from "./compatible-review.js";
 import { REVIEW_TIMEOUT_MS, reviewFailure, logReview, withReviewRetry } from "./diagnostics.js";
 
@@ -57,6 +58,7 @@ async function runProvider(prompt, schema, signal, config, instructions = policy
   if (config.provider === "system-one") return runSystemOne(prompt, config, signal, custom);
   if (config.provider === "codex") return runCodex(instructions + "\nDATA:\n" + prompt, schema, signal, config);
   const key = reviewerCredential(config);
+  if (config.provider === "lmstudio") return runLmStudioReview(prompt, schema, signal, config, instructions);
   if (config.provider === "compatible") return runCompatibleReview(prompt, schema, signal, config, key, instructions);
   const { chat } = await import("@tanstack/ai");
   const model = config.model;
@@ -95,7 +97,7 @@ export async function checkReviewerConnection(configuration) {
   let connectivity;
   try {
     const key = reviewerCredential(config);
-    connectivity = await probeReviewer(config, key, signal);
+    connectivity = config.provider === "lmstudio" ? await probeLmStudio(config, signal) : await probeReviewer(config, key, signal);
     await logReview(config, { ...context, stage: "connectivity", status: connectivity.status, durationMs: Date.now() - started });
   } catch (error) {
     const failure = reviewFailure(error, signal);

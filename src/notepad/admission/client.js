@@ -388,6 +388,7 @@
     openrouter: "Set OPENROUTER_API_KEY in the server environment.",
     gemini: "Set GEMINI_API_KEY (or GOOGLE_API_KEY) in the server environment.",
     ollama: "Uses the configured Ollama server. No API key is required.",
+    lmstudio: "Native WebSocket SDK. Set HUMAN_REVIEW_LMSTUDIO_API_TOKEN on the server if authentication is required.",
     compatible: "Set HUMAN_REVIEW_COMPATIBLE_API_KEY for remote endpoints. Loopback endpoints may be unauthenticated.",
   };
   function updateReviewerFields() {
@@ -398,16 +399,16 @@
     fields.provider.disabled = !enabled;
     fields.model.disabled = !enabled;
     doc.getElementById("reviewer-test").disabled = !enabled || reviewerTesting;
-    const endpointEnabled = enabled && ["ollama", "compatible"].includes(provider);
+    const endpointEnabled = enabled && ["ollama", "compatible", "lmstudio"].includes(provider);
     doc.getElementById("reviewer-endpoint").hidden = !endpointEnabled;
     fields.baseUrl.disabled = !endpointEnabled;
     fields.baseUrl.required = endpointEnabled;
-    fields.baseUrl.placeholder = provider === "ollama" ? "http://127.0.0.1:11434" : "http://127.0.0.1:1234/v1";
+    fields.baseUrl.placeholder = provider === "lmstudio" ? "ws://127.0.0.1:1234" : provider === "ollama" ? "http://127.0.0.1:11434" : "http://127.0.0.1:1234/v1";
     const local = provider === "system-one";
     fields.model.required = enabled && !["codex", "system-one"].includes(provider);
     fields.model.placeholder = local ? "default" : "Provider default";
     doc.getElementById("reviewer-model-label").textContent = local ? "Local model profile" : "Model";
-    if (local) fields.model.setAttribute("list", "reviewer-profiles");
+    if (local || provider === "lmstudio") fields.model.setAttribute("list", "reviewer-profiles");
     else fields.model.removeAttribute("list");
     const reasoningEnabled = enabled && !endpointEnabled && !local;
     doc.getElementById("reviewer-reasoning").hidden = !reasoningEnabled;
@@ -425,11 +426,16 @@
     const testButton = doc.getElementById("reviewer-test");
     reviewerForm.addEventListener("input", () => { reviewerDirty = true; });
     reviewerForm.elements.reviewerEnabled.addEventListener("change", () => { reviewerDirty = true; updateReviewerFields(); });
-    let profilesLoaded = false;
+    let profilesLoaded = "";
     async function loadProfiles() {
-      if (profilesLoaded || reviewerForm.elements.provider.value !== "system-one") return;
+      const provider = reviewerForm.elements.provider.value;
+      if (!["system-one", "lmstudio"].includes(provider)) return;
+      const endpointValue = reviewerForm.elements.baseUrl.value;
+      const cacheKey = JSON.stringify([provider, endpointValue]);
+      if (profilesLoaded === cacheKey) return;
       try {
-        const { profiles } = await request(endpoint + "/reviewer/models");
+        const { profiles } = await request(endpoint + "/reviewer/models" + (provider === "lmstudio" ? "?provider=lmstudio&baseUrl=" + encodeURIComponent(endpointValue) : ""));
+        if (reviewerForm.elements.provider.value !== provider || reviewerForm.elements.baseUrl.value !== endpointValue) return;
         const options = profiles.filter(profile => profile.available !== false).map(profile => {
           const option = doc.createElement("option");
           option.value = profile.name;
@@ -437,16 +443,19 @@
           return option;
         });
         doc.getElementById("reviewer-profiles").replaceChildren(...options);
-        profilesLoaded = true;
-      } catch { result.textContent = "Local model inventory unavailable. Check jev-droid models."; }
+        profilesLoaded = cacheKey;
+      } catch { result.textContent = "Local model inventory unavailable. Check the selected provider endpoint."; }
     }
     reviewerForm.elements.model.addEventListener("focus", () => void loadProfiles());
+    reviewerForm.elements.baseUrl.addEventListener("change", () => { profilesLoaded = ""; doc.getElementById("reviewer-profiles").replaceChildren(); void loadProfiles(); });
     reviewerForm.elements.provider.addEventListener("change", () => {
       reviewerDirty = true;
       reviewerForm.elements.model.value = "";
       reviewerForm.elements.reasoning.value = "default";
       const provider = reviewerForm.elements.provider.value;
-      reviewerForm.elements.baseUrl.value = provider === "ollama" ? "http://127.0.0.1:11434" : provider === "compatible" ? "http://127.0.0.1:1234/v1" : "";
+      doc.getElementById("reviewer-profiles").replaceChildren();
+      profilesLoaded = "";
+      reviewerForm.elements.baseUrl.value = provider === "lmstudio" ? "ws://127.0.0.1:1234" : provider === "ollama" ? "http://127.0.0.1:11434" : provider === "compatible" ? "http://127.0.0.1:1234/v1" : "";
       updateReviewerFields();
       void loadProfiles();
     });

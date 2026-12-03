@@ -214,3 +214,51 @@ test("invalid JSON is not accepted and retry is bounded; missing model skips inf
   assert.equal(missing.structuredOutput.status,"skipped");
   assert.equal(attempts,2);
 });
+
+test("LM Studio configuration normalizes native websocket endpoints without altering compatible provider", () => {
+  const queue = new AdmissionQueue(new NotepadStore());
+  const reviewer = queue.configure({reviewer:{provider:"lmstudio",model:"qwen3.5-4b-mtp",baseUrl:"http://127.0.0.1:1234/v1"}}).reviewer;
+  assert.deepEqual(reviewer,{provider:"lmstudio",model:"qwen3.5-4b-mtp",baseUrl:"ws://127.0.0.1:1234",reasoning:"default"});
+  assert.throws(()=>queue.configure({reviewer:{...reviewer,baseUrl:"ws://remote.example:1234"}}),/loopback/i);
+  assert.throws(()=>queue.configure({reviewer:{...reviewer,baseUrl:"ws://127.0.0.1:1234/private"}}),/path/i);
+});
+
+test("native LM Studio reviewer passes original schema and signal; excludes reasoning from result", async () => {
+  const { runLmStudioReview, listLmStudioModels } = await import("../src/notepad/admission/lmstudio.js");
+  const schema=JSON.parse(fs.readFileSync(new URL("../src/notepad/admission/agent/verdict.schema.json",import.meta.url),"utf8"));
+  const signal=new AbortController().signal;
+  const config={provider:"lmstudio",model:"test-model",baseUrl:"ws://127.0.0.1:1234"};
+  let disposed=0,seen;
+  const create=()=>({
+    system:{listDownloadedModels:async()=>[{modelKey:"test-model"}]},
+    llm:{listLoaded:async()=>[{identifier:"loaded-alias",modelKey:"test-model"}],model:async(model,opts)=>{
+      assert.equal(model,"test-model");
+      assert.equal(opts.signal,signal);
+      return {respond:async(chat,opts)=>{
+        seen={chat,opts};
+        return {nonReasoningContent:JSON.stringify(verdict),content:"<think>secret</think>"+JSON.stringify(verdict),stats:{stopReason:"eosFound"}};
+      }};
+    }},
+    async [Symbol.asyncDispose](){disposed++;}
+  });
+  assert.deepEqual(await listLmStudioModels(config,signal,create),["loaded-alias","test-model"]);
+  assert.deepEqual(await runLmStudioReview("synthetic",schema,signal,config,"policy",create),verdict);
+  assert.deepEqual(seen.opts.structured,{type:"json",jsonSchema:schema});
+  assert.equal(seen.opts.signal,signal);
+  assert.deepEqual(seen.chat,[{role:"system",content:"policy"},{role:"user",content:"synthetic"}]);
+  assert.equal(disposed,2);
+});
+
+test("native SDK rejects truncated responses and cancels in-flight inventory", async () => {
+  const { runLmStudioReview, listLmStudioModels } = await import("../src/notepad/admission/lmstudio.js");
+  const config={provider:"lmstudio",model:"test-model",baseUrl:"ws://127.0.0.1:1234"};
+  const create=()=>({llm:{model:async()=>({respond:async()=>({nonReasoningContent:"{}",stats:{stopReason:"maxPredictedTokensReached"}})})},async [Symbol.asyncDispose](){}});
+  await assert.rejects(runLmStudioReview("synthetic",{},new AbortController().signal,config,"policy",create),{code:"INCOMPLETE_JSON"});
+  const controller=new AbortController();
+  let disposed=false;
+  const hanging=()=>({system:{listDownloadedModels:()=>new Promise(()=>{})},llm:{listLoaded:()=>new Promise(()=>{})},async [Symbol.asyncDispose](){disposed=true;}});
+  const pending=listLmStudioModels(config,controller.signal,hanging);
+  controller.abort();
+  await assert.rejects(pending,{name:"AbortError"});
+  assert.equal(disposed,true);
+});

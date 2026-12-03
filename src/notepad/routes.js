@@ -4,6 +4,8 @@ import { AdmissionQueue } from "./admission/queue.js";
 import { ConversationInbox, normalizeMessage, messageArtifactIds } from "./conversations.js";
 import { registeredArtifactRefs } from "./artifacts.js";
 import { createReviewer, checkReviewerConnection } from "./admission/reviewer.js";
+import { listLmStudioModels } from "./admission/lmstudio.js";
+import { normalizeReviewer } from "./admission/config.js";
 import { discoverLocalProfiles } from "./admission/local-system-one.js";
 import { NotepadStore } from "./store.js";
 import { presentNote } from "./markdown.js";
@@ -248,6 +250,12 @@ export function createNotepadRoute({ token, viewToken, reviewRunner }) {
     if (route === "/api/notepad/admission/reviewer/models" && req.method === "GET") {
       if (!human(req)) { json(res, 403, { error: "Human review credential required." }); return true; }
       try {
+        if (url.searchParams.get("provider") === "lmstudio") {
+          const config = normalizeReviewer({ provider: "lmstudio", model: "inventory", baseUrl: url.searchParams.get("baseUrl") || "" });
+          const models = await listLmStudioModels(config, AbortSignal.timeout(10000));
+          json(res, 200, { profiles: models.map(name => ({ name, model: name, available: true })) });
+          return true;
+        }
         const profiles = await discoverLocalProfiles(AbortSignal.timeout(10000));
         json(res, 200, { profiles: profiles.map(({ name, model, modelPresent }) => ({ name, model, available: modelPresent })) });
       } catch { json(res, 503, { error: "Local model inventory unavailable." }); }

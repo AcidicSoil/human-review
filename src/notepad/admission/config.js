@@ -7,7 +7,7 @@ const keys = Object.freeze({
   gemini: "GEMINI_API_KEY",
   compatible: "HUMAN_REVIEW_COMPATIBLE_API_KEY",
 });
-const providers = new Set(["system-one", "codex", "openai", "anthropic", "openrouter", "gemini", "ollama", "compatible"]);
+const providers = new Set(["system-one", "codex", "openai", "anthropic", "openrouter", "gemini", "ollama", "compatible", "lmstudio"]);
 
 export function normalizeReviewer(input) {
   if (!input || typeof input !== "object" || Array.isArray(input)) throw new TypeError("Invalid reviewer configuration");
@@ -25,7 +25,17 @@ export function normalizeReviewer(input) {
   if (!["default", "low", "medium", "high"].includes(config.reasoning)) throw new TypeError("Invalid reasoning effort");
   if (!["codex", "openai", "anthropic", "openrouter", "gemini"].includes(config.provider)) config.reasoning = "default";
   if (typeof config.baseUrl !== "string" || config.baseUrl.length > 500) throw new TypeError("Invalid endpoint");
-  if (["ollama", "compatible"].includes(config.provider)) {
+  if (config.provider === "lmstudio") {
+    let url;
+    try { url = new URL(config.baseUrl || "ws://127.0.0.1:1234"); }
+    catch { throw new TypeError("Enter a valid LM Studio endpoint"); }
+    if (url.username || url.password || url.search || url.hash) throw new TypeError("Endpoint must not contain credentials, query or fragment");
+    if (url.protocol === "http:") url.protocol = "ws:";
+    if (url.protocol === "https:") url.protocol = "wss:";
+    if (url.protocol !== "wss:" && !(url.protocol === "ws:" && ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname))) throw new TypeError("LM Studio endpoint must use WSS or loopback WS");
+    if (!["/", "/v1", "/v1/"].includes(url.pathname)) throw new TypeError("Use the LM Studio server root, not an API path");
+    config.baseUrl = url.origin;
+  } else if (["ollama", "compatible"].includes(config.provider)) {
     let url;
     try { url = new URL(config.baseUrl || (config.provider === "ollama" ? "http://127.0.0.1:11434" : "")); }
     catch { throw new TypeError("Enter a valid provider endpoint"); }
