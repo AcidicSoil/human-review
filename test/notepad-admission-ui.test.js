@@ -402,3 +402,32 @@ test("reviewer test displays endpoint success separately from incomplete model o
   assert.match(status,/2 attempts/);
   assert.match(status,/Diagnostic ID:/);
 });
+
+test("history dialog explains stale server 404 without a JSON parser error", async t => {
+  const dom = new JSDOM(html,{url:"http://localhost/notepad/test?route=admission",runScripts:"outside-only"});
+  t.after(()=>dom.window.close());
+  const win=dom.window,doc=win.document;
+  const item={id:"776785c3-81d2-47cf-970e-5d59c756434e",scope:"/test",text:"Old history",state:"published",revision:1,updatedAt:"2026-12-02T00:00:00Z"};
+  let posts=0;
+  win.setInterval=()=>0;
+  win.fetch=async(url,init)=> {
+    if(init.method==="POST"){posts++;return new Response("Not found",{status:404});}
+    return new Response(JSON.stringify({submissions:[item],settings:{}}),{headers:{"content-type":"application/json"}});
+  };
+  win.eval(script);
+  const filter=doc.getElementById("admission-filter");
+  filter.value="history";filter.dispatchEvent(new win.Event("change"));
+  await waitFor(()=>doc.querySelector(".admission-card"));
+  const modal=doc.getElementById("admission-history-dialog");
+  modal.showModal=()=>{modal.open=true};modal.close=()=>{modal.open=false};
+  doc.querySelector(".admission-card summary").click();
+  doc.querySelector('[data-history-action="delete"]').click();
+  doc.getElementById("admission-history-form").dispatchEvent(new win.Event("submit",{bubbles:true,cancelable:true}));
+  await waitFor(()=>doc.getElementById("admission-history-status").textContent);
+  const message=doc.getElementById("admission-history-status").textContent;
+  assert.match(message,/404/);
+  assert.match(message,/restart/i);
+  assert.doesNotMatch(message,/Unexpected token/);
+  assert.equal(modal.open,true);
+  assert.equal(posts,1);
+});

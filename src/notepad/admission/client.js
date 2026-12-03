@@ -80,8 +80,13 @@
         "x-human-review-decision": doc.body.dataset.decisionToken,
         ...(data ? { "content-type": "application/json" } : {}) },
       ...(data ? { body: JSON.stringify(data) } : {}) });
-    const payload = await response.json();
-    if (!response.ok) throw new Error(payload.error || "Review request failed.");
+    let payload;
+    try { payload = await response.json(); }
+    catch {
+      if (response.status === 404) throw new Error("Review endpoint not found (HTTP 404). Restart Human Review and reopen this window before retrying.");
+      throw new Error("Review server returned an invalid response (HTTP " + response.status + ").");
+    }
+    if (!response.ok) throw new Error(payload.error || "Review request failed (HTTP " + response.status + ").");
     return payload;
   }
   const historyDialog = doc.getElementById("admission-history-dialog");
