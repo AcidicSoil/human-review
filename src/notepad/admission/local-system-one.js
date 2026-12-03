@@ -64,7 +64,7 @@ async function ready(endpoint, signal) {
 }
 
 export async function requestLocalSystemOne(profileName, state, questions, signal, {
-  discover = discoverLocalProfiles, launch = launchLocalProfile, testSession,
+  discover = discoverLocalProfiles, launch = launchLocalProfile, testSession, beforeLaunch,
 } = {}) {
   const profile = (await discover(signal)).find(item => item.name === profileName);
   if (!profile) throw new Error("Unknown local System One profile");
@@ -75,6 +75,8 @@ export async function requestLocalSystemOne(profileName, state, questions, signa
     signal.throwIfAborted();
     if (!profile.autoStart || !["native", "managed"].includes(profile.runtime))
       throw new Error("Local System One backend is not running");
+    await beforeLaunch?.(profile, signal);
+    signal.throwIfAborted();
     const owned = await launch(profileName);
     if (testSession && owned) (testSession.systemOneOwned ||= []).push(owned);
     while (!await ready(endpoint, signal)) await sleep(400, undefined, { signal });

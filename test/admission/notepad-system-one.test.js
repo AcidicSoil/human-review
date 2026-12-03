@@ -65,7 +65,7 @@ test("missing and malformed typed answers fail closed", () => {
 });
 
 test("local runtime sends one typed request to the selected downloaded model", async t => {
-  let calls = 0, healthy = false, fail = false, launches = 0;
+  let calls = 0, healthy = false, fail = false, launches = 0, coldChecks = 0, blocked = true;
   const model = "/models/Kev-0.8B-Q8_0.gguf";
   const server = http.createServer(async (req, res) => {
     res.setHeader("content-type", "application/json");
@@ -88,10 +88,14 @@ test("local runtime sends one typed request to the selected downloaded model", a
   const profile = { name: "kev", runtime: "native", endpoint: "http://127.0.0.1:" + server.address().port, model: "Kev-0.8B-Q8_0.gguf", modelPresent: true, autoStart: true };
   const runtime = {
     discover: async () => [profile],
+    beforeLaunch: async () => { coldChecks++; if (blocked) throw new Error("GPU capacity unavailable"); },
     launch: async name => { assert.equal(name, "kev"); healthy = true; launches++; },
   };
   const config = normalizeReviewer({ provider: "system-one", model: "kev" });
   const signal = AbortSignal.timeout(5000);
+  await assert.rejects(runSystemOne(JSON.stringify(empty), config, signal, "", runtime), /GPU capacity unavailable/);
+  assert.equal(launches, 0);
+  blocked = false;
   const result = await runSystemOne(JSON.stringify(empty), config, signal, "", runtime);
   assert.equal(result.verdict, "approve");
   assert.equal(result.decisionModel, model);
@@ -100,6 +104,7 @@ test("local runtime sends one typed request to the selected downloaded model", a
   fail = true;
   await assert.rejects(runSystemOne(JSON.stringify(empty), config, signal, "", runtime), /429/);
   assert.equal(launches, 1);
+  assert.equal(coldChecks, 2);
   await assert.rejects(runSystemOne(JSON.stringify(empty), config, signal, "", { discover: async () => [{ ...profile, endpoint: "https://api.typesafe.ai" }] }), /loopback/i);
   await assert.rejects(runSystemOne(JSON.stringify(empty), config, signal, "", { discover: async () => [{ ...profile, modelPresent: false }] }), /downloaded/i);
 });
@@ -193,4 +198,38 @@ test("System One protocol errors retain retryable HTTP status and invalid-output
   await assert.rejects(invoke(),error=>reviewFailure(error).code==="PROVIDER_ERROR");
   status=200;
   await assert.rejects(invoke(),error=>reviewFailure(error).code==="INVALID_OUTPUT");
+});
+
+test("evaluation accepts arbitrary configured profiles with a shared resource allowance", async () => {
+  const { parseEvaluationArgs } = await import("../../scripts/evaluate-admission-system-one.mjs");
+  assert.deepEqual(parseEvaluationArgs(["--vram-mib","2048","--ram-mib","1024","default","julia","kev"]), {
+    profiles:["default","julia","kev"], mode:"synthetic", estimate:{vramMiB:2048,ramMiB:1024},
+  });
+  assert.deepEqual(parseEvaluationArgs(["--history","--vram-mib","10240","future-profile"]), {
+    profiles:["future-profile"], mode:"history", estimate:{vramMiB:10240,ramMiB:0},
+  });
+  assert.throws(()=>parseEvaluationArgs(["intern"]), /vram-mib/);
+  assert.throws(()=>parseEvaluationArgs(["--vram-mib","-1","kev"]), /vram-mib/);
+});
+
+test("historical replay uses only current-revision human decisions on plain notes and never invents comparison evidence", async () => {
+  const { historicalCases, replayVerdict, summarizeReplay } = await import("../../scripts/evaluate-admission-system-one.mjs");
+  const record = (action, revision=1, extra={})=>({kind:"note",text:"actual note",revision:1,state:action==="approve"?"published":"declined",
+    history:[{actor:"human",action,revision}],...extra});
+  const cases=historicalCases({admission:{items:{
+    first:record("approve"), second:record("decline"), stale:record("approve",0),
+    edit:record("approve",1,{kind:"edit"}), deleted:record("decline",1,{historyDeletedAt:"2026-12-01"}),
+    automatic:record("approve",1,{history:[{actor:"reviewer",action:"approve",revision:1}]}),
+    pending:record("approve",1,{state:"awaiting-human"}),
+  }}});
+  assert.equal(cases.length,2);
+  assert.deepEqual(cases.map(item=>item.expected),["approve","reject"]);
+  assert.equal(cases[0].data.contextTruncated,true);
+  assert.equal(cases[0].data.submission,"actual note");
+  assert.equal(Object.hasOwn(cases[0].data,"expected"),false);
+  assert.equal(replayVerdict({intent:"pass",unfinished:"pass",actionable:"pass",unique:"unknown"}),"approve");
+  assert.equal(replayVerdict({intent:"pass",unfinished:"unknown",actionable:"pass",unique:"unknown"}),"uncertain");
+  assert.deepEqual(summarizeReplay([{expected:"approve",actual:"reject"},{expected:"approve",actual:"uncertain"},{expected:"reject",actual:"reject"}]),{
+    approve:{approve:0,reject:1,uncertain:1},reject:{approve:0,reject:1,uncertain:0},
+  });
 });

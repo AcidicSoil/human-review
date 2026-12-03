@@ -118,8 +118,8 @@ accepts only loopback endpoints and verifies the served model identity.
 No hosted TypeSafe API or API key is used. Existing explicit LLM provider
 settings remain intact until the user selects Local System One.
 The default profile follows the local router's configured root model.
-Use `node scripts/evaluate-admission-system-one.mjs default kev julia`
-to compare local profiles using synthetic submissions; calibration is separate
+Use `node scripts/evaluate-admission-system-one.mjs --vram-mib 2048 --ram-mib 2048 default kev julia`
+to compare these lightweight local profiles using the shared synthetic corpus; calibration is separate
 from transport verification. In the initial five synthetic cases, the
 configured Laya profile matched four expected verdicts; Kev and Julia each
 matched one and deferred the others. Laya remains the starting profile.
@@ -183,11 +183,73 @@ the expected reject. Eligible and paraphrased duplicate cases still abstain.
 The explicit truth control returned approximately 0.973 for a red apple
 being red and 0.024 for it being blue. These are development diagnostics,
 not independent accuracy, calibration, or latency claims. No thresholds
-were tuned on these cases. Run `node scripts/evaluate-admission-system-one.mjs --matched-kev`
-to reproduce the current local diagnostic. Use `--matched-intern` to run the
-same cases on the selected native Intern backend with a conservative
-10 GiB cold-load allowance plus the configured GPU headroom. Both use
-synthetic state only and
-releases test-owned servers. A broader human-labeled, held-out evaluation
-is still required before claiming calibrated automation; other native
-profiles and large-context comparison coverage remain unverified.
+were tuned on these cases.
+
+### Shared model evaluation
+
+The same evaluation command accepts any configured local profile and an
+explicit cold-load memory allowance in MiB. It checks available memory before
+each inference and again before every actual cold launch, serializes profiles,
+and only releases test-owned servers. No model-specific question pack or
+hard-coded model name is required.
+
+```sh
+node scripts/evaluate-admission-system-one.mjs --vram-mib 2048 --ram-mib 2048 default julia kev
+```
+
+The supplied allowance must be appropriate for every named profile; use a
+separate invocation when a larger model requires a different allowance.
+The previous model-specific matched flags have been replaced by this common
+command. Evaluation does not modify the saved reviewer configuration.
+
+The matched six-case diagnostic ran through Laya (default), Julia and Kev
+on 2026-12-03 using question pack v2. All 18 submissions returned typed
+judgments; exact expected-verdict matches were 4/6, 3/6 and 4/6 respectively.
+Abstentions were 0, 0 and 4 respectively. Julia and Laya incorrectly rejected
+some uncertain cases. The control probabilities also differed: true/false
+0.396/0.265 (Laya), 0.508/0.023 (Julia), and 0.971/0.024 (Kev).
+These synthetic development results establish cross-profile transport
+compatibility, not calibrated accuracy.
+
+For an additional, read-only retrospective check against the human decisions
+already stored in the notebook, use:
+
+```sh
+node scripts/evaluate-admission-system-one.mjs --history --vram-mib 2048 --ram-mib 2048 default julia kev
+```
+
+History replay selects only current-revision, non-deleted, final human
+approvals and declines of plain notes. It excludes edited records because
+their historical source content is unavailable. The human action is not sent
+to the model. Historical comparison corpora and policy context are not
+reconstructed or fabricated; uniqueness remains unknown. The reported
+agreement matrix compares the three textual eligibility checks to the
+original human disposition. An approval in that matrix is not permission
+to publish. Only aggregate counts are printed for historical replay; the
+notebook and human decisions remain unchanged.
+
+Human disposition labels alone cannot establish independent criterion-level
+TPR/TNR or probability calibration. They are useful retrospective agreement
+evidence, but require complete original evidence snapshots and independent
+human labels for a true calibration study. Keep automatic decisions off
+until calibration is justified.
+
+The 2026-12-03 history replay used 53 plain notes (28 human approvals,
+25 human declines) and completed all 159 judgments across the three
+lightweight profiles. The original history contained 68 final human
+decisions at matching revisions; 15 were edits without the original source
+snapshot. None of the 68 decisions had archived native probability judgments
+for the decided revision.
+
+| Profile | Human approvals: approve / reject / uncertain | Human declines: approve / reject / uncertain |
+| --- | --- | --- |
+| Laya | 1 / 4 / 23 | 3 / 3 / 19 |
+| Julia | 0 / 24 / 4 | 0 / 14 / 11 |
+| Kev | 0 / 0 / 28 | 0 / 0 / 25 |
+
+These are retrospective eligibility-only agreement counts, not a calibrated
+accuracy benchmark. In particular, the original human decline can be based
+on duplicate evidence or policy not available in the replay. False
+rejection signals on human-approved notes and excessive abstention remain
+important concerns. This evaluation does not change the production question
+pack, thresholds, selected profile, or human decisions.
