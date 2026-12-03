@@ -5,7 +5,7 @@ import { promisify } from "node:util";
 import { serverPath } from "../../paths.js";
 
 const exec = promisify(execFile);
-const source = fileURLToPath(new URL("./desktop/", import.meta.url));
+const source = fileURLToPath(new URL("./desktop", import.meta.url));
 
 export async function launchWidget(scope) {
   const wsl = process.platform === "linux" && !!process.env.WSL_DISTRO_NAME;

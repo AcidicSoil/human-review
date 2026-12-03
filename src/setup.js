@@ -79,17 +79,17 @@ function installFocusedSkills(base) {
 }
 
 function installReviewHostRuntime(skillDir) {
-  fs.copyFileSync(path.join(here, "review-theme.js"), path.join(skillDir, "review-theme.mjs"));
-  fs.copyFileSync(path.join(here, "review-theme.css"), path.join(skillDir, "review-theme.css"));
-  fs.copyFileSync(path.join(here, "review-host.js"), path.join(skillDir, "review-host.mjs"));
-  fs.copyFileSync(path.join(here, "browser-open.js"), path.join(skillDir, "browser-open.mjs"));
+  fs.copyFileSync(path.join(here, "review-shared/review-theme.js"), path.join(skillDir, "review-theme.mjs"));
+  fs.copyFileSync(path.join(here, "review-shared/review-theme.css"), path.join(skillDir, "review-theme.css"));
+  fs.copyFileSync(path.join(here, "review-shared/review-host.js"), path.join(skillDir, "review-host.mjs"));
+  fs.copyFileSync(path.join(here, "review-shared/browser-open.js"), path.join(skillDir, "browser-open.mjs"));
 }
 
 function bundleSharedImports(source) {
   return source
-    .replaceAll('from "../review-theme.js"', 'from "./review-theme.mjs"')
-    .replaceAll('from "../review-host.js"', 'from "./review-host.mjs"')
-    .replaceAll('from "../browser-open.js"', 'from "./browser-open.mjs"');
+    .replaceAll('from "../review-shared/review-theme.js"', 'from "./review-theme.mjs"')
+    .replaceAll('from "../review-shared/review-host.js"', 'from "./review-host.mjs"')
+    .replaceAll('from "../review-shared/browser-open.js"', 'from "./browser-open.mjs"');
 }
 
 function installRunner(skillDir, name, generator) {

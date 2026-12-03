@@ -7,11 +7,11 @@ import { atomicWrite, Store, resolveAsset } from "./state.js";
 import { handleArtifacts } from "./notepad/artifacts.js";
 import { createNotepadRoute } from "./notepad/routes.js";
 import { idleShutdownMs, logServerLifecycle } from "./server-lifecycle.js";
-import { injectSdk, stripSdk } from "./html-transform.js";
-import { isMarkdown, renderMarkdownPage } from "./markdown.js";
+import { injectSdk, stripSdk } from "./review-shared/html-transform.js";
+import { isMarkdown, renderMarkdownPage } from "./review-shared/markdown.js";
 import { canonicalTarget, ensureStateDir, localUrl, SERVER_PROTOCOL, serverPath, stateDir, targetKey } from "./paths.js";
 import { invocation, shellQuote } from "./setup.js";
-import { detectReviewMode } from "./review-modes.js";
+import { detectReviewMode } from "./review-shared/review-modes.js";
 import { readChecklistSelections } from "./checklist-review/generator.js";
 import { readChecklistManifest, validateChecklistSnapshot, createChecklistSubmission } from "./checklist-review/generator.js";
 import { parseStructuredSnapshot, STRUCTURED_FORMAT } from "./review-protocol.js";
@@ -798,21 +798,28 @@ export function createServer({ reviewRunner } = {}) {
   const brandAssets = Object.fromEntries(["light", "dark"].flatMap(theme => brandFiles.map(file =>
     ["/hr-brand/" + theme + "/" + file, ["../assets/web/" + theme + "/" + file, null]])));
   const STATIC = {
-    "/review-theme.css": ["review-theme.css", null],
+    "/review-theme.css": ["review-shared/review-theme.css", null],
     ...brandAssets,
-    "/chrome.css": ["chrome.css", null],
-    "/chrome.js": ["chrome-client.js", CORS],
-    "/chrome-session.js": ["chrome-session.js", CORS],
-    "/sdk.js": ["sdk.js", CORS],
-    "/editing.js": ["editing.js", CORS],
-    "/anchor-text.js": ["anchor-text.js", CORS],
-    "/frame-policy.js": ["frame-policy.js", CORS],
-    "/click-target.js": ["click-target.js", CORS],
-    "/serialize.js": ["serialize.js", CORS],
+    "/chrome.css": ["browser-runtime/chrome.css", null],
+    "/chrome.js": ["browser-runtime/chrome-client.js", CORS],
+    "/chrome-session.js": ["browser-runtime/chrome-session.js", CORS],
+    "/sdk.js": ["browser-runtime/sdk.js", CORS],
+    "/editing.js": ["browser-runtime/editing.js", CORS],
+    "/anchor-text.js": ["browser-runtime/anchor-text.js", CORS],
+    "/frame-policy.js": ["browser-runtime/frame-policy.js", CORS],
+    "/click-target.js": ["browser-runtime/click-target.js", CORS],
+    "/serialize.js": ["browser-runtime/serialize.js", CORS],
     "/notepad-copy-content.js": ["notepad/copy-content.js", null],
     "/notepad-artifacts.js": ["notepad/artifacts-client.js", null],
     "/notepad-artifacts.css": ["notepad/artifacts.css", null],
     "/notepad.js": ["notepad/client.js", null],
+    "/notepad-client/workspace.js": ["notepad/notepad-client/workspace.js", null],
+    "/notepad-client/inspector-client.js": ["notepad/notepad-client/inspector-client.js", null],
+    "/notepad-client/notebook-client.js": ["notepad/notepad-client/notebook-client.js", null],
+    "/notepad-client/record-ui.js": ["notepad/notepad-client/record-ui.js", null],
+    "/notepad-client/reviews-client.js": ["notepad/notepad-client/reviews-client.js", null],
+    "/notepad-client/scope-picker.js": ["notepad/notepad-client/scope-picker.js", null],
+    "/notepad-client/selection-ledger.js": ["notepad/notepad-client/selection-ledger.js", null],
     "/notepad-model-picker.js": ["notepad/model-picker.bundle.js", null],
     "/notepad-uiable.css": ["notepad/uiable.bundle.css", null],
     "/notepad-admission.js": ["notepad/admission/client.js", null],
@@ -977,7 +984,7 @@ export function createServer({ reviewRunner } = {}) {
           return res.end("This review session has ended. Run human-review <target> again.");
         }
         seen(sessions.get(id));
-        const shell = fs.readFileSync(path.join(here, "chrome.html"), "utf8");
+        const shell = fs.readFileSync(path.join(here, "browser-runtime/chrome.html"), "utf8");
         res.writeHead(200, { "content-type": MIME[".html"], "cache-control": "no-store" });
         return res.end(shell.replace("__SESSION_ID__", id).replace("__TOKEN__", token));
       }

@@ -1,9 +1,9 @@
-import { REVIEW_THEME, REVIEW_THEME_SCRIPT } from "../review-theme.js";
+import { REVIEW_THEME, REVIEW_THEME_SCRIPT } from "../review-shared/review-theme.js";
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
 import { createHash } from "node:crypto";
-import { openBrowser } from "../browser-open.js";
+import { openBrowser } from "../review-shared/browser-open.js";
 
 const FORMAT = "human-review.checklist/v1";
 const ID = /^[a-z0-9][a-z0-9._:-]*$/i;

@@ -4,7 +4,7 @@ import crypto from "node:crypto";
 import sanitizeHtml from "sanitize-html";
 import { atomicWrite } from "../state.js";
 import { ensureStateDir, stateDir } from "../paths.js";
-import { renderMarkdownPage } from "../markdown.js";
+import { renderMarkdownPage } from "../review-shared/markdown.js";
 import { NotepadStore } from "./store.js";
 
 const types = {

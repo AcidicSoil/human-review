@@ -758,9 +758,7 @@ footer { border-top: 1px solid var(--pn-line); padding-top: 11px; display: flex;
 .admission-card small { color: var(--pn-quiet); overflow-wrap: anywhere; }
 .admission-card-header { display: grid; gap: 5px; min-inline-size: 0; flex: 1; }
 .admission-card-summary { display: flex; align-items: flex-start; gap: 10px; padding: 16px; cursor: pointer; list-style: none; }
-.admission-card-summary::-webkit-details-marker { display: none; }
 .admission-card-summary::before { content: "›"; color: var(--pn-quiet); font-size: 18px; line-height: 1; flex: none; }
-.admission-card[open] > .admission-card-summary::before { content: "⌄"; }
 .admission-card-summary:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; border-radius: var(--radius); }
 .admission-card-content { display: grid; gap: 12px; padding: 0 16px 16px; min-inline-size: 0; }
 .admission-meta { display: flex; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; gap: 4px 10px; }
@@ -775,8 +773,6 @@ footer { border-top: 1px solid var(--pn-line); padding-top: 11px; display: flex;
 .admission-card textarea, #admission-settings textarea { border: 1px solid var(--pn-line); border-radius: 7px; min-height: 4rem; padding: 10px; resize: vertical; }
 .admission-actions, .reviewer-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .admission-feedback { min-inline-size: 0; }
-.admission-feedback summary { cursor: pointer; font-size: var(--pn-type-meta); color: var(--pn-text); padding-block: 4px; }
-.admission-feedback summary:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; border-radius: 4px; }
 .admission-feedback textarea { display: block; inline-size: 100%; margin-block-start: 6px; }
 #admission-settings { display: grid; gap: 12px; }
 #admission-settings input[type="number"] { width: 85px; }
@@ -913,7 +909,6 @@ body[data-widget] {
 .record-identifier code { font: 11px/1.5 ui-monospace, monospace; color: var(--pn-text); user-select: text; overflow-wrap: anywhere; }
 #artifact-identifiers { display: flex; flex-wrap: wrap; gap: 4px 16px; padding: 6px 14px; border-block-end: 1px solid var(--pn-line); }
 
-.admission-card .note-copy { min-block-size: 24px; }
 .admission-copy-fallback { inline-size: 100%; }
 .admission-copy-fallback[hidden] { display: none; }
 

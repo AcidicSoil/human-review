@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { canonicalTarget, ensureStateDir, SERVER_PROTOCOL, serverPath, statePath, targetKey } from "./paths.js";
 import { installSkills, shellQuote } from "./setup.js";
 import { resolveNotesScope } from "./notepad/scope.js";
-import { openBrowser } from "./browser-open.js";
+import { openBrowser } from "./review-shared/browser-open.js";
 import { launchWidget } from "./notepad/admission/desktop-launch.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));

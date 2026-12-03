@@ -1,9 +1,9 @@
-import { REVIEW_THEME, REVIEW_THEME_SCRIPT } from "../review-theme.js";
+import { REVIEW_THEME, REVIEW_THEME_SCRIPT } from "../review-shared/review-theme.js";
 import fs from "node:fs";
 import path from "node:path";
-import { openBrowser } from "../browser-open.js";
+import { openBrowser } from "../review-shared/browser-open.js";
 import { LOA_CLIENT_SOURCE } from "./runtime.js";
-import { REVIEW_HOST_SOURCE } from "../review-host.js";
+import { REVIEW_HOST_SOURCE } from "../review-shared/review-host.js";
 import { discoverCodexCatalog } from "./catalog.js";
 import { validateResourceManifest, SNAP_IN_KINDS } from "./resource-manifest.js";
 

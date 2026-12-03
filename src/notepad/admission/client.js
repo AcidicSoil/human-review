@@ -67,55 +67,12 @@
     render();
   }
   const pending = item => ["queued", "awaiting-human", "revising"].includes(item.state);
-  const label = (tag, value, className) => {
-    const node = doc.createElement(tag);
-    node.textContent = value;
-    if (className) node.className = className;
-    return node;
-  };
   function submissionCopyText(item) {
     const review = item.review;
     if (!review) return item.text;
     return [item.text, "", "AI review: " + review.verdict, review.summary,
       ...Object.entries({ ...review.checks, ...(review.policyCheck ? { policy: review.policyCheck } : {}) }).map(([key, value]) => key + ": " + value),
       review.decisionModel && "Model: " + review.decisionModel].filter(value => value != null).join("\n");
-  }
-
-  function submissionCopyControls(item) {
-    const wrapper = label("div", "", "note-identifiers");
-    const feedback = label("small", "", "admission-copy-status");
-    feedback.setAttribute("role", "status");
-    const fallback = doc.createElement("textarea");
-    fallback.className = "admission-copy-fallback";
-    fallback.readOnly = true;
-    fallback.hidden = true;
-    fallback.setAttribute("aria-label", "Manual copy text");
-    for (const [kind, value, title] of [
-      ["id", item.id, "Copy full submission ID"],
-      ["reference", "Human Review submission: " + item.id + "\nProject: " + item.scope, "Copy project-scoped submission reference"],
-      ["content", submissionCopyText(item), "Copy full submission content"],
-    ]) {
-      const button = label("button", kind === "content" ? "⧉ Content" : kind === "id" ? "⧉ ID" : "⧉ Ref", "note-copy note-copy-" + kind);
-      button.type = "button";
-      button.title = title;
-      button.setAttribute("aria-label", title);
-      button.addEventListener("click", async () => {
-        try {
-          await navigator.clipboard.writeText(value);
-          fallback.hidden = true;
-          feedback.textContent = kind === "content" ? "Content copied" : kind === "id" ? "Submission ID copied" : "Submission reference copied";
-        } catch {
-          feedback.textContent = "Clipboard denied. Copy the selected text manually.";
-          fallback.hidden = false;
-          fallback.value = value;
-          fallback.focus();
-          fallback.select();
-        }
-      });
-      wrapper.append(button);
-    }
-    wrapper.append(feedback, fallback);
-    return wrapper;
   }
 
   async function request(url, method = "GET", data) {
@@ -208,34 +165,6 @@
     }
   }
 
-  function historyControls(item) {
-    const controls = label("div", "", "admission-card-content-actions");
-    const actions = label("div", "", "admission-actions");
-    const feedback = doc.createElement("textarea");
-    const allowed = historyActions(item);
-    if (!item.historyDeletedAt && allowed.some(([action]) => action === "regenerate")) {
-      feedback.setAttribute("aria-label", "Revision feedback");
-      feedback.placeholder = "Optional revision feedback";
-      feedback.rows = 2;
-      feedback.value = drafts.get(item.id) || "";
-      feedback.oninput = () => drafts.set(item.id, feedback.value);
-      const disclosure = label("details", "", "admission-feedback");
-      disclosure.open = Boolean(feedback.value);
-      disclosure.append(label("summary", "Add revision feedback"), feedback);
-      controls.append(disclosure);
-    }
-    for (const [action, title] of allowed) {
-      const button = label("button", title, action === "delete" ? "status delete" : "status");
-      button.type = "button";
-      button.dataset.historyAction = action;
-      button.disabled = action === "regenerate" && item.state === "declined" && item.revision >= 4;
-      button.onclick = () => openHistoryAction(item, action, feedback.value);
-      actions.append(button);
-    }
-    controls.append(actions);
-    return controls;
-  }
-
   function render() {
     if (!snapshot) return;
     if (!themePending) {
@@ -316,128 +245,14 @@
     const nextSignature = JSON.stringify([group?.value, current]);
     if (nextSignature === signature) return;
     signature = nextSignature;
-    if (window.hrSubmissionReview) {
-      window.hrSubmissionReview.render(current, { drafts, openFeedback, openSubmissions, inFlight },
-        { copyText: submissionCopyText, historyActions, history: openHistoryAction, decide, groupLabel });
+    if (!window.hrSubmissionReview) {
+      signature = null;
+      list.replaceChildren();
+      status.textContent = "Review interface could not load. Reload the window or rebuild Human Review before deciding.";
       return;
     }
-    for (const card of list.querySelectorAll(".admission-card")) {
-      if (card.open) openSubmissions.add(card.dataset.expansionKey);
-      else openSubmissions.delete(card.dataset.expansionKey);
-    }
-    list.replaceChildren();
-    if (!current.length) list.append(label("p", widget ? "No submissions need your decision." : "No matching submissions.", "empty"));
-    let previousGroup;
-    for (const item of current) {
-      const heading = groupLabel(item);
-      if (heading && heading !== previousGroup) list.append(label("h2", heading, "admission-group-heading"));
-      previousGroup = heading;
-      const card = doc.createElement("details");
-      card.className = "admission-card";
-      card.dataset.expansionKey = JSON.stringify([item.id, item.revision, item.state]);
-      card.open = openSubmissions.has(card.dataset.expansionKey);
-      const summary = doc.createElement("summary");
-      summary.className = "admission-card-summary";
-      const header = doc.createElement("span");
-      header.className = "admission-card-header";
-      const meta = doc.createElement("span");
-      meta.className = "admission-meta";
-      const project = label("strong", item.scope.split(/[\\/]/).filter(Boolean).at(-1) || item.scope, "admission-project");
-      project.title = item.scope;
-      const state = label("span", ({ "awaiting-human": "Needs decision", queued: "Reviewing", revising: "Revision requested", published: "Approved", declined: "Declined" })[item.state] || item.state.replaceAll("-", " "), "admission-state");
-      state.dataset.state = item.state;
-      meta.append(project, state);
-      const lines = item.text.trim().split("\n");
-      const title = lines[0].replace(/^#{1,6}\s+/, "").trim();
-      header.append(meta, label("span", item.message?.title || title, "admission-title"));
-      const kind = ({ note: "Note", edit: "Edit", report: "Issue report", message: "Agent message" })[item.kind || "note"] || item.kind;
-      header.append(label("small", kind + " · Revision " + item.revision, "admission-kind"));
-      const shortId = label("span", "#" + item.id.slice(0, 8), "note-short-id admission-short-id");
-      shortId.title = item.id;
-      summary.append(header, shortId);
-      card.append(summary);
-      const article = doc.createElement("div");
-      article.className = "admission-card-content";
-      const identifiers = doc.createElement("div");
-      for (const [name, id] of [["Submission ID", item.id], ["Note ID", item.noteId], ["Source ID", item.sourceId], ["Handoff ID", item.handoffId], ["Thread ID", item.message?.threadId], ["Request ID", item.message?.requestId]]) {
-        if (!id || (name === "Note ID" && id === item.id)) continue;
-        const field = label("small", name + ": ", "record-identifier");
-        field.append(label("code", id));
-        identifiers.append(field);
-      }
-      article.append(identifiers, submissionCopyControls(item));
-      const body = (item.message?.title && item.message.title !== title ? lines : lines.slice(1)).join("\n").trim();
-      if (body) article.append(label("p", body, "admission-text"));
-      if (item.reviewSkipped) article.append(label("p", "AI reviewer disabled — manual decision required.", "admission-review-summary"));
-      if (item.review) {
-        const reviewBox = doc.createElement("section");
-        reviewBox.className = "admission-review";
-        const review = item.review;
-        const metric = review.judgments ? " decision score" : "% confidence";
-        const score = Math.round(review.confidence * 100) + (review.judgments ? "%" : "");
-        const failed = item.reviewFailed || Boolean(review.failureCode);
-        const verdict = label("p", failed ? "Review incomplete" : ({ approve: "Recommend approval", reject: "Recommend decline", uncertain: "Needs confirmation" })[review.verdict] + (review.verdict === "uncertain" && review.judgments ? "" : " · " + score + metric), "admission-verdict");
-        verdict.dataset.verdict = review.verdict;
-        reviewBox.append(verdict, label("p", review.summary, "admission-review-summary"));
-        if (failed && item.state === "awaiting-human") reviewBox.append(label("p", "Automatically retries when you save a different reviewer configuration.", "admission-kind"));
-        if (review.checks) {
-          const criteria = doc.createElement("ul");
-          criteria.className = "admission-criteria";
-          for (const [key, result] of Object.entries({ ...review.checks, ...(review.policyCheck ? { policy: review.policyCheck } : {}) })) {
-            const check = label("li", key + ": " + result);
-            check.dataset.result = result;
-            criteria.append(check);
-          }
-          reviewBox.append(criteria);
-        }
-        if (review.decisionModel) reviewBox.append(label("p", "Model: " + review.decisionModel.split(/[/\\]/).at(-1), "admission-kind"));
-        if (review.provenance === "unverified") reviewBox.append(label("p", "Human confirmation required for user authorization.", "admission-review-summary"));
-        article.append(reviewBox);
-      }
-      if (item.state === "awaiting-human") {
-        const feedback = doc.createElement("textarea");
-        feedback.setAttribute("aria-label", "Revision feedback");
-        feedback.placeholder = "Optional revision feedback";
-        feedback.rows = 2;
-        feedback.value = drafts.get(item.id) || "";
-        feedback.addEventListener("input", () => drafts.set(item.id, feedback.value));
-        const feedbackDisclosure = doc.createElement("details");
-        feedbackDisclosure.className = "admission-feedback";
-        feedbackDisclosure.open = openFeedback.has(item.id) || Boolean(feedback.value);
-        feedbackDisclosure.append(label("summary", "Add revision feedback"), feedback);
-        feedbackDisclosure.addEventListener("toggle", () => {
-          if (!feedbackDisclosure.isConnected) return;
-          if (feedbackDisclosure.open) openFeedback.add(item.id);
-          else openFeedback.delete(item.id);
-        });
-        const actions = doc.createElement("div");
-        actions.className = "admission-actions";
-        for (const [action, title] of [["approve", "Approve"], ["decline", "Decline"], ["regenerate", "Regenerate"]]) {
-          const style = action === "approve" ? "primary" : "status";
-          const button = label("button", title, style);
-          button.type = "button";
-          button.disabled = action === "regenerate" && item.revision >= 4;
-          button.addEventListener("click", async () => {
-            for (const control of actions.children) control.disabled = true;
-            try {
-              await request(endpoint + "/" + item.id + "/decision", "POST", { action, revision: item.revision, feedback: feedback.value });
-              drafts.delete(item.id);
-              openFeedback.delete(item.id);
-              signature = null;
-              await refresh();
-            } catch (error) {
-              status.textContent = error.message;
-              for (const control of actions.children) control.disabled = false;
-            }
-          });
-          actions.append(button);
-        }
-        article.append(feedbackDisclosure, actions);
-      }
-      if (!widget && (!pending(item) || item.state === "revising")) article.append(historyControls(item));
-      card.append(article);
-      list.append(card);
-    }
+    window.hrSubmissionReview.render(current, { drafts, openFeedback, openSubmissions, inFlight },
+      { copyText: submissionCopyText, historyActions, history: openHistoryAction, decide, groupLabel });
   }
   async function refresh() {
     if (busy) return;

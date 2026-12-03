@@ -10,8 +10,8 @@ pre-push:
       glob:
         - "src/notepad/admission/**"
         - "src/notepad/routes.js"
-        - "test/notepad-*.test.js"
-      run: node --test test/notepad-system-one.test.js test/notepad-reviewer-provider.test.js test/notepad-admission.test.js test/notepad-admission-ui.test.js
+        - "test/admission/**"
+      run: node --test test/admission/notepad-system-one.test.js test/admission/notepad-reviewer-provider.test.js test/admission/notepad-admission.test.js test/admission/notepad-admission-ui.test.js
     - name: package-build
       glob:
         - "package.json"
