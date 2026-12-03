@@ -1040,3 +1040,14 @@ body[data-widget] {
 .conversation-attachment[data-hr-record-ui] { display: grid; justify-content: stretch; }
 .conversation-image-preview[data-hr-record-ui] { display: block; padding: 0; }
 .conversation-choice input:focus-visible { outline: 2px solid var(--ring); outline-offset: 3px; }
+
+/* Keep submission navigation visible; only the bounded record pane scrolls. */
+#admission-page { overflow: hidden; }
+#admission-results { flex: 1 1 0; min-block-size: 0; min-inline-size: 0; overflow: auto; overscroll-behavior: contain; scrollbar-gutter: stable; padding: 2px 4px 12px 2px; }
+#admission-results:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+.admission-pagination { flex: none; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; max-inline-size: 780px; color: var(--pn-quiet); font-size: var(--pn-type-meta); }
+.admission-page-buttons { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.admission-page-buttons button { min-block-size: 32px; }
+#admission-page-number { white-space: nowrap; padding-inline: 4px; font-variant-numeric: tabular-nums; }
+#admission-page-range { font-variant-numeric: tabular-nums; }
+#admission-status:empty { display: none; }

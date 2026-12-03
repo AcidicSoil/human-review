@@ -212,7 +212,18 @@
         <div class="workspace-aggregate-filters"><label><input id="admission-search" type="search" aria-label="Search submissions" placeholder="Search submissions or IDs…"></label>
         <label>Show <select id="admission-filter"><option value="pending">Pending review</option><option value="history">History</option><option value="all">All submissions</option><option value="deleted">Deleted history</option></select></label>
         </div>
-        <div id="admission-list"></div><p id="admission-status" role="status"></p>
+        <nav id="admission-pagination" aria-label="Submission pages" class="admission-pagination">
+          <span id="admission-page-range" role="status" aria-live="polite">0 of 0</span>
+          <div class="admission-page-buttons">
+            <button id="admission-first-page" type="button" disabled>First</button>
+            <button id="admission-prev-page" type="button" disabled>Previous</button>
+            <span id="admission-page-number">Page 1 of 1</span>
+            <button id="admission-next-page" type="button" disabled>Next</button>
+            <button id="admission-last-page" type="button" disabled>Last</button>
+          </div>
+        </nav>
+        <div id="admission-results" tabindex="0" role="region" aria-label="Submission records"><div id="admission-list"></div></div>
+        <p id="admission-status" role="status"></p>
       </section>
       <section id="reviews-page" class="workspace-page" aria-labelledby="reviews-title" hidden>
         <section id="review-record-list" class="workspace-aggregate-list" aria-label="Registered reviews">

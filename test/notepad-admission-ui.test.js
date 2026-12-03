@@ -432,3 +432,56 @@ test("history dialog explains stale server 404 without a JSON parser error", asy
   assert.equal(modal.open,true);
   assert.equal(posts,1);
 });
+
+test("submission pages bound the rendered cards and retain full-history search and drafts", async t => {
+  const server = await start(0, { reviewRunner: async () => ({
+    verdict: "uncertain", confidence: .6, summary: "Check", checks: { intent: "unknown", unfinished: "pass", actionable: "pass", unique: "pass" },
+  }) });
+  t.after(() => server.dispose());
+  const base = "http://127.0.0.1:" + server.port;
+  const endpoint = base + "/api/notepad/admission";
+  const headers = { "x-human-review-token": server.token, "x-human-review-decision": server.humanToken, "content-type": "application/json" };
+  const call = async (url, method = "GET", body) => {
+    const response = await fetch(url, { method, headers, ...(body ? { body: JSON.stringify(body) } : {}) });
+    assert(response.ok);
+    return response.json();
+  };
+  await call(endpoint + "/settings", "PATCH", { reviewerEnabled: false });
+  const ids = [];
+  for (let i = 0; i < 45; i++) {
+    ids.push((await call(base + "/api/notepad?scope=pagination-test", "POST", { author: "agent", text: "Pagination fixture " + i })).submission.id);
+  }
+  const dom = new JSDOM(html.replace("__TOKEN__", server.token).replace("__DECISION_TOKEN__", server.humanToken), { url: base + "/notepad/test?route=admission", runScripts: "outside-only" });
+  t.after(() => dom.window.close());
+  const win = dom.window, doc = win.document;
+  win.setInterval = () => 0;
+  win.fetch = (url, init) => fetch(new URL(url, base), init);
+  win.eval(script);
+  await waitFor(async () => { await win.hrAdmission.refresh(); return doc.querySelector(".admission-card"); });
+  const search = doc.getElementById("admission-search");
+  search.value = "Pagination fixture";
+  search.dispatchEvent(new win.Event("input"));
+  const cards = () => [...doc.querySelectorAll(".admission-card")];
+  assert.equal(cards().length, 20);
+  assert.equal(doc.getElementById("admission-page-range").textContent, "1–20 of 45");
+  const first = cards()[0];
+  first.querySelector("summary").click();
+  const feedback = first.querySelector(".admission-feedback textarea");
+  feedback.value = "Keep this feedback";
+  feedback.dispatchEvent(new win.Event("input"));
+  doc.getElementById("admission-next-page").click();
+  assert.equal(cards().length, 20);
+  assert.equal(doc.getElementById("admission-page-range").textContent, "21–40 of 45");
+  doc.getElementById("admission-next-page").click();
+  assert.equal(cards().length, 5);
+  assert.equal(doc.getElementById("admission-next-page").disabled, true);
+  doc.getElementById("admission-first-page").click();
+  assert.equal(cards()[0].open, true);
+  assert.equal(cards()[0].querySelector(".admission-feedback textarea").value, "Keep this feedback");
+  search.value = ids[0];
+  search.dispatchEvent(new win.Event("input"));
+  assert.equal(cards().length, 1);
+  assert.equal(cards()[0].querySelector(".note-short-id").title, ids[0]);
+  assert.equal(doc.getElementById("admission-page-range").textContent, "1–1 of 1");
+  await call(endpoint + "/settings", "PATCH", { reviewerEnabled: true });
+});

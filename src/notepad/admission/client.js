@@ -25,6 +25,29 @@
   const openFeedback = new Set();
   const openSubmissions = new Set();
   const inFlight = new Set();
+  const pageSize = 20;
+  let page = 0, pageCount = 1;
+  const results = doc.getElementById("admission-results");
+  const pageRange = doc.getElementById("admission-page-range");
+  const pageButtons = ["first", "prev", "next", "last"].map(name => doc.getElementById("admission-" + name + "-page"));
+  function pageItems(items) {
+    if (!pageRange) return items;
+    pageCount = Math.max(1, Math.ceil(items.length / pageSize));
+    page = Math.max(0, Math.min(page, pageCount - 1));
+    const start = page * pageSize;
+    const end = Math.min(start + pageSize, items.length);
+    const range = items.length ? (start + 1) + "–" + end + " of " + items.length : "0 of 0";
+    if (pageRange.textContent !== range) pageRange.textContent = range;
+    doc.getElementById("admission-page-number").textContent = "Page " + (page + 1) + " of " + pageCount;
+    pageButtons[0].disabled = pageButtons[1].disabled = page === 0;
+    pageButtons[2].disabled = pageButtons[3].disabled = page === pageCount - 1;
+    return items.slice(start, end);
+  }
+  function goToPage(target) {
+    page = target;
+    if (results) results.scrollTop = 0;
+    render();
+  }
   const pending = item => ["queued", "awaiting-human", "revising"].includes(item.state);
   const label = (tag, value, className) => {
     const node = doc.createElement(tag);
@@ -270,12 +293,13 @@
       item.id, item.noteId, item.sourceId, item.handoffId, item.scope, item.text,
       item.message?.threadId, item.message?.requestId, item.message?.title,
     ].join(" ").toLowerCase().includes(query));
-    const nextSignature = JSON.stringify(matches);
+    matches.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+    const current = pageItems(matches);
+    const nextSignature = JSON.stringify(current);
     if (nextSignature === signature) return;
     signature = nextSignature;
-    matches.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
     if (!widget && window.hrSubmissionReview) {
-      window.hrSubmissionReview.render(matches, { drafts, openFeedback, openSubmissions, inFlight },
+      window.hrSubmissionReview.render(current, { drafts, openFeedback, openSubmissions, inFlight },
         { copyText: submissionCopyText, historyActions, history: openHistoryAction, decide });
       return;
     }
@@ -284,8 +308,8 @@
       else openSubmissions.delete(card.dataset.expansionKey);
     }
     list.replaceChildren();
-    if (!matches.length) list.append(label("p", widget ? "No submissions need your decision." : "No matching submissions.", "empty"));
-    for (const item of matches) {
+    if (!current.length) list.append(label("p", widget ? "No submissions need your decision." : "No matching submissions.", "empty"));
+    for (const item of current) {
       const card = doc.createElement("details");
       card.className = "admission-card";
       card.dataset.expansionKey = JSON.stringify([item.id, item.revision, item.state]);
@@ -402,8 +426,13 @@
     catch (error) { status.textContent = error.message; }
     finally { busy = false; }
   }
-  filter?.addEventListener("change", () => { signature = null; render(); });
-  search?.addEventListener("input", render);
+  filter?.addEventListener("change", () => { signature = null; goToPage(0); });
+  search?.addEventListener("input", () => goToPage(0));
+  const destinations = [() => 0, () => page - 1, () => page + 1, () => pageCount - 1];
+  pageButtons.forEach((button, index) => button?.addEventListener("click", () => {
+    goToPage(destinations[index]());
+    if (button.disabled) results?.focus({ preventScroll: true });
+  }));
   form?.addEventListener("input", () => { settingsDirty = true; });
   form?.addEventListener("submit", async event => {
     event.preventDefault();

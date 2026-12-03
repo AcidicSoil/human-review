@@ -4,6 +4,7 @@ import { flushSync } from "react-dom";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Collapsible, CollapsibleTrigger, CollapsibleContent } from "@/components/ui/collapsible";
+import { buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { CopyControls, SubmissionActions } from "./submission-controls.jsx";
 import { createControl } from "./settings-controls.jsx";
@@ -83,6 +84,10 @@ if (list && search && filter && !document.body.hasAttribute("data-widget")) {
   flushSync(() => searchRoot.render(<Input id="admission-search" type="search" defaultValue={initial}
     aria-label="Search submissions" placeholder="Search submissions or IDs…" className="border-solid text-sm" />));
   createControl(filter);
+  for (const button of document.querySelectorAll("#admission-pagination button")) {
+    button.dataset.slot = "button";
+    button.className = buttonVariants({ variant: "outline", size: "sm" }) + " border-solid";
+  }
   window.hrSubmissionReview = {
     render(items, state, handlers) {
       root.render(items.length ? items.map(item => <SubmissionCard key={JSON.stringify([item.id, item.revision, item.state])}

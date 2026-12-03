@@ -207,6 +207,42 @@ try{
  await ev('window.hrAdmission.refresh()');
  for(let i=0;i<100;i++){if(await ev('document.querySelector('+JSON.stringify(failedCard+' .admission-verdict')+')?.textContent.includes("60% confidence")'))break;await sleep(30)}
  assert.match(await ev('document.querySelector('+JSON.stringify(failedCard+' .admission-verdict')+').textContent'),/60% confidence/);
+ // Seed 45 submissions to exercise the actual React page boundary.
+ const endpoint='http://127.0.0.1:'+app.port+'/api/notepad/admission';
+ const headers={'x-human-review-token':app.token,'x-human-review-decision':app.humanToken,'content-type':'application/json'};
+ await fetch(endpoint+'/settings',{method:'PATCH',headers,body:JSON.stringify({reviewerEnabled:false})});
+ const ids=[];
+ for(let i=0;i<45;i++){
+   const response=await fetch('http://127.0.0.1:'+app.port+'/api/notepad?scope='+encodeURIComponent('/projects/pagination'),{method:'POST',headers,body:JSON.stringify({author:'agent',text:'Pagination browser fixture '+i})});
+   assert.equal(response.status,202);
+   ids.push((await response.json()).submission.id);
+ }
+ await ev('window.hrAdmission.refresh()');
+ await ev('(()=>{const e=document.getElementById("admission-search");const set=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set;set.call(e,"Pagination browser fixture");e.dispatchEvent(new Event("input",{bubbles:true}));})()');
+ const waitPage=async range=>{
+   for(let i=0;i<100;i++){if(await ev('document.getElementById("admission-page-range").textContent==='+JSON.stringify(range)))return;await sleep(30)}
+   assert.fail("Unexpected page range: "+range);
+ };
+ await waitPage("1–20 of 45");
+ assert.equal(await ev('document.querySelectorAll(".admission-card").length'),20);
+ assert.equal(await ev('document.getElementById("admission-page").scrollHeight<=document.getElementById("admission-page").clientHeight+1'),true);
+ const initialId=await ev('document.querySelector(".admission-short-id").title');
+ await click('.admission-card [data-slot=collapsible-trigger]');
+ await click('.admission-card .hr-feedback-trigger');
+ await click('.admission-card textarea[aria-label="Revision feedback"]');
+ await c('Input.insertText',{text:"Keep page draft"});
+ await ev('document.getElementById("admission-results").scrollTop=500');
+ assert.equal(await ev('document.getElementById("admission-pagination").getBoundingClientRect().top<document.getElementById("admission-results").getBoundingClientRect().top'),true);
+ await click('#admission-next-page');await waitPage("21–40 of 45");
+ await click('#admission-last-page');await waitPage("41–45 of 45");
+ assert.equal(await ev('document.querySelectorAll(".admission-card").length'),5);
+ await click('#admission-first-page');await waitPage("1–20 of 45");
+ assert.equal(await ev('document.querySelector(".admission-short-id").title'),initialId);
+ assert.equal(await ev(`document.querySelector(".admission-card textarea[aria-label='Revision feedback']").value`),"Keep page draft");
+ await ev('(()=>{const e=document.getElementById("admission-search");const set=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set;set.call(e,'+JSON.stringify(ids[0])+');e.dispatchEvent(new Event("input",{bubbles:true}));})()');
+ await waitPage("1–1 of 1");
+ assert.equal(await ev('document.querySelector(".admission-short-id").title'),ids[0]);
+ console.log("45 submissions: bounded cards, fixed pagination, full-history ID search, preserved feedback PASS");
  assert.deepEqual(errors,[]);
  console.log('Saving reviewer switches incomplete submission to successful review; same ID, revision and human gate PASS');
  console.log('1920x1080 UIAble Submission Review: cards, badges, search, filter, refresh focus, draft, copy fallback, approval and history confirmation PASS');
