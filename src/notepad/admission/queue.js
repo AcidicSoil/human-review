@@ -42,7 +42,7 @@ export class AdmissionQueue {
 
   publishedNote(item) {
     const found = item.state === "published" && item.noteId && this.store.findNote(item.noteId);
-    return found ? { id: found.note.id, owner: found.owner, updatedAt: found.note.updatedAt } : null;
+    return found ? { id: found.note.id, owner: found.owner, updatedAt: found.note.updatedAt, dispatchable: !found.inInbox && found.note.text === item.text } : null;
   }
 
   historyList() {

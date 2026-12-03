@@ -319,3 +319,45 @@ duplicate IDs, split leakage through identical text, and model-identity
 changes. A small or partially completed evaluation is not calibration.
 Independent human labels and held-out performance remain prerequisites for
 calibrated automatic decisions.
+
+### Persistent review groups and project dispatch
+
+Use **Group selected** in Submission Review to create a named review group,
+assign selected submissions to an existing group, or remove their membership.
+**Manage groups** renames or removes groups without deleting their submissions.
+Review groups are independent of project notebook groups; membership does not
+change ownership, note content, revision, reviewer probabilities, or review
+status. A submission belongs to at most one named review group.
+
+The Review groups view supports independently collapsible groups and cards.
+The group checkbox selects matching, non-deleted members across all pages of
+the current search and status filter. The selection count includes records
+outside the current page. Changed submissions are removed from selection;
+review their latest state before selecting them again. Batch approval, decline,
+reevaluation, and regeneration are explicit human decisions against individual
+revision and evaluation numbers. A failed decision does not undo successful
+decisions on other submissions. Regeneration uses each item's existing revision
+feedback. Individual card decisions remain available.
+
+Use **Send to projects** on an approved, unchanged notebook note, or select
+multiple approved notes and use the selection toolbar. Select recipient
+projects for each note independently, or apply a common destination selection
+to all notes. Sending does not move or copy the note into another notebook,
+change its approval, or execute agent work. Pending, changed, missing, or
+unpromoted Issue Inbox records cannot be dispatched from review.
+
+Dispatch validates all requested source versions and registered destinations
+before a single durable save. Each destination receives a separate existing
+Notepad handoff containing only the assigned note snapshots and original
+source ownership and submission references. Repeating the same operation ID
+and destination mapping returns its existing receipts, without enqueuing
+duplicates. A failed save rolls back the entire dispatch. The confirmation
+dialog retries with the same operation ID; after reopening the page, inspect
+the existing receipts before initiating another send.
+
+Expanded submission cards show each recipient's handoff ID and pending or
+acknowledged status. Acknowledgement means the agent received the handoff,
+not that the work was completed. A failed acknowledgement save leaves the
+receipt pending. Destination notebooks containing tracked review dispatch
+receipts cannot be deleted, preserving the delivery history. The desktop
+widget retains its existing individual-action interface.

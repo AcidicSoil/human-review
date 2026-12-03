@@ -37,6 +37,11 @@ try{
      point=await ev('(()=>{const e=document.querySelector('+JSON.stringify(sel)+');if(!e||e.disabled||!e.getClientRects().length)return null;e.scrollIntoView({block:"center"});const r=e.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2;return r.width>0&&r.height>0&&e.contains(document.elementFromPoint(x,y))?[x,y]:null})()');
      if(point)break;await sleep(30);
    }
+   if(!point) {
+     console.log("Hit-test diagnostics",await ev('(()=>{const e=document.querySelector('+JSON.stringify(sel)+');if(!e)return {missing:true,body:document.body.innerText.slice(-1200)};const r=e.getBoundingClientRect(),t=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2),p=e.closest("[role=dialog]");return {disabled:e.disabled,rect:r.toJSON(),hit:t?.outerHTML.slice(0,250),dialog:p?.getBoundingClientRect().toJSON(),style:p?{position:getComputedStyle(p).position,z:getComputedStyle(p).zIndex,transform:getComputedStyle(p).transform,overflow:getComputedStyle(p).overflow}:null,body:document.body.innerText.slice(-1200)}})()'));
+     const capture=await c('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});
+     await writeFile('/tmp/hr-group-browser-failure.png',Buffer.from(capture.data,'base64'));
+   }
    assert(point,'Control must be visible and clickable: '+sel);
    const [x,y]=point;
    await c('Input.dispatchMouseEvent',{type:'mousePressed',x,y,button:'left',clickCount:1});
@@ -319,6 +324,72 @@ try{
  await waitPage("1–1 of 1");
  assert.equal(await ev('document.querySelector(".admission-short-id").title'),ids[0]);
  console.log("45 submissions: bounded cards, fixed pagination, full-history ID search, preserved feedback PASS");
+
+ // Persistent review grouping and hierarchical selection span page boundaries.
+ const groupResult=await fetch(endpoint+'/groups',{method:'POST',headers,body:JSON.stringify({action:'create',name:'Batch across pages',submissionIds:ids.slice(0,23)})});
+ assert.equal(groupResult.status,200);
+ const reviewGroup=(await groupResult.json()).group;
+ const groupHeader='[data-review-group-heading="'+reviewGroup.id+'"]';
+ const selectedText=()=>ev('document.querySelector(".review-selection-toolbar [role=status]").textContent');
+ const waitFor=async expression=>{for(let i=0;i<120;i++){if(await ev(expression))return;await sleep(30)}throw Error("Timed out: "+expression)};
+ await ev('window.hrAdmission.refresh()');
+ await ev('(()=>{const e=document.getElementById("admission-search");const set=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set;set.call(e,"Pagination browser fixture");e.dispatchEvent(new Event("input",{bubbles:true}));})()');
+ await chooseSubmissionControl("admission-group","review");
+ await waitPage("1–20 of 45");
+ await click(groupHeader+' input[type=checkbox]');
+ assert.equal(await selectedText(),"23 selected · 3 outside current page");
+ const firstPageIds=await getPageIds();
+ assert(firstPageIds.every(id=>ids.slice(0,23).includes(id)));
+ const selectCard=id=>'[data-review-select="'+id+'"]';
+ await click(selectCard(firstPageIds[0]));
+ assert.equal(await ev('document.querySelector('+JSON.stringify(groupHeader+' input')+').indeterminate'),true);
+ await click(groupHeader+' input[type=checkbox]');
+ assert.equal(await selectedText(),"23 selected · 3 outside current page");
+ await click(groupHeader+' button[aria-expanded=true]');
+ await waitFor('document.querySelectorAll(".admission-card").length===0');
+ await click(groupHeader+' button[aria-expanded=false]');
+ await waitFor('document.querySelectorAll(".admission-card").length===20');
+ await click("[data-clear-selection]");
+ await waitFor('document.querySelector(".review-selection-toolbar [role=status]").textContent==="0 selected"');
+ for(const id of firstPageIds.slice(0,2)) await click(selectCard(id));
+ await click('[data-review-batch=approve]');
+ await click('#review-batch-confirm');
+ const approvedIds=firstPageIds.slice(0,2);
+ for(let i=0;i<100;i++){
+   const rows=(await (await fetch(endpoint,{headers})).json()).submissions;
+   if(approvedIds.every(id=>rows.find(x=>x.id===id)?.state==="published"))break;
+   await sleep(40);
+ }
+ const afterBatch=(await (await fetch(endpoint,{headers})).json()).submissions;
+ assert(approvedIds.every(id=>afterBatch.find(x=>x.id===id)?.state==="published"));
+ assert.equal(afterBatch.find(x=>x.id===firstPageIds[2]).state,"awaiting-human");
+ await waitFor('!document.querySelector("#review-batch-confirm")');
+ const recipients=["/projects/dispatch/alpha","/projects/dispatch/beta"];
+ for(const scope of recipients){
+   const r=await fetch('http://127.0.0.1:'+app.port+'/api/notepad?scope='+encodeURIComponent(scope),{method:'POST',headers,body:JSON.stringify({text:'Destination fixture'})});
+   assert.equal(r.status,201);
+ }
+ await ev('window.hrAdmission.refresh()');
+ await chooseSubmissionControl("admission-filter","all");
+ await waitFor('Array.from(document.querySelectorAll(".admission-short-id"),e=>e.title).includes('+JSON.stringify(approvedIds[0])+')');
+ for(const id of approvedIds) await click(selectCard(id));
+ await click('[data-review-batch=dispatch]');
+ const destinationCheck=(id,scope)=>'[data-dispatch-note="'+id+'"] input[data-destination="'+scope+'"]';
+ await click(destinationCheck(approvedIds[0],recipients[0]));
+ await click(destinationCheck(approvedIds[0],recipients[1]));
+ await click(destinationCheck(approvedIds[1],recipients[1]));
+ await click('#review-batch-confirm');
+ await waitFor('!document.querySelector("#review-batch-confirm")');
+ const result=(await(await fetch(endpoint,{headers})).json()).dispatches.find(x=>x.deliveries.some(d=>d.submissionIds.includes(approvedIds[0])));
+ assert(result);
+ assert.deepEqual(result.deliveries.find(d=>d.destination===recipients[0]).submissionIds,[approvedIds[0]]);
+ assert.deepEqual(new Set(result.deliveries.find(d=>d.destination===recipients[1]).submissionIds),new Set(approvedIds));
+ const receipt=result.deliveries.find(d=>d.destination===recipients[0]);
+ const ack=await fetch('http://127.0.0.1:'+app.port+'/api/notepad/ack?scope='+encodeURIComponent(recipients[0]),{method:'POST',headers,body:JSON.stringify({handoffId:receipt.handoffId})});
+ assert.equal(ack.status,200);
+ await ev('window.hrAdmission.refresh()');
+ await waitFor('document.querySelector('+JSON.stringify('[data-review-receipt="'+receipt.handoffId+'"]')+')?.textContent.includes("Acknowledged")');
+ console.log("Persistent review groups: cross-page selection, mixed state, collapse, independent batch decisions, destination mapping, receipt acknowledgement PASS");
  assert.deepEqual(errors,[]);
  console.log('Saving reviewer switches incomplete submission to successful review; same ID, revision and human gate PASS');
  console.log('1920x1080 UIAble Submission Review: cards, badges, search, filter, refresh focus, draft, copy fallback, approval and history confirmation PASS');

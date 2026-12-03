@@ -53,7 +53,7 @@ export class NotepadStore {
       this.reports = Object.assign(Object.create(null), stored.reports || {});
       this.handoffs = Object.assign(Object.create(null), stored.handoffs || {});
       this.sendIntents = Object.assign(Object.create(null), stored.sendIntents || {});
-      this.admission = { items: Object.assign(Object.create(null), stored.admission?.items || {}), settings: stored.admission?.settings || {}, policyHistory: stored.admission?.policyHistory || {} };
+      this.admission = { items: Object.assign(Object.create(null), stored.admission?.items || {}), settings: stored.admission?.settings || {}, policyHistory: stored.admission?.policyHistory || {}, reviewGroups: Object.assign(Object.create(null), stored.admission?.reviewGroups || {}), dispatches: Object.assign(Object.create(null), stored.admission?.dispatches || {}) };
       // Existing reports were stored as ordinary notes. Preserve their IDs
       // and source links while migrating them into their owner's inbox.
       for (const [scope, notes] of Object.entries(this.scopes)) {
@@ -75,7 +75,7 @@ export class NotepadStore {
       this.reports = Object.create(null);
       this.handoffs = Object.create(null);
       this.sendIntents = Object.create(null);
-      this.admission = { items: Object.create(null), settings: {}, policyHistory: {} };
+      this.admission = { items: Object.create(null), settings: {}, policyHistory: {}, reviewGroups: Object.create(null), dispatches: Object.create(null) };
       this.notebooks = new Set();
     }
   }
@@ -129,6 +129,7 @@ export class NotepadStore {
     if (Object.values(this.admission.items).some(item => item.scope === scope && item.kind === "message" && item.state === "published")) {
       throw new TypeError("This project has agent conversations. Retain its notebook to preserve conversation and delivery history.");
     }
+    if (this.outbox(scope).some(item => item.reviewDispatchId)) throw new TypeError("This project has review dispatch receipts. Retain its notebook to preserve delivery history.");
     this.notebooks.delete(scope);
     delete this.scopes[scope];
     delete this.groups[scope];
@@ -453,20 +454,23 @@ export class NotepadStore {
     return this.sendSnapshots(scope, selected, { operationId, prepared });
   }
 
+  buildHandoff(selected, { operationId, id = crypto.randomUUID(), reviewDispatchId } = {}) {
+    return {
+      id, status: "pending", createdAt: new Date().toISOString(), acknowledgedAt: null,
+      ...(operationId === undefined ? {} : { operationId }),
+      ...(reviewDispatchId === undefined ? {} : { reviewDispatchId }),
+      notes: selected.map(note => ({
+        id: note.id, text: note.text, author: note.author, createdAt: note.createdAt,
+        ...(reviewDispatchId === undefined ? {} : { sourceScope: note.sourceScope, sourceUpdatedAt: note.sourceUpdatedAt,
+          submissionScope: note.submissionScope, submissionId: note.submissionId, submissionRevision: note.submissionRevision }),
+      })),
+    };
+  }
+
   // Admission feedback uses the same durable handoff, without publishing a note.
   sendSnapshots(scope, selected, { operationId, prepared, id = crypto.randomUUID() } = {}) {
     validScope(scope);
-    const now = new Date().toISOString();
-    const handoff = {
-      id,
-      status: "pending",
-      createdAt: now,
-      acknowledgedAt: null,
-      ...(operationId === undefined ? {} : { operationId }),
-      notes: selected.map(note => ({
-        id: note.id, text: note.text, author: note.author, createdAt: note.createdAt,
-      })),
-    };
+    const handoff = this.buildHandoff(selected, { operationId, id });
     const previous = this.handoffs[scope];
     const previousIntents = this.sendIntents[scope];
     const existed = this.notebooks.has(scope);
@@ -500,7 +504,7 @@ export class NotepadStore {
     if (matching.status === "acknowledged") return matching;
     const updated = { ...matching, status: "acknowledged", acknowledgedAt: new Date().toISOString() };
     this.handoffs[scope] = items.map(item => item.id === handoffId ? updated : item);
-    this.save();
+    try { this.save(); } catch (error) { this.handoffs[scope] = items; throw error; }
     return updated;
   }
 

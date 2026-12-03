@@ -212,8 +212,9 @@
         <div class="workspace-aggregate-filters"><label><input id="admission-search" type="search" aria-label="Search submissions" placeholder="Search submissions or IDs…"></label>
         <label>Show <select id="admission-filter"><option value="pending">Pending review</option><option value="history">History</option><option value="all">All submissions</option><option value="deleted">Deleted history</option></select></label>
         <label>Sort <select id="admission-sort"><option value="newest">Newest first</option><option value="oldest">Oldest first</option></select></label>
-        <label>Group by <select id="admission-group"><option value="none">None</option><option value="project">Project</option><option value="status">Status</option><option value="kind">Type</option></select></label>
+        <label>Group by <select id="admission-group"><option value="none">None</option><option value="review">Review groups</option><option value="project">Project</option><option value="status">Status</option><option value="kind">Type</option></select></label>
         </div>
+        <div id="admission-selection"></div>
         <nav id="admission-pagination" aria-label="Submission pages" class="admission-pagination">
           <span id="admission-page-range" role="status" aria-live="polite">0 of 0</span>
           <div class="admission-page-buttons">

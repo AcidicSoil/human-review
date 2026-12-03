@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import { randomBytes } from "node:crypto";
 import { AdmissionQueue } from "./admission/queue.js";
+import { reviewGroups, changeReviewGroups, dispatchReviewNotes, listDispatches } from "./admission/review-groups.js";
 import { ConversationInbox, normalizeMessage, messageArtifactIds } from "./conversations.js";
 import { registeredArtifactRefs } from "./artifacts.js";
 import { createReviewer, checkReviewerConnection } from "./admission/reviewer.js";
@@ -234,7 +235,20 @@ export function createNotepadRoute({ token, viewToken, reviewRunner }) {
     if (route === "/api/notepad/admission" && req.method === "GET") {
       kickReview();
       const gate = admission();
-      json(res, 200, { submissions: gate.historyList(), settings: gate.settings, resourceWait: reviewer.resourceWait() });
+      json(res, 200, { submissions: gate.historyList(), settings: gate.settings, resourceWait: reviewer.resourceWait(), reviewGroups: reviewGroups(notepad()), dispatches: listDispatches(notepad()), projects: notepad().listScopes() });
+      return true;
+    }
+    if (["/api/notepad/admission/groups", "/api/notepad/admission/dispatch"].includes(route) && req.method === "POST") {
+      if (!human(req)) { json(res, 403, { error: "Human review credential required." }); return true; }
+      try {
+        const body = await readBody(req);
+        if (route.endsWith("/groups")) json(res, 200, { group: changeReviewGroups(admission(), body) });
+        else {
+          const { dispatch, handoffs } = dispatchReviewNotes(admission(), body);
+          json(res, 200, { dispatch });
+          for (const { destination, handoff } of handoffs) finish(destination, { handoff }, json);
+        }
+      } catch (error) { badInput(error, res, json); }
       return true;
     }
     if (route === "/api/notepad/admission/settings" && req.method === "PATCH") {

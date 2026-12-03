@@ -68,6 +68,9 @@ export function SubmissionActions({ item, state, handlers, children, sticky = fa
         title={action === "reevaluate" ? (state.reviewerEnabled ? "Run the AI reviewer again without changing the submission" : "Enable the AI reviewer first") : undefined}
         disabled={disabled || (action === "reevaluate" && !state.reviewerEnabled) || (action === "regenerate" && (pending || item.state === "declined") && item.revision >= 4)}
         onClick={() => act(action)}>{title}</Button>)}
+      {sticky && item.publishedNote?.dispatchable && !item.historyDeletedAt && handlers.openDispatch &&
+        <Button type="button" size="sm" variant="outline" disabled={disabled || state.batchRunning}
+          onClick={() => handlers.openDispatch(item)}>Send to projects</Button>}
     </div>;
   if (!sticky) return <>{children}<div className="admission-card-content-actions">{feedback}{buttons}</div></>;
   return <>

@@ -8,6 +8,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { CopyControls, SubmissionActions } from "./submission-controls.jsx";
 import { createControl } from "./settings-controls.jsx";
+import { SelectionCheckbox, ReviewGroupHeading, ReviewReceipts, ReviewSelectionToolbar } from "./review-group-controls.jsx";
 
 const labels = { "awaiting-human": "Needs decision", queued: "Reviewing", revising: "Revision requested", published: "Approved", declined: "Declined" };
 const kinds = { note: "Note", edit: "Edit", report: "Issue report", message: "Agent message" };
@@ -68,12 +69,17 @@ function SubmissionCard({ item, state, handlers }) {
           {item.resourceWait && <p className="admission-review-summary" role="status">{item.resourceWait.reason} Retrying automatically when resources become available.</p>}
           {item.reviewSkipped && <p className="admission-review-summary">AI reviewer disabled — manual decision required.</p>}
           {item.review && <Review review={item.review} failed={item.reviewFailed || Boolean(item.review.failureCode)} pending={item.state === "awaiting-human"} />}
+          {!widget && state.dispatches && <ReviewReceipts item={item} dispatches={state.dispatches} />}
   </>;
   return <Card className="admission-card mb-0 border-solid" data-expansion-key={key}>
     <Collapsible open={open} onOpenChange={next => {
       setOpen(next);
       if (next) state.openSubmissions.add(key); else state.openSubmissions.delete(key);
     }}>
+      <div className="admission-card-summary-row">
+      {!widget && state.selectedIds && !item.historyDeletedAt && <SelectionCheckbox data-review-select={item.id}
+        label={"Select submission " + title + " #" + item.id.slice(0,8)} checked={state.selectedIds.has(item.id)}
+        disabled={state.batchRunning} onChange={checked => handlers.select([item], checked)} />}
       <CollapsibleTrigger type="button" className="admission-card-summary w-full text-left">
         <span className="admission-card-header">
           <span className="admission-meta">
@@ -85,6 +91,7 @@ function SubmissionCard({ item, state, handlers }) {
         </span>
         <span className="note-short-id admission-short-id" title={item.id}>#{item.id.slice(0, 8)}</span>
       </CollapsibleTrigger>
+      </div>
       <CollapsibleContent keepMounted>
         <CardContent className="admission-card-content p-0">
           {item.state === "queued" ? content : <SubmissionActions item={item} state={state} handlers={handlers}
@@ -101,6 +108,8 @@ const filter = document.getElementById("admission-filter");
 const widget = document.body.hasAttribute("data-widget");
 if (list && (widget || (search && filter))) {
   const root = createRoot(list);
+  const toolbar = document.getElementById("admission-selection");
+  const selectionRoot = toolbar ? createRoot(toolbar) : null;
   if (search) {
     const searchRoot = createRoot(search.parentElement);
     const initial = search.value;
@@ -121,12 +130,21 @@ if (list && (widget || (search && filter))) {
   }
   window.hrSubmissionReview = {
     render(items, state, handlers) {
+      if (selectionRoot) selectionRoot.render(state.selection ? <ReviewSelectionToolbar state={state} handlers={handlers} /> : null);
       const cards = items.flatMap((item, index) => {
         const heading = handlers.groupLabel(item);
-        const card = <SubmissionCard key={JSON.stringify([item.id, item.revision, item.state])}
+        const reviewGroup = state.groupMode === "review" ? handlers.reviewGroupFor(item) : null;
+        const groupId = reviewGroup?.id || "";
+        const groupKey = row => state.groupMode === "review" ? handlers.reviewGroupFor(row)?.id || "" : handlers.groupLabel(row);
+        const first = heading && (index === 0 || groupKey(items[index - 1]) !== groupKey(item));
+        const collapsed = state.groupMode === "review" && state.collapsedGroups?.has(groupId);
+        const card = collapsed ? null : <SubmissionCard key={JSON.stringify([item.id, item.revision, item.state])}
           item={item} state={state} handlers={handlers} />;
-        return heading && (index === 0 || handlers.groupLabel(items[index - 1]) !== heading)
-          ? [<h2 key={"group:" + heading} className="admission-group-heading">{heading}</h2>, card] : [card];
+        const header = first ? state.selectedIds
+          ? <ReviewGroupHeading key={"group:" + groupKey(item)} name={heading} group={reviewGroup}
+              members={state.allMatches.filter(row => groupKey(row) === groupKey(item))} state={state} handlers={handlers} />
+          : <h2 key={"group:" + heading} className="admission-group-heading">{heading}</h2> : null;
+        return [header, card].filter(Boolean);
       });
       root.render(cards.length ? cards : <p className="empty">{widget ? "No submissions need your decision." : "No matching submissions."}</p>);
     },

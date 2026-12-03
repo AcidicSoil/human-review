@@ -11,6 +11,7 @@
   const group = doc.getElementById("admission-group");
   function groupLabel(item) {
     switch (group?.value) {
+      case "review": return reviewGroupFor(item)?.name || "Ungrouped";
       case "project": return item.scope;
       case "status": return item.resourceWait ? "Waiting for resources" : ({ "awaiting-human": "Needs decision", queued: "Reviewing", revising: "Revision requested", published: "Approved", declined: "Declined" })[item.state] || item.state;
       case "kind": return ({ note: "Note", edit: "Edit", report: "Issue report", message: "Agent message" })[item.kind || "note"] || item.kind;
@@ -43,6 +44,64 @@
   const openFeedback = new Set();
   const openSubmissions = new Set();
   const inFlight = new Set();
+  const selection = new Map(), collapsedGroups = new Set();
+  let directDispatch = null, batchRunning = false, initialGrouping = true;
+  const reviewGroupFor = item => (snapshot?.reviewGroups || []).find(group => group.submissionIds.includes(item.id));
+  const selectionStamp = item => JSON.stringify([item.revision, item.reviewRound, item.state, item.updatedAt, item.publishedNote, item.historyDeletedAt]);
+  function select(items, checked) {
+    const next = new Map(selection);
+    for (const item of items) {
+      if (!checked) next.delete(item.id);
+      else if (!item.historyDeletedAt) next.set(item.id, item);
+    }
+    if (next.size > 100) { status.textContent = "Select at most 100 submissions."; return; }
+    selection.clear();
+    for (const [id,item] of next) selection.set(id,item);
+    signature = null;
+    render();
+  }
+  function toggleGroup(id) {
+    if (collapsedGroups.has(id)) collapsedGroups.delete(id); else collapsedGroups.add(id);
+    signature = null; render();
+  }
+  function openDispatch(item) { directDispatch = { action:"dispatch", items:[item] }; signature = null; render(); }
+  function closeDispatch() { directDispatch = null; signature = null; render(); }
+  async function groupChange(payload) {
+    await request(endpoint + "/groups", "POST", payload);
+    group.value = "review";
+    page = 0;
+    signature = null;
+    await refresh();
+  }
+  async function dispatch(payload) {
+    const result = await request(endpoint + "/dispatch", "POST", payload);
+    status.textContent = "Queued " + result.dispatch.deliveries.length + " project handoffs. Track receipts on each note.";
+    for (const row of payload.selections) selection.delete(row.submissionId);
+    signature = null;
+    await refresh();
+  }
+  async function batchDecision(action, items) {
+    if (batchRunning || items.some(item => inFlight.has(item.id))) throw new Error("A selected submission is already being processed.");
+    batchRunning = true;
+    for (const item of items) inFlight.add(item.id);
+    signature = null; render();
+    const failures = [];
+    try {
+      for (const item of items) {
+        try {
+          await request(endpoint + "/" + item.id + "/decision", "POST", { action, revision:item.revision,
+            reviewRound:item.reviewRound ?? 0, feedback:action === "reevaluate" ? "" : drafts.get(item.id) || "" });
+          selection.delete(item.id);
+          if (action !== "reevaluate") { drafts.delete(item.id); openFeedback.delete(item.id); }
+        } catch (error) { failures.push("#" + item.id.slice(0,8) + ": " + error.message); }
+      }
+      status.textContent = (items.length-failures.length) + " of " + items.length + " decisions applied." + (failures.length ? " " + failures.join(" · ") : "");
+      await refresh();
+    } finally {
+      for (const item of items) inFlight.delete(item.id);
+      batchRunning = false; signature = null; render();
+    }
+  }
   const pageSize = 20;
   let page = 0, pageCount = 1;
   const results = doc.getElementById("admission-results");
@@ -234,14 +293,22 @@
       }
       updateReviewerFields();
     }
+    if (!widget && initialGrouping) {
+      initialGrouping = false;
+      if (snapshot.reviewGroups?.length) group.value = "review";
+    }
     window.hrSettingsControls?.sync();
+    const records = new Map(snapshot.submissions.map(item => [item.id,item]));
+    for (const [id,item] of selection) {
+      if (!records.has(id) || selectionStamp(records.get(id)) !== selectionStamp(item)) selection.delete(id);
+    }
     const visible = snapshot.submissions.filter(item => widget ? item.state === "awaiting-human" && !item.historyDeletedAt
       : filter.value === "deleted" ? Boolean(item.historyDeletedAt)
       : !item.historyDeletedAt && (filter.value === "all" || (filter.value === "pending" ? pending(item) : !pending(item))));
     const query = search?.value.trim().toLowerCase() || "";
     const matches = visible.filter(item => !query || [
       item.id, item.noteId, item.sourceId, item.handoffId, item.scope, item.text,
-      item.message?.threadId, item.message?.requestId, item.message?.title,
+      item.message?.threadId, item.message?.requestId, item.message?.title, reviewGroupFor(item)?.name,
     ].join(" ").toLowerCase().includes(query));
     for (let index = 0; index < matches.length; index++) {
       const item = matches[index];
@@ -250,7 +317,9 @@
     }
     matches.sort(compareSubmissions);
     const current = pageItems(matches);
-    const nextSignature = JSON.stringify([group?.value, snapshot.settings.reviewerEnabled, current]);
+    const nextSignature = JSON.stringify([group?.value, snapshot.settings.reviewerEnabled, current,
+      ...(widget ? [] : [snapshot.reviewGroups, snapshot.dispatches, snapshot.projects, matches.map(item=>[item.id,selectionStamp(item)]),
+        [...selection.keys()], [...collapsedGroups], [...inFlight], directDispatch, batchRunning])]);
     if (nextSignature === signature) return;
     signature = nextSignature;
     if (!window.hrSubmissionReview) {
@@ -259,8 +328,12 @@
       status.textContent = "Review interface could not load. Reload the window or rebuild Human Review before deciding.";
       return;
     }
-    window.hrSubmissionReview.render(current, { drafts, openFeedback, openSubmissions, inFlight, reviewerEnabled: snapshot.settings.reviewerEnabled !== false },
-      { copyText: submissionCopyText, historyActions, history: openHistoryAction, decide, groupLabel });
+    window.hrSubmissionReview.render(current, { drafts, openFeedback, openSubmissions, inFlight, reviewerEnabled: snapshot.settings.reviewerEnabled !== false,
+      ...(!widget ? { selection:[...selection.values()], selectedIds:new Set(selection.keys()), visibleIds:new Set(current.map(item=>item.id)),
+        allMatches:matches, reviewGroups:snapshot.reviewGroups || [], dispatches:snapshot.dispatches || [], projects:snapshot.projects || [],
+        groupMode:group?.value, collapsedGroups, directDispatch, batchRunning } : {}) },
+      { copyText: submissionCopyText, historyActions, history: openHistoryAction, decide, groupLabel, reviewGroupFor,
+        select, toggleGroup, groupChange, dispatch, batchDecision, openDispatch, closeDispatch });
   }
   async function refresh() {
     if (busy) return;
