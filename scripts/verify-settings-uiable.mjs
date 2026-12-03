@@ -49,11 +49,32 @@ try{
  await click('[data-settings-view=notepad]');
  const toggle='#settings-notepad [data-hr-field=showDate] [role=switch]';
  assert.equal(await ev('document.querySelector('+JSON.stringify(toggle)+').getAttribute("aria-checked")'),'true');
+ const measureSwitches = async () => {
+   await sleep(250);
+   const geometry = await ev(`Array.from(document.querySelectorAll('[role="switch"]')).filter(root => root.getBoundingClientRect().width > 0).map(root => {
+     const track=root.getBoundingClientRect(), thumb=root.querySelector('[data-slot="switch-thumb"]').getBoundingClientRect();
+     const css=getComputedStyle(root);
+     return {id:root.id,checked:root.getAttribute('aria-checked')==='true',width:track.width,height:track.height,thumbWidth:thumb.width,thumbHeight:thumb.height,left:thumb.left-track.left,right:track.right-thumb.right,top:thumb.top-track.top,bottom:track.bottom-thumb.bottom,padding:css.padding,align:css.justifyContent};
+   })`);
+   assert(geometry.length>0);
+   for(const item of geometry){
+     assert.equal(item.width,32, 'Track width: '+item.id);
+     assert.equal(item.height,18, 'Track height: '+item.id);
+     assert.equal(item.thumbWidth,14, 'Thumb diameter: '+item.id);
+     assert.equal(item.thumbHeight,14, 'Thumb diameter: '+item.id);
+     assert(item.left>=1 && item.right>=1, 'Thumb must stay inside track: '+item.id);
+     assert(Math.abs(item.top-item.bottom)<=1, 'Thumb must be vertically centered: '+item.id);
+     assert(Math.abs((item.checked?item.right:item.left)-item.top)<=1, 'Thumb must have equal outer inset: '+item.id);
+     assert(Math.abs(item.thumbWidth-item.thumbHeight)<=1, 'Thumb must remain circular: '+item.id);
+   }
+ };
+ await measureSwitches();
  await ev('document.querySelector('+JSON.stringify(toggle)+').focus()');
  await c('Input.dispatchKeyEvent',{type:'keyDown',key:' ',code:'Space',windowsVirtualKeyCode:32});
  await c('Input.dispatchKeyEvent',{type:'keyUp',key:' ',code:'Space',windowsVirtualKeyCode:32});
  assert.equal(await ev('document.querySelector("[data-pref=showDate]").checked'),false);
  assert.equal(await ev('document.querySelector('+JSON.stringify(toggle)+').getAttribute("aria-checked")'),'false');
+ await measureSwitches();
  await click('#settings-notepad [data-hr-field=provider] [data-slot=select-trigger]');
  await click('[role=option][data-value=ollama]');
  await ev('(()=>{const f=document.getElementById("reviewer-settings");f.elements.baseUrl.value='+JSON.stringify('http://127.0.0.1:'+provider.address().port)+';f.elements.baseUrl.dispatchEvent(new Event("change",{bubbles:true}));})()');
@@ -102,6 +123,16 @@ try{
  await click('[data-settings-view=admission]');
  for(let i=0;i<100;i++){if(await ev('document.querySelector("#settings-admission [data-hr-field=automatic] [role=switch]").disabled'))break;await sleep(50)}
  assert.equal(await ev('document.querySelector("#settings-admission [data-hr-field=automatic] [role=switch]").disabled'),true);
+ await measureSwitches();
+ await click('[data-settings-view=appearance]');
+ await click('#settings-appearance [data-slot=select-trigger]');
+ await sleep(150);
+ await click('[role=option][data-value=light]');
+ for(let i=0;i<100;i++){if(await ev('document.documentElement.dataset.theme==="light"'))break;await sleep(50)}
+ assert.equal(await ev('document.documentElement.dataset.theme'),'light');
+ await click('[data-settings-view=notepad]');
+ await measureSwitches();
+ console.log('Switch geometry: 32×18 track, 14×14 thumb, symmetric 2px inset in both themes and both states PASS');
  assert.equal(errors.filter(error=>error.exceptionDetails).length,0);
  console.log('1920x1080 UIAble settings: theme, preferences, provider, custom model, connection cleanup, disable and persistence PASS');
 }finally{ws?.close();chrome.kill();provider.closeAllConnections();provider.close();app.dispose();app.server.close();await rm(temp,{recursive:true,force:true}).catch(()=>{})}
