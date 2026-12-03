@@ -4,6 +4,9 @@ import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { performance } from "node:perf_hooks";
 import { stateDir } from "../src/paths.js";
+import { NotepadStore } from "../src/notepad/store.js";
+import { AdmissionQueue } from "../src/notepad/admission/queue.js";
+import { prepareLabelDataset, loadLabeledCases, calibrationMetrics } from "./test-support/system-one-calibration.mjs";
 import { normalizeReviewer } from "../src/notepad/admission/config.js";
 import { runSystemOne } from "../src/notepad/admission/system-one.js";
 import { cleanupSystemOneTest, discoverLocalProfiles, requestLocalSystemOne } from "../src/notepad/admission/local-system-one.js";
@@ -29,14 +32,24 @@ function memoryAllowance(value, name) {
 export function parseEvaluationArgs(args) {
   const {values, positionals} = parseArgs({args, allowPositionals:true, options:{
     history:{type:"boolean"}, "vram-mib":{type:"string"}, "ram-mib":{type:"string",default:"0"},
+    pack:{type:"string"}, dataset:{type:"string"}, split:{type:"string"}, "prepare-labels":{type:"string"},
   }});
+  if (values["prepare-labels"]) {
+    if (positionals.length || values.history || values.dataset || values.split || values.pack || values["vram-mib"])
+      throw new TypeError("Prepare labels is a separate, read-only export command.");
+    return {mode:"prepare",file:values["prepare-labels"]};
+  }
+  if (values.pack && !["v2","v3"].includes(values.pack)) throw new TypeError("Choose question pack v2 or v3.");
+  if (values.dataset && (values.history || !["train","dev","test"].includes(values.split)))
+    throw new TypeError("A labeled dataset requires an explicit train, dev, or test split, without --history.");
+  if (!values.dataset && values.split) throw new TypeError("--split requires --dataset.");
   const profiles = [...new Set(positionals)];
   if (!profiles.length) throw new TypeError("Specify one or more configured System One profiles.");
   for (const model of profiles) normalizeReviewer({provider:"system-one",model});
-  return {profiles,mode:values.history?"history":"synthetic",estimate:{
+  return {profiles,mode:values.dataset?"labeled":values.history?"history":"synthetic",estimate:{
     vramMiB:memoryAllowance(values["vram-mib"],"vram-mib"),
     ramMiB:memoryAllowance(values["ram-mib"],"ram-mib"),
-  }};
+  },...(values.pack?{questionPack:values.pack}:{}),...(values.dataset?{file:values.dataset,split:values.split}:{})};
 }
 
 function humanOutcome(item) {
@@ -80,33 +93,42 @@ function syntheticCases() {
   }}));
 }
 
-async function loadCases(mode) {
-  if (mode === "synthetic") return syntheticCases();
+async function loadCases(options) {
+  if (options.mode === "synthetic") return syntheticCases();
+  if (options.mode === "labeled") return loadLabeledCases(JSON.parse(await fs.readFile(options.file,"utf8")),options.split);
   const snapshot=JSON.parse(await fs.readFile(path.join(stateDir(),"notepad.json"),"utf8"));
   return historicalCases(snapshot);
 }
 
-async function evaluateCase(profile, entry, runtime, mode) {
+async function evaluateCase(profile, entry, runtime, mode, model) {
   const signal=AbortSignal.timeout(120000);
   const config={provider:"system-one",model:profile};
   await checkLocalCapacity(config,signal);
   const started=performance.now();
-  const review=await runSystemOne(JSON.stringify(entry.data),config,signal,"",runtime);
+  const review=await runSystemOne(JSON.stringify(entry.data),config,signal,entry.policy||"",runtime);
+  if (review.decisionModel!==model) throw new Error("System One response model changed between judgments");
+  if (mode==="labeled") return {labels:entry.labels,checks:{...review.checks,...(review.policyCheck?{policy:review.policyCheck}:{})},judgments:review.judgments};
   const row={expected:entry.expected,actual:mode==="history"?replayVerdict(review.checks):review.verdict};
   if (mode==="synthetic") console.log(JSON.stringify({profile,id:entry.id,...row,checks:review.checks,
-    judgments:review.judgments,model:review.decisionModel,ms:Math.round(performance.now()-started)}));
+    judgments:review.judgments,model:review.decisionModel,version:review.judgmentVersion,ms:Math.round(performance.now()-started)}));
   return row;
 }
 
-async function evaluateProfile(profile,cases,{mode,estimate}) {
+async function evaluateProfile(profile,cases,{mode,estimate,questionPack="v2",split}) {
   const config={provider:"system-one",model:profile},session={},rows=[];
-  const runtime={testSession:session,beforeLaunch:(_profile,signal)=>checkLocalCapacity(config,signal,estimate)};
+  const runtime={testSession:session,questionPack,beforeLaunch:(_profile,signal)=>checkLocalCapacity(config,signal,estimate)};
+  let model;
   try {
     const signal=AbortSignal.timeout(120000);
     await checkLocalCapacity(config,signal);
     const probe=await requestLocalSystemOne(profile,"The apple is red.",truthControl,signal,runtime);
-    console.log("control",JSON.stringify({profile,model:probe.model,yes:probe.answers.positive?.noul,no:probe.answers.negative?.noul}));
-    for (const entry of cases) rows.push(await evaluateCase(profile,entry,runtime,mode));
+    model=probe.model;
+    for (const name of ["positive","negative"]) {
+      const answer=probe.answers[name];
+      if (answer?.type!=="noul"||!Number.isFinite(answer.noul)||answer.noul<0||answer.noul>1) throw new Error("Invalid System One answer");
+    }
+    console.log("control",JSON.stringify({profile,model,yes:probe.answers.positive.noul,no:probe.answers.negative.noul}));
+    for (const entry of cases) rows.push(await evaluateCase(profile,entry,runtime,mode,model));
   } catch(error) {
     const failure=reviewFailure(error);
     console.log("error",JSON.stringify({profile,code:failure.code,detail:failure.message}));
@@ -114,8 +136,14 @@ async function evaluateProfile(profile,cases,{mode,estimate}) {
     try { console.log("cleanup",profile,JSON.stringify(await cleanupSystemOneTest(session))); }
     catch { console.log("cleanup",profile,"failed"); process.exitCode=1; }
   }
-  const summary={profile,mode,completed:rows.length,total:cases.length,
-    matched:rows.filter(row=>row.actual===row.expected).length,abstained:rows.filter(row=>row.actual==="uncertain").length};
+  const summary={profile,mode,questionPack,model,completed:rows.length,total:cases.length};
+  if (mode==="labeled") {
+    summary.split=split;
+    summary.metrics=calibrationMetrics(rows);
+  } else {
+    summary.matched=rows.filter(row=>row.actual===row.expected).length;
+    summary.abstained=rows.filter(row=>row.actual==="uncertain").length;
+  }
   if (mode==="history") summary.agreement=summarizeReplay(rows);
   console.log("summary",JSON.stringify(summary));
   if (rows.length!==cases.length) process.exitCode=1;
@@ -123,11 +151,18 @@ async function evaluateProfile(profile,cases,{mode,estimate}) {
 
 async function main() {
   const options=parseEvaluationArgs(process.argv.slice(2));
+  if (options.mode==="prepare") {
+    const dataset=prepareLabelDataset(new AdmissionQueue(new NotepadStore()));
+    if (!dataset.cases.length) throw new Error("No pending submissions to label.");
+    await fs.writeFile(options.file,JSON.stringify(dataset,null,2)+"\n",{mode:0o600,flag:"wx"});
+    console.log("label template",JSON.stringify({file:options.file,cases:dataset.cases.length}));
+    return;
+  }
   const inventory=await discoverLocalProfiles(AbortSignal.timeout(10000));
-  const cases=await loadCases(options.mode);
+  const cases=await loadCases(options);
   if (!cases.length) throw new Error("No eligible evaluation cases.");
-  console.log("dataset",JSON.stringify({mode:options.mode,cases:cases.length,
-    approve:cases.filter(c=>c.expected==="approve").length,reject:cases.filter(c=>c.expected==="reject").length}));
+  console.log("dataset",JSON.stringify({mode:options.mode,cases:cases.length,...(options.mode==="labeled"?{split:options.split}:{
+    approve:cases.filter(c=>c.expected==="approve").length,reject:cases.filter(c=>c.expected==="reject").length})}));
   for (const name of options.profiles) {
     if (!inventory.some(profile=>profile.name===name && profile.modelPresent!==false)) {
       console.log("error",JSON.stringify({profile:name,code:"PROFILE_UNAVAILABLE"}));process.exitCode=1;continue;

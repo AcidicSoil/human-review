@@ -78,6 +78,59 @@ export function decideJudgments(answers, data, custom = "") {
   return { verdict, confidence, summary, checks, provenance, ...(policyCheck ? { policyCheck } : {}), judgments: probabilities };
 }
 
+// Scope only complete, canonical note records. An edit, message, report,
+// custom policy, or ambiguous section layout keeps the original context.
+const evidenceHeadings = ["Requested", "Remaining", "Next", "Evidence"];
+
+function noteEvidence(data, custom) {
+  if ((data.kind ?? "note") !== "note" || data.source || data.message || custom.trim()) return null;
+  const text = data.submission;
+  if (/^[ \t]*(?:```|~~~)/m.test(text)) return null;
+  const headings = [...text.matchAll(/^(Requested|Remaining|Next|Evidence):[ \t]*/gm)];
+  if (headings.length !== evidenceHeadings.length || headings.some((match, i) => match[1] !== evidenceHeadings[i])) return null;
+  const title = text.slice(0, headings[0].index).trim();
+  const fields = Object.fromEntries(headings.map((match, i) => [
+    match[1], text.slice(match.index + match[0].length, headings[i + 1]?.index ?? text.length).trim(),
+  ]));
+  return title && evidenceHeadings.every(key => fields[key]) ? { title, ...fields } : null;
+}
+
+function eligibilityStages(data, custom, questions, scoped) {
+  const fields = scoped ? noteEvidence(data, custom) : null;
+  if (!fields) {
+    const state = data.source || custom.trim()
+      ? { submission: data.submission, ...(data.source ? { source: data.source.text, operation: data.kind } : {}),
+          ...(custom.trim() ? { additionalPolicy: custom } : {}) }
+      : data.submission;
+    return [{ state, questions }];
+  }
+  const task = "Proposed task: " + fields.title;
+  const states = {
+    intent: task + "\nRequested: " + fields.Requested,
+    unfinished: task + "\nRemaining: " + fields.Remaining + "\nEvidence: " + fields.Evidence,
+    actionable: task + "\nRemaining: " + fields.Remaining + "\nNext: " + fields.Next,
+  };
+  return Object.entries(states).map(([key, state]) => ({
+    state, questions: { [key + "_yes"]: questions[key + "_yes"], [key + "_no"]: questions[key + "_no"] },
+  }));
+}
+
+async function collectJudgments(stages, config, signal, runtime) {
+  const answers = {};
+  let model;
+  for (const stage of stages) {
+    signal.throwIfAborted();
+    const result = await requestLocalSystemOne(config.model, stage.state, stage.questions, signal, runtime);
+    if (model !== undefined && result.model !== model) throw new Error("System One response model changed between judgments");
+    model = result.model;
+    for (const key of Object.keys(stage.questions)) {
+      validateAnswer(result.answers?.[key]);
+      answers[key] = result.answers[key];
+    }
+  }
+  return { answers, model };
+}
+
 export async function runSystemOne(prompt, config, signal, custom = "", runtime) {
   let data;
   try { data = JSON.parse(prompt); } catch { data = { submission: prompt }; }
@@ -88,20 +141,12 @@ export async function runSystemOne(prompt, config, signal, custom = "", runtime)
   const evidence = { ...data, comparisonSkipped };
   const questions = systemOneQuestions(custom, evidence);
   const { unique_yes, unique_no, ...eligibility } = questions;
-  const state = data.source || custom.trim()
-    ? { submission: data.submission, ...(data.source ? { source: data.source.text, operation: data.kind } : {}),
-        ...(custom.trim() ? { additionalPolicy: custom } : {}) }
-    : data.submission;
-  const result = await requestLocalSystemOne(config.model, state, eligibility, signal, runtime);
-  // Validate eligibility before requesting independent comparison evidence.
-  const answers = { ...result.answers };
-  for (const key of Object.keys(eligibility)) validateAnswer(answers[key]);
-  if (unique_yes && unique_no) {
-    const duplicateResult = await requestLocalSystemOne(config.model, { submission: data.submission, ...comparison },
-      { unique_yes, unique_no }, signal, runtime);
-    if (duplicateResult.model !== result.model) throw new Error("System One response model changed between judgments");
-    answers.unique_yes = duplicateResult.answers?.unique_yes;
-    answers.unique_no = duplicateResult.answers?.unique_no;
-  }
-  return { ...decideJudgments(answers, evidence, custom), decisionModel: result.model, judgmentVersion: 2 };
+  const pack = runtime?.questionPack ?? "v2";
+  if (!["v2", "v3"].includes(pack)) throw new TypeError("Unknown System One question pack");
+  const stages = eligibilityStages(data, custom, eligibility, pack === "v3");
+  if (unique_yes && unique_no) stages.push({
+    state: { submission: data.submission, ...comparison }, questions: { unique_yes, unique_no },
+  });
+  const { answers, model } = await collectJudgments(stages, config, signal, runtime);
+  return { ...decideJudgments(answers, evidence, custom), decisionModel: model, judgmentVersion: pack === "v3" ? 3 : 2 };
 }

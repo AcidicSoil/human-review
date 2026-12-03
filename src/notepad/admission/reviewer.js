@@ -157,7 +157,7 @@ async function testReviewer(config, signal, context, session, capacity) {
   }
 }
 
-function context(queue, item) {
+export function buildReviewContext(queue, item) {
   const source = item.sourceId ? [...queue.store.list(item.sourceScope), ...queue.store.listReports(item.sourceScope)].find(note => note.id === item.sourceId) : null;
   const notes = [...queue.store.list(item.scope), ...queue.store.listReports(item.scope)]
     .filter(note => note.status === "pending" && note.id !== item.sourceId).map(({ id, text }) => ({ id, text }));
@@ -202,7 +202,7 @@ export function createReviewer(queue, { run = runProvider, retryMs = 10000, capa
         const { policyVersion, policy: custom, reviewer: config, reviewerVersion } = queue.settings;
         activeReviewerVersion = reviewerVersion;
         try {
-          const data = JSON.parse(context(queue, item));
+          const data = JSON.parse(buildReviewContext(queue, item));
           const instructions = policy + "\nUser policy:\n" + custom +
             "\nReturn a structured verdict. If context is truncated, uniqueness is unknown.";
           const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(REVIEW_TIMEOUT_MS)]);

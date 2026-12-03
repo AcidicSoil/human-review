@@ -253,3 +253,69 @@ on duplicate evidence or policy not available in the replay. False
 rejection signals on human-approved notes and excessive abstention remain
 important concerns. This evaluation does not change the production question
 pack, thresholds, selected profile, or human decisions.
+
+### Experimental evidence scoping and independent labels
+
+The active reviewer retains question pack v2. The shared evaluation CLI accepts
+`--pack v3` for an experimental input-scoping strategy: complete canonical
+Requested/Remaining/Next/Evidence notes are divided into criterion-specific
+states. Unstructured submissions, source-dependent operations, and custom
+policy retain their complete context. The experiment preserves native Noul
+probabilities and the existing thresholds; it does not change the saved
+reviewer or its automatic-decision settings.
+
+Development diagnostics on 2026-12-03:
+
+- The 12-case, 36-criterion synthetic development suite matched 23, 20,
+  and 16 criterion judgments with v3 on Laya, Julia, and Kev, respectively.
+  It still produced false pass and false fail signals.
+- Historical v3 replay completed 54 notes on each lightweight profile:
+  Laya matched 12 and abstained on 37; Julia matched 14 and abstained on
+  21; Kev matched none and abstained on all 54. This was a slightly
+  different live-history snapshot from the earlier 53-case v2 replay;
+  the counts are not a controlled head-to-head comparison.
+- Intern completed all six matched synthetic v3 cases with six expected
+  verdict matches and two abstentions. Its control probabilities were
+  0.979 (true) and 0.063 (false). Its test-owned process was unloaded.
+  This verifies the shared interface on Intern, not independent accuracy.
+
+Do not promote an experimental pack or tune thresholds based solely on these
+development cases. The model can miss relevant evidence in other fields
+when the input is scoped.
+
+For independent criterion-level evaluation, export a private label template
+from the current pending queue. This freezes the same current review input
+and policy used by the live reviewer, without prior admission verdicts or
+human decision history. It does not reconstruct past review context, start a
+model, or change the notebook.
+
+```sh
+mkdir -p -m 700 ~/.human-review/calibration
+node scripts/evaluate-admission-system-one.mjs --prepare-labels ~/.human-review/calibration/labels.json
+```
+
+The file is created exclusively (existing files are never overwritten) with
+0600 permissions. Keep it outside version control: it contains private project
+evidence. Independently label each criterion `pass`, `fail`, or `unknown`
+according to the admission policy, without consulting model outputs. Assign
+each case to `train`, `dev`, or `test`; keep related obligations together and
+reserve test data for the final evaluation. Null labels are not human labels.
+Repeat exports into new files to build a sufficiently large corpus. Merge
+datasets by unique case ID; duplicate text cannot cross split boundaries.
+No automatic approval or decline is performed by the evaluation command.
+
+```sh
+node scripts/evaluate-admission-system-one.mjs --dataset ~/.human-review/calibration/labels.json --split dev --pack v2 --vram-mib 2048 --ram-mib 2048 default julia kev
+```
+
+Use the same frozen labeled dataset and split with `--pack v3` for a fair
+comparison. Supply the appropriate memory allowance for the selected profiles.
+Only aggregate criterion confusion matrices, TPR/TNR, and per-direction Brier
+scores with sample counts are reported for labeled data. Unknown predictions
+count as misses against definite human pass/fail labels; human unknown labels
+remain in the confusion matrix but are excluded from binary Brier scoring.
+Unasked probabilities are not invented. The command rejects missing labels,
+duplicate IDs, split leakage through identical text, and model-identity
+changes. A small or partially completed evaluation is not calibration.
+Independent human labels and held-out performance remain prerequisites for
+calibrated automatic decisions.
