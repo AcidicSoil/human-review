@@ -72,6 +72,7 @@
           <label><input id="workspace-query" type="search" aria-label="Search records" placeholder="Search notes or IDs…"></label>
           <label><select aria-label="Status" id="workspace-status"><option value="all">All statuses</option><option value="pending">Pending</option><option value="done">Completed</option><option value="sent">Sent</option></select></label>
           <label hidden><select id="workspace-report-view" aria-label="Issue view"><option value="inbox">Incoming issues</option><option value="reports">All reports</option></select></label>
+          <label><select id="workspace-visible-sort" aria-label="Sort records"><option value="oldest">Oldest first</option><option value="newest">Newest first</option><option value="title">Title</option></select></label>
           <button id="workspace-reset" type="button" class="status">Reset</button>
         </div>
         <div id="workspace-note-group-tools" class="workspace-aggregate-filters">
@@ -222,6 +223,7 @@
           <div class="workspace-aggregate-filters">
             <label><input id="review-query" type="search" aria-label="Search reviews" placeholder="Search reviews…"></label>
             <label><select id="review-filter" aria-label="Review status"><option value="all">All statuses</option><option value="open">Open</option><option value="feedback-waiting">Feedback waiting</option><option value="idle">Idle</option></select></label>
+            <label><select id="review-sort" aria-label="Sort reviews"><option value="newest">Newest first</option><option value="oldest">Oldest first</option></select></label>
             <button id="review-reset" class="status" type="button">Reset</button>
           </div>
           <div class="review-list-toolbar"><button id="reviews-refresh" class="status" type="button">Refresh</button><span class="toolbar-spacer"></span><span id="review-count"></span></div>

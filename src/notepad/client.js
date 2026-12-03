@@ -1802,6 +1802,13 @@ function configureRecordBand(section, band, key, searching) {
   };
 }
 
+function compareRecordTimes(a, b, sort) {
+  const first = Date.parse(a), second = Date.parse(b);
+  if (!Number.isFinite(first)) return Number.isFinite(second) ? 1 : 0;
+  if (!Number.isFinite(second)) return -1;
+  return sort === "newest" ? second - first : first - second;
+}
+
 function renderAggregateRecords() {
   const result = document.getElementById("workspace-results");
   const searching = Boolean(document.getElementById("workspace-query").value.trim());
@@ -1810,9 +1817,10 @@ function renderAggregateRecords() {
     .flatMap(aggregateRecords);
   const grouping = route === "needs-you" ? "attention" : document.getElementById("workspace-group").value;
   const sort = document.getElementById("workspace-sort").value;
+  document.getElementById("workspace-visible-sort").value = sort;
   all.sort((a, b) => sort === "title"
     ? aggregateRecordLabel(a).localeCompare(aggregateRecordLabel(b))
-    : (sort === "newest" ? -1 : 1) * (a.item.createdAt || "").localeCompare(b.item.createdAt || ""));
+    : compareRecordTimes(a.item.createdAt, b.item.createdAt, sort));
   const byGroup = new Map();
   for (const record of all) {
     const group = grouping === "attention" ? record.item.attention : grouping === "project" ? record.owner : grouping === "type" ? record.kind : grouping === "status" ? aggregateDisplayStatus(record) : "All records";
@@ -2189,6 +2197,10 @@ document.getElementById("workspace-report-view").addEventListener("change", even
   navigateWorkspace(event.target.value);
   document.getElementById("workspace-query").value = query;
   document.getElementById("workspace-status").value = status;
+  renderAggregateRecords();
+});
+document.getElementById("workspace-visible-sort").addEventListener("change", event => {
+  document.getElementById("workspace-sort").value = event.target.value;
   renderAggregateRecords();
 });
 for (const id of ["workspace-query", "workspace-kind", "workspace-status", "workspace-group", "workspace-sort"]) {
@@ -2947,10 +2959,12 @@ function renderReviewRows() {
   const list = document.getElementById("review-list");
   const query = document.getElementById("review-query").value.toLowerCase().trim();
   const filter = document.getElementById("review-filter").value;
+  const sort = document.getElementById("review-sort").value;
   const visible = reviewRecords.filter(review =>
     (workspaceSelectedScopes === null || workspaceSelectedScopes.has(review.owner)) &&
     (filter === "all" || review.status === filter) &&
-    (!query || [review.key, review.target, review.owner, review.mode].join(" ").toLowerCase().includes(query)));
+    (!query || [review.key, review.target, review.owner, review.mode].join(" ").toLowerCase().includes(query)))
+    .sort((a, b) => compareRecordTimes(a.updatedAt, b.updatedAt, sort));
   list.replaceChildren();
   for (const state of ["open", "feedback-waiting", "idle"]) {
     const records = visible.filter(review => review.status === state);
@@ -2972,7 +2986,12 @@ function renderReviewRows() {
       const shortId = aggregateElement("span", "#" + review.key.slice(0, 8), "note-short-id record-face-id");
       shortId.title = review.key;
       const end = aggregateElement("span", undefined, "record-end");
-      end.append(aggregateElement("time", timestamp && !Number.isNaN(timestamp.valueOf()) ? timestamp.toLocaleTimeString(undefined,{hour:"numeric",minute:"2-digit"}) : "", "record-time"), shortId);
+      const time = aggregateElement("time", timestamp && !Number.isNaN(timestamp.valueOf()) ? timestamp.toLocaleTimeString(undefined,{hour:"numeric",minute:"2-digit"}) : "", "record-time");
+      if (timestamp && !Number.isNaN(timestamp.valueOf())) {
+        time.dateTime = review.updatedAt;
+        time.title = timestamp.toLocaleString();
+      }
+      end.append(time, shortId);
       button.append(aggregateElement("span", review.owner ? notebookName(review.owner) : "Unassigned", "record-owner"),
         subject, aggregateElement("span", reviewStatusLabels[state], "record-status"), end);
       button.addEventListener("click", () => {
@@ -3021,9 +3040,11 @@ async function prepareNativeReview(target, owner) {
 document.getElementById("reviews-refresh").addEventListener("click", refreshReviews);
 document.getElementById("review-query").addEventListener("input", renderReviewRows);
 document.getElementById("review-filter").addEventListener("change", renderReviewRows);
+document.getElementById("review-sort").addEventListener("change", renderReviewRows);
 document.getElementById("review-reset").addEventListener("click", () => {
   document.getElementById("review-query").value = "";
   document.getElementById("review-filter").value = "all";
+  document.getElementById("review-sort").value = "newest";
   renderReviewRows();
 });
 document.getElementById("review-new").addEventListener("click", () => {

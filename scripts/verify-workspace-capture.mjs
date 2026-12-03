@@ -41,12 +41,22 @@ try{
  const selectOption=async(id,value)=>{
    const trigger='#hr-settings-'+id;
    await awaitUi('Boolean(document.querySelector('+JSON.stringify(trigger)+'))');
+   await awaitUi('document.querySelector('+JSON.stringify(trigger)+').getAttribute("aria-expanded")==="false"');
    await click(trigger);
    const option='[role=option][data-value='+JSON.stringify(value)+']';
-   await awaitUi('Boolean(document.querySelector('+JSON.stringify(option)+'))');
+   await awaitUi('Boolean(document.querySelector('+JSON.stringify(option)+')?.getClientRects().length)');
+   await sleep(150);
    await click(option);
    await awaitUi('document.getElementById('+JSON.stringify(id)+').value==='+JSON.stringify(value));
+   await awaitUi('document.querySelector('+JSON.stringify(trigger)+').getAttribute("aria-expanded")==="false"');
+   await sleep(150);
  };
+ await selectOption('workspace-visible-sort','newest');
+ assert.equal(await ev('document.getElementById("workspace-sort").value'),'newest');
+ const timestampsOrdered=await ev('Array.from(document.querySelectorAll("#workspace-results > section")).every(section=>{const dates=Array.from(section.querySelectorAll("time.record-time")).map(t=>Date.parse(t.dateTime));return dates.every((date,i)=>i===0||date<=dates[i-1])})');
+ assert.equal(timestampsOrdered,true);
+ await selectOption('workspace-visible-sort','oldest');
+ assert.equal(await ev('document.getElementById("workspace-sort").value'),'oldest');
  await selectOption('workspace-status','done');
  await awaitUi('document.querySelectorAll("[data-workspace-record]").length===0');
  await selectOption('workspace-status','all');
@@ -228,6 +238,9 @@ try{
  await selectOption('review-filter',differentStatus);
  await wait('document.querySelectorAll("[data-review-record]").length===0');
  await selectOption('review-filter','all');
+ await selectOption('review-sort','oldest');
+ await selectOption('review-sort','newest');
+ console.log("UIAble timestamp sorting and saved-view synchronization PASS");
  await click('[data-review-record]');
  await ev('document.getElementById("review-resize").focus()');
  const reviewWidth=await ev('document.getElementById("review-record-list").getBoundingClientRect().width');

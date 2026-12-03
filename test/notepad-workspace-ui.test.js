@@ -435,3 +435,56 @@ test("issue report deletion identifies affected source and requires modal confir
     assert.ok(document.querySelector("[data-workspace-record]"));
   } finally { dom.window.close(); }
 });
+
+test("visible record sort updates the saved-view sort and preserves grouping and inspection", async () => {
+  const dom = await open({ route: "workspace" });
+  try {
+    const { document, Event } = dom.window;
+    const ids = () => [...document.querySelectorAll("[data-workspace-record]")].map(row => JSON.parse(row.dataset.workspaceRecord)[2]);
+    const sort = document.getElementById("workspace-visible-sort");
+    const saved = document.getElementById("workspace-sort");
+    assert.ok(sort);
+    assert.equal(sort.value, saved.value);
+    const group = document.getElementById("workspace-group");
+    group.value = "none";
+    group.dispatchEvent(new Event("input"));
+    const before = ids();
+    document.querySelector("[data-workspace-record]").click();
+    const inspected = document.querySelector("[data-workspace-record][aria-pressed=true]").dataset.workspaceRecord;
+    sort.value = "newest";
+    sort.dispatchEvent(new Event("change"));
+    assert.deepEqual(ids(), [...before].reverse());
+    assert.equal(saved.value, "newest");
+    assert.equal(document.querySelector("[data-workspace-record][aria-pressed=true]").dataset.workspaceRecord, inspected);
+    saved.value = "oldest";
+    saved.dispatchEvent(new Event("input"));
+    assert.equal(sort.value, "oldest");
+    assert.deepEqual(ids(), before);
+    document.getElementById("workspace-reset").click();
+    assert.equal(sort.value, "oldest");
+  } finally { dom.window.close(); }
+});
+
+test("review sort orders by full timestamps within status groups, not displayed time", async () => {
+  const dom = await open({ reviews: [
+    { key: "review-old", target: "/workspace/demo/old.md", owner: project, mode: "file", status: "open", updatedAt: "2026-11-16T23:59:00Z" },
+    { key: "review-new", target: "/workspace/demo/new.md", owner: project, mode: "file", status: "open", updatedAt: "2026-11-17T00:01:00Z" },
+    { key: "review-no-time", target: "/workspace/demo/unknown.md", owner: project, mode: "file", status: "open" },
+  ] });
+  try {
+    const { document, Event } = dom.window;
+    document.querySelector('[data-route="reviews"]').click();
+    await flush();
+    const ids = () => [...document.querySelectorAll("[data-review-record]")].map(row => row.dataset.reviewRecord);
+    const sort = document.getElementById("review-sort");
+    assert.ok(sort);
+    assert.deepEqual(ids(), ["review-new", "review-old", "review-no-time"]);
+    sort.value = "oldest";
+    sort.dispatchEvent(new Event("change"));
+    assert.deepEqual(ids(), ["review-old", "review-new", "review-no-time"]);
+    document.getElementById("review-reset").click();
+    assert.equal(sort.value, "newest");
+    assert.deepEqual(ids(), ["review-new", "review-old", "review-no-time"]);
+    assert.equal(document.querySelector('[data-review-record="review-new"] time').dateTime, "2026-11-17T00:01:00Z");
+  } finally { dom.window.close(); }
+});

@@ -100,7 +100,7 @@ if (document.getElementById("notes-page")) {
   mountSearch("workspace-query");
   mountSearch("notes-query");
   mountSearch("review-query");
-  for (const id of ["workspace-status", "workspace-note-grouping", "workspace-report-view", "workspace-bulk-project", "review-filter"]) {
+  for (const id of ["workspace-status", "workspace-note-grouping", "workspace-report-view", "workspace-bulk-project", "workspace-visible-sort", "review-filter", "review-sort"]) {
     const field = document.getElementById(id);
     if (field) createControl(field);
   }
