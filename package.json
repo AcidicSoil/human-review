@@ -31,13 +31,14 @@
   "scripts": {
     "build:plate-review": "node scripts/build-plate-review.mjs",
     "sync:plugin-skill": "node scripts/sync-plugin-skill.mjs",
-    "prepack": "npm run build:plate-review && npm run sync:plugin-skill",
-    "postpack": "node -e \"require('node:fs').rmSync('src/plate-review/client.bundle.js',{force:true})\"",
+    "prepack": "npm run build:plate-review && npm run build:notepad-ui && npm run sync:plugin-skill",
+    "postpack": "node -e \"for(const file of ['src/plate-review/client.bundle.js','src/notepad/model-picker.bundle.js','src/notepad/uiable.bundle.css'])require('node:fs').rmSync(file,{force:true})\"",
     "test": "node --test --test-force-exit --test-timeout=60000",
     "start": "node src/cli.js",
     "lint": "oxlint scripts src test",
-    "build": "pnpm run build:plate-review && pnpm run sync:plugin-skill",
-    "check": "pnpm run lint && pnpm run test && pnpm run build"
+    "build": "pnpm run build:plate-review && pnpm run build:notepad-ui && pnpm run sync:plugin-skill",
+    "check": "pnpm run lint && pnpm run test && pnpm run build",
+    "build:notepad-ui": "node scripts/build-notepad-ui.mjs"
   },
   "keywords": [
     "html",
@@ -57,6 +58,7 @@
   },
   "dependencies": {
     "@awesome.me/webawesome": "3.15.0",
+    "@base-ui/react": "1.9.0",
     "@lmstudio/sdk": "2.1.0",
     "@tanstack/ai": "1.8.0",
     "@tanstack/ai-anthropic": "1.2.1",
@@ -64,6 +66,9 @@
     "@tanstack/ai-ollama": "1.1.1",
     "@tanstack/ai-openai": "1.2.0",
     "@tanstack/ai-openrouter": "1.1.2",
+    "class-variance-authority": "0.7.1",
+    "cn": "0.5.2",
+    "lucide-react": "1.73.0",
     "marked": "^18.0.7",
     "sanitize-html": "2.18.2"
   },
@@ -72,11 +77,14 @@
     "@platejs/comment": "53.0.0",
     "@platejs/link": "53.3.1",
     "@platejs/list-classic": "53.0.0",
+    "@tailwindcss/cli": "4.3.5",
     "esbuild": "0.28.1",
     "jsdom": "^29.1.1",
     "oxlint": "1.90.0",
     "platejs": "53.3.3",
     "react": "19.2.7",
-    "react-dom": "19.2.7"
+    "react-dom": "19.2.7",
+    "tailwindcss": "4.3.5",
+    "tw-animate-css": "1.4.0"
   }
 }

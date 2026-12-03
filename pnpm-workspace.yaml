@@ -3,3 +3,4 @@ allowBuilds:
   "@openrouter/sdk": false
   protobufjs: false
   esbuild: true
+  "@parcel/watcher": false

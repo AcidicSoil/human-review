@@ -418,6 +418,7 @@
     const reasoningEnabled = enabled && !endpointEnabled && !local;
     doc.getElementById("reviewer-reasoning").hidden = !reasoningEnabled;
     fields.reasoning.disabled = !reasoningEnabled;
+    window.hrModelPicker?.sync();
     doc.getElementById("reviewer-auth-hint").textContent = enabled ? authHints[provider] || "" : "No model requests are made while the review agent is disabled.";
   }
   function reviewerValues() {
@@ -449,10 +450,11 @@
         });
         doc.getElementById("reviewer-profiles").replaceChildren(...options);
         profilesLoaded = cacheKey;
+        window.hrModelPicker?.sync();
       } catch { result.textContent = "Local model inventory unavailable. Check the selected provider endpoint."; }
     }
     reviewerForm.elements.model.addEventListener("focus", () => void loadProfiles());
-    reviewerForm.elements.baseUrl.addEventListener("change", () => { profilesLoaded = ""; doc.getElementById("reviewer-profiles").replaceChildren(); void loadProfiles(); });
+    reviewerForm.elements.baseUrl.addEventListener("change", () => { profilesLoaded = ""; doc.getElementById("reviewer-profiles").replaceChildren(); window.hrModelPicker?.sync(); void loadProfiles(); });
     reviewerForm.elements.provider.addEventListener("change", () => {
       reviewerDirty = true;
       reviewerForm.elements.model.value = "";

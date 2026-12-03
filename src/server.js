@@ -817,6 +817,8 @@ export function createServer({ reviewRunner } = {}) {
     "/notepad-artifacts.js": ["notepad/artifacts-client.js", null],
     "/notepad-artifacts.css": ["notepad/artifacts.css", null],
     "/notepad.js": ["notepad/client.js", null],
+    "/notepad-model-picker.js": ["notepad/model-picker.bundle.js", null],
+    "/notepad-uiable.css": ["notepad/uiable.bundle.css", null],
     "/notepad-admission.js": ["notepad/admission/client.js", null],
     "/notepad-conversations.js": ["notepad/conversations-client.js", null],
     "/notepad.css": ["notepad/style.css", null],

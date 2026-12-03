@@ -11,6 +11,7 @@
   <link rel="apple-touch-icon" sizes="180x180" href="/hr-brand/light/apple-touch-icon.png">
   <link rel="stylesheet" href="/notepad.css">
   <link rel="stylesheet" href="/notepad-artifacts.css">
+  <link rel="stylesheet" href="/notepad-uiable.css">
 </head>
 <body data-token="__TOKEN__" data-decision-token="__DECISION_TOKEN__">
   <main class="hud sidebar-collapsed">
@@ -270,7 +271,7 @@
                   <option value="lmstudio">LM Studio (native SDK)</option>
                   <option value="compatible">OpenAI-compatible API</option>
                 </select></label>
-                <label class="preference-row" for="reviewer-model"><span id="reviewer-model-label">Model</span><input id="reviewer-model" name="model" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="200" placeholder="Provider default" aria-describedby="reviewer-auth-hint"></label>
+                <div class="preference-row"><label id="reviewer-model-label" for="reviewer-model">Model</label><div id="reviewer-model-control"><input id="reviewer-model" name="model" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="200" placeholder="Provider default" aria-describedby="reviewer-auth-hint"><div id="reviewer-model-ui" hidden></div></div></div>
                 <datalist id="reviewer-profiles"></datalist>
                 <label class="preference-row" id="reviewer-endpoint" hidden>Base URL <input name="baseUrl" type="url" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="500" placeholder="http://127.0.0.1:11434"></label>
                 <label class="preference-row" id="reviewer-reasoning">Reasoning effort <select name="reasoning"><option value="default">Provider default</option><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></label>
@@ -459,6 +460,7 @@
   </dialog>
   <script src="/notepad-copy-content.js"></script>
   <script src="/notepad-artifacts.js"></script>
+  <script src="/notepad-model-picker.js"></script>
   <script src="/notepad-admission.js"></script>
   <script src="/notepad-conversations.js"></script>
   <script type="module" src="/notepad.js"></script>

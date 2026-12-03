@@ -27,3 +27,7 @@ src/plate-review/client.bundle.js
 # Native review widget build output
 src/notepad/admission/desktop/bin/
 src/notepad/admission/desktop/obj/
+
+# Generated Notepad component assets
+src/notepad/model-picker.bundle.js
+src/notepad/uiable.bundle.css
