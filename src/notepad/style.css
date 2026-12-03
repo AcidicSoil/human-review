@@ -781,6 +781,13 @@ footer { border-top: 1px solid var(--pn-line); padding-top: 11px; display: flex;
 .admission-verdict { font-size: var(--pn-type-body); font-weight: var(--pn-weight-strong); }
 .admission-verdict[data-verdict="approve"] { color: var(--pn-success); }
 .admission-verdict[data-verdict="reject"] { color: var(--pn-danger); }
+.admission-probabilities { inline-size: 100%; border-collapse: collapse; text-align: start; font-size: var(--pn-type-meta); font-variant-numeric: tabular-nums; }
+.admission-probabilities caption { text-align: start; color: var(--pn-quiet); padding-block-end: 6px; }
+.admission-probabilities th, .admission-probabilities td { padding: 5px 4px; border-block-end: 1px solid var(--pn-line); text-align: start; }
+.admission-probabilities td:nth-child(2), .admission-probabilities td:nth-child(3) { text-align: end; }
+.admission-probabilities thead th:nth-child(2), .admission-probabilities thead th:nth-child(3) { text-align: end; }
+.admission-probabilities tbody th { font-weight: 500; }
+.admission-probabilities tbody tr:last-child > * { border-block-end: 0; }
 .admission-criteria { list-style: none; display: flex; flex-wrap: wrap; gap: 5px; padding: 0; margin: 0; font-size: var(--pn-type-meta); }
 .admission-criteria li { border: 1px solid var(--pn-line); border-radius: 5px; padding: 3px 7px; color: var(--pn-quiet); }
 .admission-criteria [data-result="pass"] { color: var(--pn-success); background: var(--pn-success-bg); border-color: var(--pn-success-line); }

@@ -13,6 +13,23 @@ const labels = { "awaiting-human": "Needs decision", queued: "Reviewing", revisi
 const kinds = { note: "Note", edit: "Edit", report: "Issue report", message: "Agent message" };
 const variants = { "awaiting-human": "amber", queued: "blue", revising: "purple", published: "emerald", declined: "rose" };
 
+const probability = value => Number.isFinite(value) && value >= 0 && value <= 1 ? Math.round(value * 100) + "%" : "—";
+
+function ReviewProbabilities({ review }) {
+  const checks = { ...review.checks, ...(review.policyCheck ? { policy: review.policyCheck } : {}) };
+  return <table className="admission-probabilities">
+    <caption>Model probabilities (— not asked)</caption>
+    <thead><tr><th scope="col">Criterion</th><th scope="col">Supports</th><th scope="col">Opposes</th><th scope="col">Result</th></tr></thead>
+    <tbody>{Object.entries(checks).map(([key, result]) =>
+      <tr key={key} data-criterion={key}>
+        <th scope="row">{key}</th>
+        <td>{probability(review.judgments[key + "_yes"])}</td>
+        <td>{probability(review.judgments[key + "_no"])}</td>
+        <td><Badge variant={({ pass: "emerald", fail: "rose", unknown: "amber" })[result] || "outline"} data-result={result} className="border-solid">{result}</Badge></td>
+      </tr>)}</tbody>
+  </table>;
+}
+
 function Review({ review, failed, pending }) {
   const score = Math.round(review.confidence * 100) + "%";
   const verdict = { approve: "Recommend approval", reject: "Recommend decline", uncertain: "Needs confirmation" }[review.verdict];
@@ -20,7 +37,7 @@ function Review({ review, failed, pending }) {
     <p className="admission-verdict" data-verdict={review.verdict}>{failed ? "Review incomplete" : verdict + (review.verdict === "uncertain" && review.judgments ? "" : " · " + score + (review.judgments ? " decision score" : " confidence"))}</p>
     <p className="admission-review-summary">{review.summary}</p>
     {failed && pending && <p className="admission-kind">Select Reevaluate to retry now. Automatically retries when you save a different reviewer configuration.</p>}
-    {review.checks && <ul className="admission-criteria">
+    {!failed && review.judgments ? <ReviewProbabilities review={review} /> : review.checks && <ul className="admission-criteria">
       {Object.entries({ ...review.checks, ...(review.policyCheck ? { policy: review.policyCheck } : {}) }).map(([key, result]) =>
         <Badge key={key} render={<li />} variant={({ pass: "emerald", fail: "rose", unknown: "amber" })[result] || "outline"}
           data-result={result} className="border-solid">{key}: {result}</Badge>)}

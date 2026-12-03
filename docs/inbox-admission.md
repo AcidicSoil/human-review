@@ -99,11 +99,11 @@ calibrated probability; the 90%/95% defaults are initial hypotheses.
 All four required checks must pass for automatic approval. Exact duplicates
 are deterministic. The local judge separates textual eligibility from authenticated
 provenance: an agent-supplied quote may support an approval recommendation,
-but cannot authorize automatic publication. A user-authored source record
-can supply provenance for an edit or report. Without it, approval remains
-a human decision. Missing evidence is unknown, not a policy violation.
+but cannot authorize automatic publication. A user-authored source record does not authorize a later agent-proposed
+edit or report. Until independently authenticated authorization is
+available, System One approval remains a human decision. Missing evidence is unknown, not a policy violation.
 
-The local judge submits positive and disqualifying questions for each criterion together. An empty, complete comparison corpus is unique without a model judgment.
+The local judge batches narrowly scoped positive and disqualifying questions with explicit criteria. Comparison evidence is evaluated separately from eligibility; an empty, complete comparison corpus is unique without a model judgment.
 A probability of at least 0.7 supports a judgment; contradictory or weak
 signals remain unknown. The displayed decision score is the weakest supporting
 probability for approval or strongest disqualifying probability for rejection,
@@ -145,3 +145,49 @@ discarding decisions or feedback drafts. Settings > Appearance owns the shared l
 No system startup entry is installed automatically. Existing live servers
 must be restarted normally to load changed source; do not kill an active
 review server or overwrite its persisted records.
+
+
+### System One evidence pipeline (question pack v2)
+
+System One uses typed local `/v1/systemone` requests through the configured
+jev-droid profile. The LM Studio reviewer remains a generative JSON Schema
+workflow: its reported confidence is not the native probability output of a
+decision-only model. Select the System One provider and the intended native
+profile to obtain typed decision probabilities. No provider is switched by
+this change.
+
+The design follows the installed jev-agent, jev, jev-architect, typesafe-ai,
+jev-eval and validate-evaluator guidance. Eligibility questions ask about
+specific positive and negative evidence, with explicit Noul criteria. Simple
+notes send only their text; source-dependent operations retain relevant source
+text and custom policy. Uniqueness uses a separate request for comparison
+records because those records are irrelevant to the other criteria. A complete
+empty comparison set passes deterministically. Incomplete comparison evidence
+or more than 6000 UTF-8 bytes of comparison records yields unknown rather than
+a false pass. This provisional byte budget is not a guarantee of fitting each
+backend's token window. The existing 0.7 judgment threshold and opt-in
+automatic decision settings are unchanged. Source authorship and quoted user
+requests do not authenticate authorization for a subsequent agent operation;
+System One recommendations require human authorization for approval.
+The UI preserves raw probabilities even on abstention; missing judgments are
+shown as a dash, not zero. A composed decision score is not a calibrated
+probability of correctness. Model identity and question-pack version are
+stored with the verdict. Malformed outputs and provider HTTP errors use the
+existing bounded retry and manual-decision fallback.
+
+Diagnostic evidence, 2026-12-03: local Kev-0.8B-Q8_0, model snapshot
+e551e319d483ff57e1ff208924b349d397cffc1c, six identical synthetic cases.
+Before: 2/6 expected verdicts, 6 abstentions. After: 4/6 expected verdicts,
+4 abstentions; completed and unsolicited cases changed from abstention to
+the expected reject. Eligible and paraphrased duplicate cases still abstain.
+The explicit truth control returned approximately 0.973 for a red apple
+being red and 0.024 for it being blue. These are development diagnostics,
+not independent accuracy, calibration, or latency claims. No thresholds
+were tuned on these cases. Run `node scripts/evaluate-admission-system-one.mjs --matched-kev`
+to reproduce the current local diagnostic. Use `--matched-intern` to run the
+same cases on the selected native Intern backend with a conservative
+10 GiB cold-load allowance plus the configured GPU headroom. Both use
+synthetic state only and
+releases test-owned servers. A broader human-labeled, held-out evaluation
+is still required before claiming calibrated automation; other native
+profiles and large-context comparison coverage remain unverified.

@@ -42,7 +42,7 @@ export function reviewFailure(error, signal) {
   if (/credential|api key/i.test(message)) return new ReviewerError("CREDENTIAL");
   if (/finalization produced no result|empty (response|output)|no (result|content)/i.test(message)) return new ReviewerError("EMPTY_OUTPUT");
   if (/JSON|parse|truncat/i.test(message)) return new ReviewerError("INCOMPLETE_JSON");
-  if (/structured|schema|verdict|invalid.*output/i.test(message)) return new ReviewerError("INVALID_OUTPUT");
+  if (/structured|schema|verdict|invalid.*output|invalid system one (?:answer|submission state)|system one response model changed/i.test(message)) return new ReviewerError("INVALID_OUTPUT");
   if (/fetch failed|connection|ECONN|ENOTFOUND|network/i.test(message)) return new ReviewerError("CONNECTION");
   return new ReviewerError("UNKNOWN");
 }

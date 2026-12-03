@@ -18,7 +18,7 @@ const store=new NotepadStore();
 const note=store.add(owner,longText("Long notebook record"),"user");
 const source=store.add(join(temp,"source"),longText("Long incoming issue"),"user");
 const report=store.reportIssue(join(temp,"source"),source.id,owner,{expected:"Works",actual:"Fails",steps:longBody.slice(0,3800)});
-let app=await start(0,{reviewRunner:async()=>({verdict:"uncertain",confidence:.5,summary:"Check intent",checks:{intent:"unknown",unfinished:"pass",actionable:"pass",unique:"pass"}})});
+let app=await start(0,{reviewRunner:async()=>({verdict:"uncertain",confidence:0,summary:"Check intent",checks:{intent:"unknown",unfinished:"pass",actionable:"pass",unique:"pass"},judgments:{intent_yes:.61,intent_no:.42,unfinished_yes:.92,unfinished_no:.03,actionable_yes:.87,actionable_no:.09,unique_yes:.95,unique_no:.01}})});
 const base="http://127.0.0.1:"+app.port;
 const headers={"x-human-review-token":app.token,"x-human-review-decision":app.humanToken,"content-type":"application/json"};
 async function api(path,body,method="POST",human=true){
@@ -64,6 +64,11 @@ try{
  await click(selector(cards[0])+" .admission-card-summary");
  await click(selector(cards[1])+" .admission-card-summary");
  await wait('document.querySelectorAll(".admission-card-summary[aria-expanded=true]").length===2');
+ const probabilities=await ev('Array.from(document.querySelectorAll(".admission-probabilities tr[data-criterion=intent]"),row=>({values:Array.from(row.cells,cell=>cell.textContent),visible:row.getBoundingClientRect().height>0}))');
+ assert.equal(probabilities.length,2);
+ assert(probabilities.every(row=>row.visible&&row.values[1]==="61%"&&row.values[2]==="42%"&&row.values[3]==="unknown"));
+ console.log("Uncertain submissions: raw model probabilities visible in both expanded cards PASS");
+
  const geometry=async(id)=>ev(`(()=>{const pane=document.getElementById("admission-results"), card=document.querySelector(${JSON.stringify(selector(id))}), bar=card.querySelector(".admission-actions"), bounds=bar?.closest(".hr-sticky-actions")||bar, r=bounds.getBoundingClientRect(), p=pane.getBoundingClientRect(), b=card.getBoundingClientRect();return {top:r.top,bottom:r.bottom,height:r.height,viewport:p.top,cardBottom:b.bottom,cardTop:b.top,scroll:pane.scrollTop,position:getComputedStyle(bounds).position}})()`);
  await ev('document.getElementById("admission-results").scrollTop=0');
  const first=await geometry(cards[0]);

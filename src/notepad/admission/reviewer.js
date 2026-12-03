@@ -31,6 +31,7 @@ function validateReview(value) {
     checks: Object.fromEntries(checks.map(key => [key, value.checks[key]])),
     ...(value.judgments ? { judgments: value.judgments } : {}),
     ...(value.decisionModel ? { decisionModel: value.decisionModel } : {}),
+    ...(value.judgmentVersion ? { judgmentVersion: value.judgmentVersion } : {}),
     ...(value.provenance ? { provenance: value.provenance } : {}),
     ...(value.policyCheck ? { policyCheck: value.policyCheck } : {}) };
 }
@@ -141,7 +142,9 @@ async function testReviewer(config, signal, context, session, capacity) {
     await logReview(config, { ...context, stage: "connectivity", status: "failed", code: failure.code, httpStatus: failure.status, durationMs: Date.now() - started });
     return { ok: false, connectivity, structuredOutput: { status: "skipped" }, error: failure.message, diagnosticId };
   }
-  const prompt = 'Synthetic connectivity check only. No real project data is present. Return this JSON: {"verdict":"uncertain","confidence":0,"summary":"Synthetic check","checks":{"intent":"unknown","unfinished":"unknown","actionable":"unknown","unique":"unknown"}}';
+  const prompt = config.provider === "system-one" ? JSON.stringify({
+    submission: "Synthetic connectivity check: repair a failing parser test.", existing: [], proposals: [], conversations: [], contextTruncated: false,
+  }) : 'Synthetic connectivity check only. No real project data is present. Return this JSON: {"verdict":"uncertain","confidence":0,"summary":"Synthetic check","checks":{"intent":"unknown","unfinished":"unknown","actionable":"unknown","unique":"unknown"}}';
   try {
     if (session.unloadAfterTest) await prepareModelTest(config, session, signal);
     session.started = true;

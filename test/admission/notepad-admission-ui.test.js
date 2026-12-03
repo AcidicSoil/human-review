@@ -677,3 +677,28 @@ test("Reevaluate button requeues the same submission, reruns the agent and rejec
   await win.hrAdmission.refresh();
   await settle();
 });
+
+test("System One cards show independent probabilities even when the verdict abstains", async t => {
+  const dom = new JSDOM(html, {url:"http://localhost/notepad/test?route=admission",runScripts:"outside-only",pretendToBeVisual:true});
+  t.after(()=>dom.window.close());
+  const win = dom.window;
+  mountSubmissionUI(win);
+  const item={id:"probability-fixture",scope:"/test",revision:1,state:"awaiting-human",text:"Probability fixture",
+    review:{verdict:"uncertain",confidence:0,summary:"Needs evidence",checks:{intent:"unknown",unfinished:"pass",actionable:"pass",unique:"unknown"},
+      judgments:{intent_yes:0.61,intent_no:0.42,unfinished_yes:0.92,unfinished_no:0.03,actionable_yes:0.87,actionable_no:0.09},provenance:"unverified"}};
+  const state={openSubmissions:new Set([JSON.stringify([item.id,1,item.state])]),drafts:new Map(),openFeedback:new Set(),inFlight:new Set(),reviewerEnabled:true};
+  const handlers={groupLabel:()=>"",copyText:()=>item.text};
+  win.hrSubmissionReview.render([item],state,handlers);
+  await waitFor(()=>win.document.querySelector(".admission-verdict"));
+  const table=win.document.querySelector(".admission-probabilities");
+  assert.ok(table,"Raw probabilities must remain visible during abstention");
+  const row=key=>[...table.querySelectorAll("tbody tr")].find(tr=>tr.dataset.criterion===key);
+  assert.match(row("intent").textContent,/61%.*42%.*unknown/i);
+  assert.match(row("unfinished").textContent,/92%.*3%.*pass/i);
+  assert.match(row("unique").textContent,/—.*—.*unknown/i);
+  assert.doesNotMatch(win.document.querySelector(".admission-verdict").textContent,/0%/);
+  win.hrSubmissionReview.render([{...item,review:{verdict:"uncertain",confidence:0.65,summary:"Model-reported confidence",checks:item.review.checks}}],state,handlers);
+  await waitFor(()=>win.document.querySelector(".admission-verdict")?.textContent.includes("65% confidence"));
+  assert.equal(win.document.querySelector(".admission-probabilities"),null);
+  await settle();
+});

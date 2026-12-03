@@ -26,8 +26,8 @@ test("eligible supplied evidence and verified provenance are separate", () => {
   assert.equal(review.provenance, "unverified");
   assert.equal(routeVerdict(review, settings), "awaiting-human");
   const trusted = decideJudgments(positive, { ...submitted, source: { author: "user", text: "Fix parser" } });
-  assert.equal(trusted.provenance, "verified");
-  assert.equal(routeVerdict(trusted, settings), "approve");
+  assert.equal(trusted.provenance, "unverified");
+  assert.equal(routeVerdict(trusted, settings), "awaiting-human");
 });
 
 test("explicit failure rejects; weak or contradictory evidence defers", () => {
@@ -79,7 +79,7 @@ test("local runtime sends one typed request to the selected downloaded model", a
     calls++;
     const chunks = [];
     for await (const chunk of req) chunks.push(chunk);
-    assert.deepEqual(JSON.parse(Buffer.concat(chunks)), { model, state: submitted, questions: systemOneQuestions() });
+    assert.deepEqual(JSON.parse(Buffer.concat(chunks)), { model, state: submitted.submission, questions: systemOneQuestions("",empty) });
     res.statusCode = fail ? 429 : 200;
     res.end(JSON.stringify({ model, answers: positive, usage: { input_tokens: 100, output_tokens: 0 } }));
   });
@@ -92,16 +92,16 @@ test("local runtime sends one typed request to the selected downloaded model", a
   };
   const config = normalizeReviewer({ provider: "system-one", model: "kev" });
   const signal = AbortSignal.timeout(5000);
-  const result = await runSystemOne(JSON.stringify(submitted), config, signal, "", runtime);
+  const result = await runSystemOne(JSON.stringify(empty), config, signal, "", runtime);
   assert.equal(result.verdict, "approve");
   assert.equal(result.decisionModel, model);
   assert.equal(calls, 1);
   assert.equal(launches, 1);
   fail = true;
-  await assert.rejects(runSystemOne(JSON.stringify(submitted), config, signal, "", runtime), /429/);
+  await assert.rejects(runSystemOne(JSON.stringify(empty), config, signal, "", runtime), /429/);
   assert.equal(launches, 1);
-  await assert.rejects(runSystemOne(JSON.stringify(submitted), config, signal, "", { discover: async () => [{ ...profile, endpoint: "https://api.typesafe.ai" }] }), /loopback/i);
-  await assert.rejects(runSystemOne(JSON.stringify(submitted), config, signal, "", { discover: async () => [{ ...profile, modelPresent: false }] }), /downloaded/i);
+  await assert.rejects(runSystemOne(JSON.stringify(empty), config, signal, "", { discover: async () => [{ ...profile, endpoint: "https://api.typesafe.ai" }] }), /loopback/i);
+  await assert.rejects(runSystemOne(JSON.stringify(empty), config, signal, "", { discover: async () => [{ ...profile, modelPresent: false }] }), /downloaded/i);
 });
 
 test("System One test tracks only a server it launched, and releases it after inference failure", async t => {
@@ -128,4 +128,69 @@ test("System One test tracks only a server it launched, and releases it after in
   assert.equal((await cleanupSystemOneTest(warm)).status,"preserved");
   assert.equal(healthy,true);
   assert.equal(stopped,1);
+});
+
+test("a user-authored source is not authorization for an agent's proposed edit", () => {
+  const review = decideJudgments(positive, { ...submitted, kind: "edit", source: { author: "user", text: "Fix parser" } });
+  assert.equal(review.provenance, "unverified");
+  assert.equal(routeVerdict(review, settings), "awaiting-human");
+});
+
+test("typed requests isolate eligibility from duplicate evidence and preserve raw judgments", async t => {
+  const requests = [];
+  const server = http.createServer(async (req, res) => {
+    res.setHeader("content-type", "application/json");
+    if (req.url === "/health") return res.end(JSON.stringify({status:"ok"}));
+    if (req.url === "/v1/models") return res.end(JSON.stringify({data:[{id:"test.gguf"}]}));
+    const chunks = [];
+    for await (const chunk of req) chunks.push(chunk);
+    const request = JSON.parse(Buffer.concat(chunks));
+    requests.push(request);
+    res.end(JSON.stringify({model:"test.gguf",answers:Object.fromEntries(Object.keys(request.questions).map(key=>[key,positive[key]]))}));
+  });
+  await new Promise(resolve=>server.listen(0,"127.0.0.1",resolve));
+  t.after(()=>{server.closeAllConnections();server.close();});
+  const profile={name:"test",runtime:"native",endpoint:"http://127.0.0.1:"+server.address().port,model:"test.gguf",modelPresent:true};
+  const runtime={discover:async()=>[profile]};
+  const data={...empty,scope:"unnecessary absolute project path",revision:7,existing:[{id:"another",text:"Other task"}]};
+  const review=await runSystemOne(JSON.stringify(data),{model:"test"},AbortSignal.timeout(5000),"",runtime);
+  assert.equal(requests.length,2);
+  assert.equal(requests[0].state,data.submission);
+  assert.ok(!("unique_yes" in requests[0].questions));
+  assert.ok(Object.values(requests[0].questions).every(q=>q.type==="noul" && q.criteria.true && q.criteria.false));
+  assert.deepEqual(requests[1].state,{submission:data.submission,existing:data.existing,proposals:[],conversations:[]});
+  assert.deepEqual(Object.keys(requests[1].questions),["unique_yes","unique_no"]);
+  assert.equal(review.judgments.intent_yes,positive.intent_yes.noul);
+  assert.equal(review.judgments.unique_no,positive.unique_no.noul);
+  assert.equal(review.verdict,"approve");
+  requests.length=0;
+  const oversized={...data,existing:[{id:"huge",text:"x".repeat(10000)}]};
+  const abstained=await runSystemOne(JSON.stringify(oversized),{model:"test"},AbortSignal.timeout(5000),"",runtime);
+  assert.equal(requests.length,1);
+  assert.equal(abstained.checks.unique,"unknown");
+  assert.equal(abstained.verdict,"uncertain");
+  assert.equal(Object.hasOwn(abstained.judgments,"unique_yes"),false);
+  assert.equal(abstained.judgments.intent_yes,positive.intent_yes.noul);
+});
+
+test("System One protocol errors retain retryable HTTP status and invalid-output classification", async t => {
+  const { reviewFailure } = await import("../../src/notepad/admission/diagnostics.js");
+  let status=429;
+  const server=http.createServer((req,res)=>{
+    res.setHeader("content-type","application/json");
+    if(req.url==="/health") return res.end(JSON.stringify({status:"ok"}));
+    if(req.url==="/v1/models") return res.end(JSON.stringify({data:[{id:"test.gguf"}]}));
+    req.resume();
+    res.statusCode=status;
+    res.end(JSON.stringify(status===200?{model:"test.gguf",answers:{}}:{}));
+  });
+  await new Promise(resolve=>server.listen(0,"127.0.0.1",resolve));
+  t.after(()=>{server.closeAllConnections();server.close();});
+  const runtime={discover:async()=>[{name:"test",endpoint:"http://127.0.0.1:"+server.address().port,model:"test.gguf"}]};
+  const invoke=()=>runSystemOne(JSON.stringify(empty),{model:"test"},AbortSignal.timeout(5000),"",runtime);
+  await assert.rejects(invoke(),error=>reviewFailure(error).code==="RATE_LIMIT" && reviewFailure(error).status===429);
+  status=503;
+  await assert.rejects(invoke(),error=>reviewFailure(error).code==="PROVIDER_ERROR");
+  status=200;
+  await assert.rejects(invoke(),error=>reviewFailure(error).code==="INVALID_OUTPUT");
 });

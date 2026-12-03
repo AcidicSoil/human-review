@@ -299,7 +299,7 @@
     openrouter: "Set OPENROUTER_API_KEY in the server environment.",
     gemini: "Set GEMINI_API_KEY (or GOOGLE_API_KEY) in the server environment.",
     ollama: "Uses the configured Ollama server. No API key is required.",
-    lmstudio: "Native WebSocket SDK. Set HUMAN_REVIEW_LMSTUDIO_API_TOKEN on the server if authentication is required.",
+    lmstudio: "Generative JSON reviewer using the native LM Studio SDK. Set HUMAN_REVIEW_LMSTUDIO_API_TOKEN if authentication is required. For native decision probabilities, select System One and a configured local profile.",
     compatible: "Set HUMAN_REVIEW_COMPATIBLE_API_KEY for remote endpoints. Loopback endpoints may be unauthenticated.",
   };
   function updateReviewerFields() {

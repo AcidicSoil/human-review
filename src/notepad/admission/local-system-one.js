@@ -1,3 +1,4 @@
+import { httpFailure, ReviewerError } from "./diagnostics.js";
 import { execFile, spawn } from "node:child_process";
 import { basename } from "node:path";
 import { promisify } from "node:util";
@@ -79,7 +80,7 @@ export async function requestLocalSystemOne(profileName, state, questions, signa
     while (!await ready(endpoint, signal)) await sleep(400, undefined, { signal });
   } else if (testSession && !testSession.systemOneOwned?.length) testSession.systemOnePreserved = true;
   const catalog = await fetch(endpoint + "/v1/models", { signal, redirect: "error" });
-  if (!catalog.ok) throw new Error("Local System One model discovery failed (" + catalog.status + ")");
+  if (!catalog.ok) throw httpFailure(catalog.status);
   const data = (await catalog.json()).data;
   const matches = Array.isArray(data) ? data.filter(item => typeof item.id === "string" &&
     (item.id === profile.model || basename(item.id) === profile.model)) : [];
@@ -90,9 +91,9 @@ export async function requestLocalSystemOne(profileName, state, questions, signa
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ model, state, questions }),
   });
-  if (!response.ok) throw new Error("Local System One request failed (" + response.status + ")");
+  if (!response.ok) throw httpFailure(response.status);
   const result = await response.json();
-  if (result.model !== model) throw new Error("Local System One response model mismatch");
+  if (result?.model !== model || !result.answers || typeof result.answers !== "object" || Array.isArray(result.answers)) throw new ReviewerError("INVALID_OUTPUT");
   return result;
 }
 
