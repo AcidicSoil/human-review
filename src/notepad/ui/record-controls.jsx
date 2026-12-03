@@ -1,0 +1,102 @@
+import React from "react";
+import { createRoot } from "react-dom/client";
+import { flushSync } from "react-dom";
+import { Input, inputClasses } from "@/components/ui/input";
+import { textareaClasses } from "@/components/ui/textarea";
+import { Checkbox } from "@/components/ui/checkbox";
+import { buttonVariants } from "@/components/ui/button";
+import { cardClasses } from "@/components/ui/card";
+import { badgeVariants } from "@/components/ui/badge";
+import { cn } from "cn";
+
+const checks = new Map();
+const scopes = ["notes-page", "workspace-page", "capture", "workspace-note-form", "workspace-report-form", "workspace-group-form", "workspace-delete-form"];
+
+function classes(element, slot, value) {
+  if (element.dataset.hrRecordUi && element.classList.contains("border-solid")) return;
+  element.dataset.hrRecordUi = slot;
+  element.dataset.slot = slot;
+  element.className = cn(element.className, value);
+}
+
+function mountSearch(id) {
+  const field = document.getElementById(id);
+  if (!field) return;
+  const host = document.createElement("span");
+  host.className = "hr-record-search";
+  field.replaceWith(host);
+  flushSync(() => createRoot(host).render(<Input id={id} type="search" defaultValue={field.value}
+    aria-label={field.getAttribute("aria-label")} placeholder={field.placeholder}
+    className="border-solid text-sm py-1.5 min-w-0" />));
+}
+
+function bindCheckbox(field) {
+  const host = document.createElement("span");
+  host.className = "hr-record-checkbox";
+  if (field.classList.contains("note-choice")) host.classList.add("hr-note-choice");
+  field.after(host);
+  field.hidden = true;
+  field.dataset.hrRecordSource = "";
+  const root = createRoot(host);
+  let previous;
+  function sync() {
+    const state = [field.checked, field.indeterminate, field.disabled];
+    const signature = JSON.stringify(state);
+    if (signature === previous) return;
+    previous = signature;
+    root.render(<Checkbox checked={state[0]} indeterminate={state[1]} disabled={state[2]}
+      aria-label={field.getAttribute("aria-label") || field.closest("label")?.textContent.trim() || "Select record"}
+      className="border-solid p-0"
+      onCheckedChange={checked => {
+        if (field.disabled) return;
+        field.checked = checked;
+        field.indeterminate = false;
+        field.dispatchEvent(new Event("change", { bubbles: true }));
+        sync();
+      }} />);
+  }
+  field.addEventListener("change", sync);
+  checks.set(field, { root, sync });
+}
+
+function enhance(container) {
+  for (const card of container.querySelectorAll(".note-disclosure")) {
+    classes(card, "card", cn(cardClasses, "mb-0 border-solid"));
+  }
+  for (const field of container.querySelectorAll('input[type="search"],input[type="text"],input:not([type]),textarea')) {
+    if (field.dataset.slot || field.hidden) continue;
+    classes(field, field.tagName === "TEXTAREA" ? "textarea" : "input",
+      cn(field.tagName === "TEXTAREA" ? textareaClasses : inputClasses, "border-solid text-sm"));
+  }
+  for (const button of container.querySelectorAll("button.status,button.primary,button.note-copy,button.workspace-record,button.detail-close,button.filter,button.notebook-view")) {
+    const variant = button.classList.contains("delete") ? "destructive" : button.classList.contains("primary") ? "default"
+      : button.matches(".workspace-record,.detail-close,.filter,.notebook-view") ? "ghost" : "outline";
+    classes(button, "button", cn(buttonVariants({ variant, size: button.matches(".note-copy,.detail-close") ? "xs" : "sm" }),
+      "border-solid", button.matches(".workspace-record") ? "min-w-0" : "min-h-7"));
+  }
+  for (const badge of container.querySelectorAll(".note-badge,.note-tag,.record-status")) {
+    const variant = badge.matches(".badge-done,.done") ? "emerald" : badge.matches(".badge-delivery,.sent") ? "blue"
+      : badge.matches(".badge-pending,.pending") ? "amber" : "outline";
+    classes(badge, "badge", cn(badgeVariants({ variant }), "border-solid"));
+  }
+}
+
+function sync() {
+  for (const [field, entry] of checks) {
+    if (!field.isConnected) { entry.root.unmount(); checks.delete(field); }
+  }
+  for (const id of scopes) {
+    const container = document.getElementById(id);
+    if (container) enhance(container);
+  }
+  for (const field of document.querySelectorAll(".note-choice, [data-workspace-select], #notes-select-filtered, #workspace-select-filtered")) {
+    if (!checks.has(field)) bindCheckbox(field);
+    checks.get(field).sync();
+  }
+}
+
+if (document.getElementById("notes-page")) {
+  mountSearch("workspace-query");
+  mountSearch("notes-query");
+  window.hrRecordControls = { sync };
+}

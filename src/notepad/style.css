@@ -991,3 +991,21 @@ body[data-widget] {
 .admission-card .admission-actions [data-slot="button"] { min-block-size: 32px; }
 .admission-card .note-identifiers [data-slot="button"] { min-block-size: 24px; }
 #admission-page [data-hr-field="admission-filter"] [data-slot="select-trigger"] { min-block-size: 34px; }
+
+/* Record controls retain native handlers; UIAble owns the shared variants. */
+.hr-record-search { display: block; flex: 1; min-inline-size: 0; max-inline-size: 400px; }
+.hr-record-search input { box-sizing: border-box; }
+[data-hr-record-source] { display: none !important; }
+.hr-record-checkbox { display: inline-flex; align-items: center; justify-content: center; flex: none; }
+.hr-note-choice { grid-column: 2; grid-row: 1; align-self: start; margin-block-start: 16px; }
+.hr-record-checkbox [data-slot="checkbox"] { box-sizing: border-box; }
+.hr-record-checkbox [data-slot="checkbox"]::after { inset: -4px; }
+.hr-record-checkbox [data-indeterminate] { background: var(--primary); color: var(--primary-foreground); border-color: var(--primary); }
+.hr-record-checkbox [data-indeterminate] [data-slot="checkbox-indicator"] { display: none; }
+.hr-record-checkbox [data-indeterminate]::before { content: ""; width: 8px; height: 2px; background: currentColor; }
+.workspace-record[data-hr-record-ui] { display: grid; justify-content: stretch; white-space: normal; }
+.record-status[data-hr-record-ui] { justify-self: start; font-size: var(--pn-type-meta); }
+[data-hr-record-ui="button"]:focus-visible, [data-hr-record-ui="input"]:focus-visible, [data-hr-record-ui="textarea"]:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+
+#notes-page .note-disclosure[data-hr-record-ui="card"] { border: 1px solid var(--border); background: var(--card); border-radius: var(--radius); }
+#notes-page .note.is-selected .note-disclosure[data-hr-record-ui="card"] { border-color: var(--workspace-accent); background: var(--pn-selection); }

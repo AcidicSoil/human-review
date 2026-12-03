@@ -4,6 +4,8 @@ import { ComponentProps } from "react"
 // third-party
 import { cn } from "cn"
 
+const cardClasses = "group/card relative mb-6 rounded-lg border border-border bg-card"
+
 function Card({
   className,
   size = "default",
@@ -14,7 +16,7 @@ function Card({
       data-slot="card"
       data-size={size}
       className={cn(
-        "group/card relative mb-6 rounded-lg border border-border bg-card",
+        cardClasses,
         className
       )}
       {...props}
@@ -92,6 +94,7 @@ function CardFooter({ className, ...props }: ComponentProps<"div">) {
 }
 
 export {
+  cardClasses,
   Card,
   CardHeader,
   CardFooter,

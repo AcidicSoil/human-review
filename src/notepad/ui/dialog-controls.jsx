@@ -66,6 +66,7 @@ function open(dialog) {
   dialog.setAttribute("open", "");
   flushSync(() => root.render(<DialogShell source={dialog} confirmation={confirmation}
     attach={attach} cancel={cancel} opener={opener} />));
+  window.hrRecordControls?.sync();
   return true;
 }
 

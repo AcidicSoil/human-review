@@ -410,6 +410,7 @@ function updateSelection() {
   selectedCount.textContent = count ? count + " selected" + (count > visibleSelected ? " · " + (count - visibleSelected) + " hidden" : "") : "Select notes";
   if (!count && moveMode === "selected") moveMode = null;
   renderMovePanel();
+  window.hrRecordControls?.sync();
 }
 
 async function request(method, path, body) {
@@ -936,6 +937,7 @@ function render() {
   empty.hidden = visible.length !== 0;
   empty.textContent = noteQuery.value.trim() ? "No matching records." : inbox ? "No incoming issue reports." : "No notes yet.";
   list.scrollTop = scrollPosition;
+  window.hrRecordControls?.sync();
   renderWorkspace();
 }
 
@@ -1350,6 +1352,7 @@ function renderWorkspace() {
   window.hrConversations?.setVisible(route === "conversations");
   renderSettingsPreview();
   window.hrSettingsControls?.sync();
+  window.hrRecordControls?.sync();
 }
 
 function applyAggregateRouteKind(target) {
@@ -2024,6 +2027,7 @@ function renderAggregateInspector(record) {
     status.setAttribute("role", "status");
     actions.append(createCopyButton("content", record.item.notes.map(noteCopyText).join("\n\n"), status), status);
   }
+  window.hrRecordControls?.sync();
 }
 
 function renderAttentionControl(article, record) {
@@ -2447,6 +2451,7 @@ function renderAggregateSelection() {
   for (const details of ledger.querySelectorAll("details[open]")) workspaceOpenOwners.add(details.dataset.workspaceOwner);
   ledger.replaceChildren(...[...groups].map(([owner, records]) => renderAggregateOwner(owner, records, visible)));
   renderPendingSends();
+  window.hrRecordControls?.sync();
 }
 
 function workspaceWholeOwner() {
