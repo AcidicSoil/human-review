@@ -19,7 +19,7 @@ function Review({ review, failed, pending }) {
   return <section className="admission-review">
     <p className="admission-verdict" data-verdict={review.verdict}>{failed ? "Review incomplete" : verdict + (review.verdict === "uncertain" && review.judgments ? "" : " · " + score + (review.judgments ? " decision score" : " confidence"))}</p>
     <p className="admission-review-summary">{review.summary}</p>
-    {failed && pending && <p className="admission-kind">Automatically retries when you save a different reviewer configuration.</p>}
+    {failed && pending && <p className="admission-kind">Select Reevaluate to retry now. Automatically retries when you save a different reviewer configuration.</p>}
     {review.checks && <ul className="admission-criteria">
       {Object.entries({ ...review.checks, ...(review.policyCheck ? { policy: review.policyCheck } : {}) }).map(([key, result]) =>
         <Badge key={key} render={<li />} variant={({ pass: "emerald", fail: "rose", unknown: "amber" })[result] || "outline"}
@@ -56,7 +56,7 @@ function SubmissionCard({ item, state, handlers }) {
             <Badge variant={item.resourceWait ? "amber" : variants[item.state] || "outline"} className="admission-state border-solid" data-state={item.state}>{item.resourceWait ? "Waiting for resources" : labels[item.state] || item.state.replaceAll("-", " ")}</Badge>
           </span>
           <span className="admission-title">{item.message?.title || title}</span>
-          <small className="admission-kind">{kind} · Revision {item.revision}</small>
+          <small className="admission-kind">{kind} · Revision {item.revision}{item.reviewRound > 0 && " · Evaluation " + (item.reviewRound + 1)}</small>
         </span>
         <span className="note-short-id admission-short-id" title={item.id}>#{item.id.slice(0, 8)}</span>
       </CollapsibleTrigger>

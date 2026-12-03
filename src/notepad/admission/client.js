@@ -152,9 +152,12 @@
     if (inFlight.has(item.id)) return;
     inFlight.add(item.id);
     try {
-      await request(endpoint + "/" + item.id + "/decision", "POST", { action, revision: item.revision, feedback });
-      drafts.delete(item.id);
-      openFeedback.delete(item.id);
+      await request(endpoint + "/" + item.id + "/decision", "POST", { action, revision: item.revision, reviewRound: item.reviewRound ?? 0, feedback: action === "reevaluate" ? "" : feedback });
+      if (action === "reevaluate") status.textContent = "Submission queued for reevaluation.";
+      else {
+        drafts.delete(item.id);
+        openFeedback.delete(item.id);
+      }
       signature = null;
       await refresh();
     } catch (error) { status.textContent = error.message; }
@@ -247,7 +250,7 @@
     }
     matches.sort(compareSubmissions);
     const current = pageItems(matches);
-    const nextSignature = JSON.stringify([group?.value, current]);
+    const nextSignature = JSON.stringify([group?.value, snapshot.settings.reviewerEnabled, current]);
     if (nextSignature === signature) return;
     signature = nextSignature;
     if (!window.hrSubmissionReview) {
@@ -256,7 +259,7 @@
       status.textContent = "Review interface could not load. Reload the window or rebuild Human Review before deciding.";
       return;
     }
-    window.hrSubmissionReview.render(current, { drafts, openFeedback, openSubmissions, inFlight },
+    window.hrSubmissionReview.render(current, { drafts, openFeedback, openSubmissions, inFlight, reviewerEnabled: snapshot.settings.reviewerEnabled !== false },
       { copyText: submissionCopyText, historyActions, history: openHistoryAction, decide, groupLabel });
   }
   async function refresh() {

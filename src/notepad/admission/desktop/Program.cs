@@ -15,7 +15,7 @@ record Session(string DecisionToken);
 record OpenRecord(string Path);
 record Activation(string Action);
 record Review(string Verdict, double Confidence, string Summary);
-record Submission(string Id, string Scope, string Text, int Revision, string State, Review? Review, string? Kind);
+record Submission(string Id, string Scope, string Text, int Revision, string State, Review? Review, string? Kind, int ReviewRound = 0);
 record Settings(string Visibility, bool AlwaysOnTop, bool Notifications, bool Badge, string Position);
 record Snapshot(Submission[] Submissions, Settings Settings);
 
@@ -49,7 +49,7 @@ sealed class ReviewConnection(string stateFile, string scope) : IDisposable
 
     public Task<Dictionary<string, JsonElement>> Decide(Submission item, string action, string feedback) =>
         Request<Dictionary<string, JsonElement>>(HttpMethod.Post, $"/api/notepad/admission/{item.Id}/decision",
-            new { revision = item.Revision, action, feedback });
+            new { revision = item.Revision, reviewRound = item.ReviewRound, action, feedback });
 
     public async Task Open()
     {
@@ -190,7 +190,7 @@ sealed partial class ReviewWidget : Form
                 web.Source = nextUri;
             }
             var ids = snapshot.Submissions.Where(item => item.State == "awaiting-human")
-                .Select(item => item.Id + ":" + item.Revision).ToHashSet();
+                .Select(item => item.Id + ":" + item.Revision + ":" + item.ReviewRound).ToHashSet();
             pending = ids.Count;
             if (settings.Notifications && seen is not null && ids.Except(seen).Any()) {
                 tray.ShowBalloonTip(3500, "Human Review", $"{pending} submission(s) awaiting your decision.", ToolTipIcon.Info);

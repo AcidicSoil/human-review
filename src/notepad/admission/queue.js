@@ -17,6 +17,14 @@ function reviewFailed(review) {
     !review.checks && review.summary?.endsWith(" No automatic decision was made.")));
 }
 
+function requeueReview(item, actor) {
+  const reviewRound = item.reviewRound ?? 0;
+  return { ...item, state: "queued", reviewRound: reviewRound + 1, review: null, reviewSkipped: false, updatedAt: now(),
+    history: [...item.history, { revision: item.revision, reviewRound, action: actor === "human" ? "reevaluate" : "retry-review",
+      actor, at: now(), review: item.review ?? null, reviewSkipped: item.reviewSkipped ?? false,
+      reviewer: item.reviewer ?? null, reviewerVersion: item.reviewerVersion ?? null, policyVersion: item.policyVersion ?? null }] };
+}
+
 export function routeVerdict(review, settings) {
   if (reviewFailed(review) || settings.reviewerEnabled === false || !settings.automatic) return "awaiting-human";
   if (review.verdict === "approve" && review.provenance !== "unverified" && review.confidence >= settings.approveThreshold &&
@@ -164,10 +172,7 @@ export class AdmissionQueue {
       const items = Object.assign(Object.create(null), previousItems);
       for (const item of this.list()) {
         if (item.state !== "awaiting-human" || item.historyDeletedAt || !(item.reviewSkipped || reviewFailed(item.review))) continue;
-        items[item.id] = { ...item, state: "queued", review: null, reviewSkipped: false, updatedAt: now(),
-          history: [...item.history, { revision: item.revision, action: "retry-review", actor: "system", at: now(),
-            review: item.review ?? null, reviewSkipped: item.reviewSkipped, reviewer: item.reviewer,
-            reviewerVersion: item.reviewerVersion, policyVersion: item.policyVersion }] };
+        items[item.id] = requeueReview(item, "system");
       }
       this.store.admission.items = items;
     }
@@ -243,22 +248,27 @@ export class AdmissionQueue {
     const reviewed = this.save({ ...item, review, reviewSkipped: false, state: "awaiting-human", updatedAt: now(), policyVersion: this.settings.policyVersion, reviewerVersion: this.settings.reviewerVersion, reviewer: { ...this.settings.reviewer } });
     const decision = routeVerdict(review, this.settings);
     if (decision === "awaiting-human" || item.regeneratedFrom) return reviewed;
-    try { return this.decide(id, revision, decision, "", "reviewer"); }
+    try { return this.decide(id, revision, decision, "", "reviewer", item.reviewRound ?? 0); }
     catch (error) {
       return this.save({ ...reviewed, review: { ...review, verdict: "uncertain", summary: review.summary + "\nAutomatic decision blocked: " + error.message } });
     }
   }
 
-  decide(id, revision, action, feedback = "", actor = "human") {
+  decide(id, revision, action, feedback = "", actor = "human", reviewRound = 0) {
     const item = this.get(id, revision);
+    if (reviewRound !== (item.reviewRound ?? 0)) throw new TypeError("Submission review round changed. Refresh and review the current verdict.");
     if (item.historyDeletedAt) throw new TypeError("Submission history was deleted.");
     if ((action === "approve" && item.state === "published") || (action === "decline" && item.state === "declined")) return item;
     if (action === "regenerate" && item.state === "revising" && item.handoffId) return item;
     if (item.state !== "awaiting-human") throw new TypeError("Submission is not awaiting a decision");
+    if (action === "reevaluate" && actor === "human") {
+      if (!this.settings.reviewerEnabled) throw new TypeError("Enable the AI reviewer before reevaluating a submission.");
+      return this.save(requeueReview(item, actor));
+    }
     if (!["approve", "decline", "regenerate"].includes(action) || typeof feedback !== "string" || feedback.length > 4000) throw new TypeError("Invalid decision");
     if (action === "regenerate" && revision >= 4) throw new TypeError("Revision limit reached");
     const updated = { ...item, state: { approve: "published", decline: "declined", regenerate: "revising" }[action],
-      feedback, updatedAt: now(), history: [...item.history, { revision, action, actor, feedback, review: item.review, reviewSkipped: item.reviewSkipped, policyVersion: item.policyVersion, reviewer: item.reviewer, reviewerVersion: item.reviewerVersion, at: now() }] };
+      feedback, updatedAt: now(), history: [...item.history, { revision, reviewRound, action, actor, feedback, review: item.review, reviewSkipped: item.reviewSkipped, policyVersion: item.policyVersion, reviewer: item.reviewer, reviewerVersion: item.reviewerVersion, at: now() }] };
     if (action === "regenerate") return this.requestRevision(item, updated, feedback);
     if (action !== "approve") return this.save(updated);
     if (item.kind === "message") {

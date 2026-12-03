@@ -270,6 +270,7 @@ test("changing the reviewer requeues only incomplete pending reviews, durably an
   for (const item of [legacy, coded, skipped]) {
     const retry = reloaded.get(item.id, item.revision);
     assert.equal(retry.state, "queued");
+    assert.equal(retry.reviewRound, 1);
     assert.equal(retry.review, null);
     assert.equal(retry.reviewSkipped, false);
     assert.equal(retry.history.at(-1).action, "retry-review");
@@ -312,4 +313,74 @@ test("incomplete reviews wait until reviewer is enabled and do not retry on unre
   assert.equal(queue.get(item.id, 1).state, "awaiting-human");
   queue.configure({ reviewer: { provider: "codex", model: "another-model" } });
   assert.equal(queue.get(item.id, 1).state, "queued");
+});
+
+test("human reevaluation retains the content revision and archives the previous review", () => {
+  const queue = new AdmissionQueue(new NotepadStore());
+  queue.configure({ reviewerEnabled: true, automatic: false });
+  const owner = "/manual-reevaluation";
+  const item = queue.submit(owner, { text: "Recheck the unchanged proposal" });
+  const previous = { verdict: "uncertain", confidence: 0.6, summary: "Original review" };
+  queue.recordReview(item.id, item.revision, previous);
+  const retry = queue.decide(item.id, item.revision, "reevaluate");
+  assert.equal(retry.id, item.id);
+  assert.equal(retry.revision, item.revision);
+  assert.equal(retry.text, item.text);
+  assert.equal(retry.reviewRound, 1);
+  assert.equal(retry.state, "queued");
+  assert.equal(retry.review, null);
+  assert.equal(retry.reviewSkipped, false);
+  assert.equal(retry.history.at(-1).action, "reevaluate");
+  assert.equal(retry.history.at(-1).actor, "human");
+  assert.deepEqual(retry.history.at(-1).review, previous);
+  assert.deepEqual(queue.store.inbox(owner), []);
+  assert.deepEqual(queue.store.list(owner), []);
+  assert.throws(() => queue.decide(item.id, item.revision, "reevaluate"), /review.*changed/i);
+  const reloaded = new AdmissionQueue(new NotepadStore());
+  assert.deepEqual(reloaded.get(item.id, item.revision), retry);
+  reloaded.recordReview(item.id, item.revision, { ...previous, summary: "Fresh review" });
+  for (const action of ["approve", "decline", "regenerate", "reevaluate"])
+    assert.throws(() => reloaded.decide(item.id, item.revision, action), /review.*changed/i);
+  assert.equal(reloaded.get(item.id, item.revision).review.summary, "Fresh review");
+  const again = reloaded.decide(item.id, item.revision, "reevaluate", "", "human", 1);
+  assert.equal(again.reviewRound, 2);
+  assert.equal(again.revision, item.revision);
+  reloaded.recordReview(item.id, item.revision, previous);
+  assert.equal(reloaded.decide(item.id, item.revision, "approve", "", "human", 2).state, "published");
+  assert.equal(reloaded.store.list(owner).length, 1);
+  assert.throws(() => reloaded.decide(item.id, item.revision, "reevaluate", "", "human", 2), /not awaiting/i);
+});
+
+test("reevaluation is rejected while reviewer disabled and persistence failure preserves previous verdict", () => {
+  const store = new NotepadStore();
+  const queue = new AdmissionQueue(store);
+  queue.configure({ reviewerEnabled: true, automatic: false });
+  const item = queue.submit("/reevaluate-rollback", {text:"Do not lose existing review"});
+  const reviewed = queue.recordReview(item.id, 1, { verdict:"uncertain", confidence:0.5, summary:"Existing review" });
+  queue.configure({reviewerEnabled:false});
+  assert.throws(() => queue.decide(item.id, 1, "reevaluate"), /enable.*reviewer/i);
+  queue.configure({reviewerEnabled:true});
+  const save = store.save;
+  store.save = () => { throw new Error("disk unavailable"); };
+  try { assert.throws(() => queue.decide(item.id, 1, "reevaluate"), /disk unavailable/); }
+  finally { store.save = save; }
+  assert.deepEqual(queue.get(item.id, 1), reviewed);
+  assert.deepEqual(new AdmissionQueue(new NotepadStore()).get(item.id, 1), reviewed);
+});
+
+
+test("manual reevaluation respects the existing automatic decision policy", () => {
+  const queue = new AdmissionQueue(new NotepadStore());
+  queue.configure({reviewerEnabled:true,automatic:false});
+  const item = queue.submit("/reevaluate-automatic", {text:"Apply current automatic decision policy"});
+  queue.recordReview(item.id, 1, {verdict:"uncertain",confidence:0.5,summary:"Initial verdict"});
+  queue.decide(item.id, 1, "reevaluate");
+  queue.configure({automatic:true});
+  const result = queue.recordReview(item.id, 1, {verdict:"approve",confidence:1,summary:"Eligible",
+    checks:{intent:"pass",unfinished:"pass",actionable:"pass",unique:"pass"}});
+  assert.equal(result.state,"published");
+  assert.equal(result.reviewRound,1);
+  assert.equal(result.history.at(-1).actor,"reviewer");
+  assert.equal(queue.store.list(item.scope).length,1);
+  queue.configure({automatic:false});
 });

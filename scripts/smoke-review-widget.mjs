@@ -47,7 +47,7 @@ try {
     const result = JSON.parse(await fs.readFile(resultFile, "utf8"));
     if (!result.ok) throw new Error(result.error);
     if (!messages.includes('"event":"focus"') || !messages.includes('"route":"admission"')) throw new Error("Notepad activation was not delivered");
-    console.log("Native Windows WebView2: theme, geometry, topmost, visibility, minimize, notification requests, tray icon, Notepad activation and all three decisions passed.");
+    console.log("Native Windows WebView2: theme, geometry, topmost, visibility, minimize, notification requests, tray icon, Notepad activation, reevaluation and all three decisions passed.");
   } finally {
     await reader.cancel();
     await reading;

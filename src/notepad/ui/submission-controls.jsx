@@ -50,7 +50,7 @@ export function SubmissionActions({ item, state, handlers }) {
   const [value, setValue] = useState(state.drafts.get(item.id) || "");
   const [working, setWorking] = useState(false);
   const pending = item.state === "awaiting-human";
-  const actions = pending ? [["approve", "Approve"], ["decline", "Decline"], ["regenerate", "Regenerate"]] : handlers.historyActions(item);
+  const actions = pending ? [["approve", "Approve"], ["decline", "Decline"], ["reevaluate", "Reevaluate"], ["regenerate", "Regenerate"]] : handlers.historyActions(item);
   const disabled = working || state.inFlight.has(item.id);
   function update(text) { state.drafts.set(item.id, text); setValue(text); }
   async function act(action) {
@@ -66,7 +66,8 @@ export function SubmissionActions({ item, state, handlers }) {
         variant={action === "approve" ? "default" : ["delete", "decline"].includes(action) ? "destructive" : "outline"}
         className="border-solid min-h-8" data-history-action={pending ? undefined : action}
         data-decision-action={pending ? action : undefined}
-        disabled={disabled || (action === "regenerate" && (pending || item.state === "declined") && item.revision >= 4)}
+        title={action === "reevaluate" ? (state.reviewerEnabled ? "Run the AI reviewer again without changing the submission" : "Enable the AI reviewer first") : undefined}
+        disabled={disabled || (action === "reevaluate" && !state.reviewerEnabled) || (action === "regenerate" && (pending || item.state === "declined") && item.revision >= 4)}
         onClick={() => act(action)}>{title}</Button>)}
     </div>
   </div>;

@@ -274,8 +274,8 @@ export function createNotepadRoute({ token, viewToken, reviewRunner }) {
     if (decisionRoute && req.method === "POST") {
       if (!human(req)) { json(res, 403, { error: "Human review credential required." }); return true; }
       try {
-        const { revision, action, feedback } = await readBody(req);
-        const submission = admission().decide(decisionRoute[1], revision, action, feedback);
+        const { revision, action, feedback, reviewRound } = await readBody(req);
+        const submission = admission().decide(decisionRoute[1], revision, action, feedback, "human", reviewRound);
         if (action === "regenerate") {
           const origin = submission.sourceScope || submission.scope;
           const handoff = notepad().inbox(origin).find(item => item.id === submission.handoffId);

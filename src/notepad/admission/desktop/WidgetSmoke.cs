@@ -85,6 +85,25 @@ sealed partial class ReviewWidget
             await Click("#widget-toggle");
             await WaitFor(async () => expanded && await IsTrue("!document.getElementById('widget-panel').hidden"), "Second expand");
             RequireLayout(true);
+            Require(await IsTrue("document.querySelector('[data-decision-action=reevaluate]').disabled"), "Reevaluate disabled when reviewer is off");
+            await SettingsChange(new { reviewerEnabled = true });
+            await WaitFor(async () => (await connection.Refresh()).Submissions.Count(item => item.State == "awaiting-human") == 3, "Reviews after enabling reviewer");
+            await Poll();
+            if (!expanded) {
+                await Click("#widget-toggle");
+                await WaitFor(() => Task.FromResult(expanded), "Expand after enabling reviewer");
+            }
+            await WaitFor(() => IsTrue("Boolean(document.querySelector('[data-decision-action=reevaluate]:not([disabled])'))"), "Enabled reevaluation");
+            if (!await IsTrue("document.querySelector('.admission-card-summary').getAttribute('aria-expanded')==='true'"))
+                await Click(".admission-card-summary");
+            var retryId = JsonSerializer.Deserialize<string>(await web.ExecuteScriptAsync("document.querySelector('.admission-short-id').title"));
+            var initial = (await connection.Refresh()).Submissions.Single(item => item.Id == retryId);
+            await Click(".admission-card:first-child [data-decision-action=reevaluate]");
+            await WaitFor(async () => {
+                var current = (await connection.Refresh()).Submissions.Single(item => item.Id == retryId);
+                return current.State == "awaiting-human" && current.ReviewRound == initial.ReviewRound + 1 && current.Revision == initial.Revision && current.Text == initial.Text;
+            }, "Native reevaluation");
+            await Poll();
             // The actual page drives each revision-bound decision. No direct decision API call.
             foreach (var action in new[] { "approve", "decline", "regenerate" }) {
                 await WaitFor(() => IsTrue("Boolean(document.querySelector('.admission-card'))"), "Pending card");

@@ -9,7 +9,9 @@ const temp=await mkdtemp(join(tmpdir(),'hr-workspace-browser-'));
 process.env.HUMAN_REVIEW_STATE_DIR=join(temp,'state');
 const {start}=await import(root+'/src/server.js');
 
+let heldSubmission, releaseReview;
 let app=await start(0,{reviewRunner:async(prompt,_schema,_signal,config)=>{
+ if(heldSubmission===JSON.parse(prompt).submission) await new Promise(resolve=>{releaseReview=resolve;});
  if(JSON.parse(prompt).submission==="Incomplete review fixture" && config.provider==="system-one") throw new SyntaxError("Truncated JSON");
  return {verdict:"uncertain",confidence:0.6,summary:"Check intent",checks:{intent:"unknown",unfinished:"pass",actionable:"pass",unique:"pass"}};
 }});
@@ -93,6 +95,42 @@ try{
   await writeFile(process.env.HR_P04_SCREENSHOT,Buffer.from(capture.data,'base64'));
  }
 
+ // Reevaluate without changing content, consuming a revision, or losing the draft.
+ const reviewBase='http://127.0.0.1:'+app.port;
+ const reviewHeaders={'x-human-review-token':app.token,'x-human-review-decision':app.humanToken,'content-type':'application/json'};
+ const currentReview=async()=> (await (await fetch(reviewBase+'/api/notepad/admission',{headers:reviewHeaders})).json()).submissions.find(item=>item.id===firstId);
+ const beforeRetry=await currentReview();
+ heldSubmission=beforeRetry.text;
+ await click('.admission-card [data-decision-action=reevaluate]');
+ for(let i=0;i<100;i++){
+   if(releaseReview && (await currentReview()).state==='queued' && await ev('Boolean(document.querySelector(".admission-state[data-state=queued]"))'))break;
+   await sleep(40);
+ }
+ assert(releaseReview,'Reevaluation must invoke the reviewer again');
+ const queued=await currentReview();
+ assert.equal(queued.state,'queued');
+ assert.equal(queued.review,null);
+ assert.equal(queued.revision,beforeRetry.revision);
+ assert.equal(queued.reviewRound,(beforeRetry.reviewRound??0)+1);
+ assert.equal(await ev('document.querySelectorAll(".admission-card .admission-actions").length'),0);
+ assert.equal(await ev('document.querySelectorAll(".admission-card .admission-verdict").length'),0);
+ heldSubmission=undefined;releaseReview();
+ for(let i=0;i<100;i++){
+   if((await currentReview()).state==='awaiting-human' && await ev('Boolean(document.querySelector(".admission-state[data-state=awaiting-human]"))'))break;
+   await sleep(40);
+ }
+ const reviewedAgain=await currentReview();
+ assert.equal(reviewedAgain.state,'awaiting-human');
+ assert.equal(reviewedAgain.history.at(-1).action,'reevaluate');
+ assert.equal(reviewedAgain.history.at(-1).actor,'human');
+ assert.deepEqual(reviewedAgain.history.at(-1).review,beforeRetry.review);
+ assert.equal(reviewedAgain.text,beforeRetry.text);
+ const stale=await fetch(reviewBase+'/api/notepad/admission/'+firstId+'/decision',{method:'POST',headers:reviewHeaders,body:JSON.stringify({action:'approve',revision:beforeRetry.revision,reviewRound:beforeRetry.reviewRound??0})});
+ assert.equal(stale.status,400);
+ if(await ev('document.querySelector(".admission-card [data-slot=collapsible-trigger]").getAttribute("aria-expanded")')!=='true')await click('.admission-card [data-slot=collapsible-trigger]');
+ assert.equal(await ev('document.querySelector(".admission-feedback textarea").value'),'Retain this draft');
+ assert.match(await ev('document.querySelector(".admission-card-summary").textContent'),/Evaluation 2/);
+ console.log("Reevaluate: real browser, original ID/revision, previous verdict audit, stale-decision rejection, retained draft PASS");
  await click('.admission-card [data-decision-action=approve]');
  for(let i=0;i<100&&await ev('document.querySelectorAll(".admission-card").length')!==0;i++)await sleep(50);
  assert.equal(await ev('document.querySelectorAll(".admission-card").length'),0);
