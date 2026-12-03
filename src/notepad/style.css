@@ -494,6 +494,7 @@ footer { border-top: 1px solid var(--pn-line); padding-top: 11px; display: flex;
   .workspace-main { border: 1px solid var(--line); border-radius: 11px; background: var(--card); box-shadow: 0 1px 3px #0001; }
   :root[data-theme="light"] .workspace-main { box-shadow: 0 1px 4px #0000000a; }
   #notes-page .entries { position: relative; }
+  #notes-page .note-disclosure { position: static; }
   #notes-page .entries:has(.note-disclosure[open]) > :not(.notes,.empty,.pane-resizer) { max-inline-size: var(--owner-split); }
   #notes-page .entries:has(.note-disclosure[open]) .notes { max-inline-size: var(--owner-split); }
   #notes-page .note-disclosure[open] .note-expanded {
@@ -1045,3 +1046,65 @@ body[data-widget] .admission-card { min-inline-size: 0; }
 body[data-widget] .admission-card-summary { box-sizing: border-box; min-inline-size: 0; }
 body[data-widget] .admission-card-content { overflow-wrap: anywhere; }
 body[data-widget] .admission-card-content-actions { min-inline-size: 0; }
+
+/* A record owns its toolbar; CSS releases it at the record boundary. */
+.hr-sticky-actions {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 2;
+  align-self: start;
+  min-inline-size: 0;
+  background: var(--pn-surface);
+  border-block-end: 1px solid var(--pn-line);
+}
+.hr-sticky-identity {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-inline-size: 0;
+  font-size: var(--pn-type-meta);
+  color: var(--pn-text);
+}
+.hr-sticky-identity > span, .hr-sticky-record-title {
+  flex: 1;
+  min-inline-size: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.hr-sticky-identity > small { flex: none; color: var(--pn-quiet); font-family: var(--font-mono); }
+.admission-record-toolbar { display: grid; gap: 8px; padding-block: 8px 10px; }
+#admission-results, #notes-page .notes, #conversation-messages { scroll-padding-block-start: 128px; }
+#notes-page .note-record-toolbar {
+  flex: none;
+  align-self: stretch;
+  inline-size: 100%;
+  padding-block-end: 8px;
+}
+#notes-page .note-record-toolbar .note-detail-header { flex: none; }
+#notes-page .note-record-toolbar .note-actions {
+  border: 0;
+  padding-block-start: 6px;
+  justify-content: flex-start;
+}
+#notes-page .note-expanded { scroll-padding-block-start: 128px; }
+.conversation-question-toolbar {
+  padding-block: 8px 10px;
+  margin-block-end: 10px;
+  background: var(--pn-muted);
+}
+.conversation-question-toolbar .hr-sticky-identity > small { max-inline-size: 30%; overflow: hidden; text-overflow: ellipsis; }
+.inspector-record-toolbar {
+  flex: none;
+  display: grid;
+  gap: 6px;
+  padding: 8px 14px 10px;
+  border-block-end: 1px solid var(--pn-line);
+  background: var(--pn-surface);
+}
+.inspector-record-toolbar .inspector-extra-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0; }
+.inspector-record-toolbar .inspector-extra-actions button { margin: 0; }
+.inspector-record-toolbar .note-group-membership { gap: 6px; margin: 0; padding: 0; border: 0; }
+@media (max-height: 420px) {
+  .hr-sticky-actions { position: static; }
+}

@@ -44,6 +44,14 @@ function SubmissionCard({ item, state, handlers }) {
   const title = lines[0].replace(/^#{1,6}\s+/, "").trim();
   const body = (item.message?.title && item.message.title !== title ? lines : lines.slice(1)).join("\n").trim();
   const kind = kinds[item.kind || "note"] || item.kind;
+  const content = <>
+          <Identifiers item={item} />
+          <CopyControls item={item} copyText={handlers.copyText(item)} />
+          {body && <p className="admission-text">{body}</p>}
+          {item.resourceWait && <p className="admission-review-summary" role="status">{item.resourceWait.reason} Retrying automatically when resources become available.</p>}
+          {item.reviewSkipped && <p className="admission-review-summary">AI reviewer disabled — manual decision required.</p>}
+          {item.review && <Review review={item.review} failed={item.reviewFailed || Boolean(item.review.failureCode)} pending={item.state === "awaiting-human"} />}
+  </>;
   return <Card className="admission-card mb-0 border-solid" data-expansion-key={key}>
     <Collapsible open={open} onOpenChange={next => {
       setOpen(next);
@@ -62,13 +70,8 @@ function SubmissionCard({ item, state, handlers }) {
       </CollapsibleTrigger>
       <CollapsibleContent keepMounted>
         <CardContent className="admission-card-content p-0">
-          <Identifiers item={item} />
-          <CopyControls item={item} copyText={handlers.copyText(item)} />
-          {body && <p className="admission-text">{body}</p>}
-          {item.resourceWait && <p className="admission-review-summary" role="status">{item.resourceWait.reason} Retrying automatically when resources become available.</p>}
-          {item.reviewSkipped && <p className="admission-review-summary">AI reviewer disabled — manual decision required.</p>}
-          {item.review && <Review review={item.review} failed={item.reviewFailed || Boolean(item.review.failureCode)} pending={item.state === "awaiting-human"} />}
-          {item.state !== "queued" && <SubmissionActions item={item} state={state} handlers={handlers} />}
+          {item.state === "queued" ? content : <SubmissionActions item={item} state={state} handlers={handlers}
+            sticky={!widget} identity={[item.scope.split(/[/\\]/).filter(Boolean).at(-1) || item.scope, labels[item.state], item.message?.title || title].join(" · ")}>{content}</SubmissionActions>}
         </CardContent>
       </CollapsibleContent>
     </Collapsible>

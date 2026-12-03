@@ -46,7 +46,7 @@ export function Feedback({ item, state, value, setValue }) {
   </Collapsible>;
 }
 
-export function SubmissionActions({ item, state, handlers }) {
+export function SubmissionActions({ item, state, handlers, children, sticky = false, identity }) {
   const [value, setValue] = useState(state.drafts.get(item.id) || "");
   const [working, setWorking] = useState(false);
   const pending = item.state === "awaiting-human";
@@ -59,9 +59,8 @@ export function SubmissionActions({ item, state, handlers }) {
     try { await handlers.decide(item, action, value); }
     finally { setWorking(false); }
   }
-  return <div className="admission-card-content-actions">
-    {actions.some(([action]) => action === "regenerate") && <Feedback item={item} state={state} value={value} setValue={update} />}
-    <div className="admission-actions">
+  const feedback = actions.some(([action]) => action === "regenerate") && <Feedback item={item} state={state} value={value} setValue={update} />;
+  const buttons = <div className="admission-actions" role="group" aria-label={"Actions for submission " + item.id}>
       {actions.map(([action, title]) => <Button key={action} type="button" size="sm"
         variant={action === "approve" ? "default" : ["delete", "decline"].includes(action) ? "destructive" : "outline"}
         className="border-solid min-h-8" data-history-action={pending ? undefined : action}
@@ -69,6 +68,17 @@ export function SubmissionActions({ item, state, handlers }) {
         title={action === "reevaluate" ? (state.reviewerEnabled ? "Run the AI reviewer again without changing the submission" : "Enable the AI reviewer first") : undefined}
         disabled={disabled || (action === "reevaluate" && !state.reviewerEnabled) || (action === "regenerate" && (pending || item.state === "declined") && item.revision >= 4)}
         onClick={() => act(action)}>{title}</Button>)}
+    </div>;
+  if (!sticky) return <>{children}<div className="admission-card-content-actions">{feedback}{buttons}</div></>;
+  return <>
+    <div className="hr-sticky-actions admission-record-toolbar">
+      <div className="hr-sticky-identity">
+        <span title={identity}>{identity}</span>
+        <small title={item.id}>#{item.id.slice(0, 8)}</small>
+      </div>
+      {buttons}
     </div>
-  </div>;
+    {children}
+    {feedback}
+  </>;
 }

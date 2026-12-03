@@ -603,7 +603,23 @@ function createNoteCard(note, viewedScope, inInbox, inspectedId) {
   detailHeader.append(close, detailTitle);
   const firstBlock = text.firstElementChild;
   if (firstBlock?.textContent.trim() === previewTitle(note)) firstBlock.classList.add("note-detail-title");
-  expanded.append(detailHeader, body, actions);
+  if (editingNoteId === note.id) expanded.append(detailHeader, body, actions);
+  else {
+    const toolbar = document.createElement("div");
+    toolbar.className = "hr-sticky-actions note-record-toolbar";
+    detailTitle.className = "hr-sticky-record-title";
+    detailTitle.textContent = previewTitle(note);
+    detailTitle.title = viewedScope + " · " + note.id;
+    const id = document.createElement("small");
+    id.className = "note-short-id";
+    id.textContent = "#" + note.id.slice(0, 8);
+    id.title = note.id;
+    detailHeader.append(id);
+    actions.setAttribute("role", "group");
+    actions.setAttribute("aria-label", "Actions for note " + note.id);
+    toolbar.append(detailHeader, actions);
+    expanded.append(toolbar, body);
+  }
   disclosure.append(expanded);
   row.append(disclosure);
   return row;

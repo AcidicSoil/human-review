@@ -65,7 +65,17 @@ function renderAggregateInspector(record, isOpen) {
     attach.addEventListener("click", () => window.hrArtifacts.attach(record.owner, { type: record.kind === "reports" ? "report" : record.kind === "handoffs" ? "handoff" : "note", id: record.item.id }));
     actions.append(attach);
   }
-  article.append(actions);
+  actions.setAttribute("role", "group");
+  actions.setAttribute("aria-label", "Actions for record " + record.item.id);
+  const identity = aggregateElement("div", undefined, "hr-sticky-identity");
+  const label = aggregateElement("span", notebookName(record.owner) + " · " + aggregateRecordLabel(record));
+  label.title = record.owner + " · " + record.item.id;
+  const id = aggregateElement("small", "#" + record.item.id.slice(0, 8));
+  id.title = record.item.id;
+  identity.append(label, id);
+  const toolbar = aggregateElement("div", undefined, "inspector-record-toolbar");
+  toolbar.append(identity, actions);
+  header.after(toolbar);
   if (record.kind === "notes") {
     const membership = aggregateElement("div", undefined, "note-group-membership");
     const group = getGroups(record.owner).find(item => item.id === record.item.groupId);
@@ -74,7 +84,7 @@ function renderAggregateInspector(record, isOpen) {
     change.type = "button";
     change.addEventListener("click", () => handlers.group(record));
     membership.append(change);
-    article.append(membership);
+    actions.append(membership);
     const edit = aggregateElement("button", "Edit note", "status");
     edit.type = "button";
     edit.addEventListener("click", () => handlers.edit(record));
@@ -89,11 +99,12 @@ function renderAggregateInspector(record, isOpen) {
   }
   if (record.kind !== "handoffs") {
     renderAttentionControl(article, record);
-    renderAggregateNoteActions(actions, record, header);
+    renderAggregateNoteActions(actions, record, header, article);
   } else {
     const status = aggregateElement("small");
     status.setAttribute("role", "status");
-    actions.append(createCopyButton("content", record.item.notes.map(noteCopyText).join("\n\n"), status), status);
+    actions.append(createCopyButton("content", record.item.notes.map(noteCopyText).join("\n\n"), status));
+    article.append(status);
   }
   window.hrRecordControls?.sync();
 }
@@ -139,7 +150,7 @@ function aggregateLinkButton(label, owner, id) {
   return button;
 }
 
-function renderAggregateNoteActions(inspector, record, header = inspector) {
+function renderAggregateNoteActions(inspector, record, header, article) {
   const status = aggregateElement("p");
   status.setAttribute("role", "status");
   const fallback = aggregateElement("textarea");
@@ -185,7 +196,7 @@ function renderAggregateNoteActions(inspector, record, header = inspector) {
     report.addEventListener("click", () => handlers.report(record));
     inspector.append(report);
   }
-  inspector.append(status, fallback);
+  article.append(status, fallback);
 }
 
 

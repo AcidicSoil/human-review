@@ -225,7 +225,16 @@
       const actions = el("div",null,"conversation-question-actions");
       const send = el("button","Send answer","primary");send.type="submit";
       const skip = button("Skip", async () => { skip.disabled=true; if (await act({action:"skip",messageId:m.id,questionId:q.id,note:draft.note})) drafts.delete(key); else skip.disabled=false; });
-      actions.append(send,skip);fields.append(actions);
+      actions.append(send,skip);
+      actions.setAttribute("role", "group");
+      actions.setAttribute("aria-label", "Actions for question " + (index + 1) + ": " + q.prompt);
+      const toolbar = el("div", null, "hr-sticky-actions conversation-question-toolbar");
+      const identity = el("div", null, "hr-sticky-identity");
+      const title = el("span", q.prompt);
+      title.title = q.prompt;
+      identity.append(title, el("small", "#" + q.id));
+      toolbar.append(heading, identity, actions);
+      card.prepend(toolbar);
       card.onsubmit = async event => {
         event.preventDefault();
         if (!draft.choices.length && !draft.note.trim()) { $("status").textContent="Choose an option or enter an answer."; return; }
