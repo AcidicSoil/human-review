@@ -3,6 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
+import { checkLocalCapacity, isLocalReviewer } from "./resource-guard.js";
 import { normalizeReviewer, reviewerCredential, defaultReviewer } from "./config.js";
 import { withLocalRuntime, prepareModelTest, finishModelTest } from "./model-test-lifecycle.js";
 import { runSystemOne } from "./system-one.js";
@@ -55,11 +56,12 @@ async function runCodex(prompt, schema, signal, config) {
   }
 }
 
-async function runProvider(prompt, schema, signal, config, instructions = policy, custom = "", testSession) {
+async function runProvider(prompt, schema, signal, config, instructions = policy, custom = "", testSession, capacity = checkLocalCapacity) {
+  if (config.provider !== "lmstudio") await capacity(config, signal);
   if (config.provider === "system-one") return runSystemOne(prompt, config, signal, custom, { testSession });
   if (config.provider === "codex") return runCodex(instructions + "\nDATA:\n" + prompt, schema, signal, config);
   const key = reviewerCredential(config);
-  if (config.provider === "lmstudio") return runLmStudioReview(prompt, schema, signal, config, instructions, undefined, testSession);
+  if (config.provider === "lmstudio") return runLmStudioReview(prompt, schema, signal, config, instructions, undefined, testSession, capacity);
   if (config.provider === "compatible") return runCompatibleReview(prompt, schema, signal, config, key, instructions);
   const { chat } = await import("@tanstack/ai");
   const model = config.model;
@@ -95,15 +97,15 @@ async function reviewWithCleanup(config, signal, context, run) {
   });
 }
 
-export async function runReview(prompt, configuration = defaultReviewer, signal = AbortSignal.timeout(REVIEW_TIMEOUT_MS)) {
+export async function runReview(prompt, configuration = defaultReviewer, signal = AbortSignal.timeout(REVIEW_TIMEOUT_MS), { capacity = checkLocalCapacity } = {}) {
   const config = normalizeReviewer(configuration);
   const bounded = AbortSignal.any([signal, AbortSignal.timeout(REVIEW_TIMEOUT_MS)]);
   const result = await reviewWithCleanup(config, bounded, { operation: "review", diagnosticId: randomUUID() },
-    async session => validateReview(await runProvider(prompt, reviewSchema, bounded, config, policy, "", session)));
+    async session => validateReview(await runProvider(prompt, reviewSchema, bounded, config, policy, "", session, capacity)));
   return result.value;
 }
 
-export async function checkReviewerConnection(configuration, cancellation, { unloadAfterTest = true } = {}) {
+export async function checkReviewerConnection(configuration, cancellation, { unloadAfterTest = true, capacity = checkLocalCapacity } = {}) {
   if (typeof unloadAfterTest !== "boolean") throw new TypeError("Invalid unloadAfterTest");
   const config = normalizeReviewer(configuration);
   const deadline = AbortSignal.timeout(REVIEW_TIMEOUT_MS);
@@ -114,7 +116,7 @@ export async function checkReviewerConnection(configuration, cancellation, { unl
     return await withLocalRuntime(config, signal, async () => {
       const session = { unloadAfterTest };
       let result, cleanup;
-      try { result = await testReviewer(config, signal, context, session); }
+      try { result = await testReviewer(config, signal, context, session, capacity); }
       finally { cleanup = await finishModelTest(config, session, context); }
       return { ...result, cleanup };
     });
@@ -125,7 +127,7 @@ export async function checkReviewerConnection(configuration, cancellation, { unl
   }
 }
 
-async function testReviewer(config, signal, context, session) {
+async function testReviewer(config, signal, context, session, capacity) {
   const { diagnosticId } = context;
   const started = Date.now();
   let connectivity;
@@ -143,12 +145,12 @@ async function testReviewer(config, signal, context, session) {
   try {
     if (session.unloadAfterTest) await prepareModelTest(config, session, signal);
     session.started = true;
-    const result = await withReviewRetry(async () => validateReview(await runProvider(prompt, reviewSchema, signal, config, policy, "", session.unloadAfterTest ? session : undefined)), config, signal, context);
+    const result = await withReviewRetry(async () => validateReview(await runProvider(prompt, reviewSchema, signal, config, policy, "", session.unloadAfterTest ? session : undefined, capacity)), config, signal, context);
     if (connectivity.status === "not-tested") connectivity = { status: "passed", detail: "Connection verified by successful inference." };
     return { ok: true, connectivity, structuredOutput: { status: "passed", attempts: result.attempts }, durationMs: Date.now() - started, diagnosticId };
   } catch (error) {
     const failure = reviewFailure(error, signal);
-    return { ok: false, connectivity, structuredOutput: { status: "failed", code: failure.code, detail: failure.message, attempts: error.attempts }, durationMs: Date.now() - started, error: failure.message, diagnosticId };
+    return { ok: false, connectivity, structuredOutput: { status: failure.code === "RESOURCE_BUSY" ? "skipped" : "failed", code: failure.code, detail: failure.message, attempts: error.attempts }, durationMs: Date.now() - started, error: failure.message, diagnosticId };
   }
 }
 
@@ -164,12 +166,29 @@ function context(queue, item) {
     proposals: proposals.slice(0, 100), conversations: conversations.slice(-50), contextTruncated: notes.length > 100 || proposals.length > 100 || conversations.length > 50 });
 }
 
-export function createReviewer(queue, { run = runProvider } = {}) {
+export function createReviewer(queue, { run = runProvider, retryMs = 10000, capacity = checkLocalCapacity } = {}) {
   let active = false;
   let closed = false;
   let controller, activeReviewerVersion;
+  let retryTimer, waiting = null;
+  function clearWait() {
+    clearTimeout(retryTimer);
+    retryTimer = undefined;
+    waiting = null;
+  }
+  function deferForResources(item, config, failure) {
+    waiting = { submissionId: item.id, reason: failure.message, resources: failure.resources,
+      retryAt: new Date(Date.now() + retryMs).toISOString() };
+    void logReview(config, { operation: "submission-review", submissionId: item.id,
+      revision: item.revision, stage: "resource-guard", status: "waiting", code: failure.code, resources: failure.resources });
+    retryTimer = setTimeout(() => {
+      clearWait();
+      kick();
+    }, retryMs);
+    retryTimer.unref();
+  }
   async function drain() {
-    if (active || closed) return;
+    if (active || closed || waiting) return;
     active = true;
     try {
       while (!closed) {
@@ -186,7 +205,7 @@ export function createReviewer(queue, { run = runProvider } = {}) {
           const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(REVIEW_TIMEOUT_MS)]);
           const { value } = await reviewWithCleanup(config, signal,
             { operation: "submission-review", diagnosticId: randomUUID(), submissionId: item.id, revision: item.revision },
-            async session => validateReview(await run(JSON.stringify(data), reviewSchema, signal, config, instructions, custom, session)));
+            async session => validateReview(await run(JSON.stringify(data), reviewSchema, signal, config, instructions, custom, session, capacity)));
           if (data.contextTruncated && value.checks.unique !== "fail") {
             value.checks.unique = "unknown";
             if (value.verdict === "approve") { value.verdict = "uncertain"; value.confidence = 0; }
@@ -196,23 +215,33 @@ export function createReviewer(queue, { run = runProvider } = {}) {
           if (closed) break;
           if (queue.settings.reviewerVersion !== reviewerVersion || queue.settings.policyVersion !== policyVersion) continue;
           const failure = reviewFailure(error);
+          if (failure.code === "RESOURCE_BUSY" && isLocalReviewer(config)) {
+            deferForResources(item, config, failure);
+            break;
+          }
           queue.recordReview(item.id, item.revision, { verdict: "uncertain", confidence: 0,
             summary: failure.message + " No automatic decision was made.", failureCode: failure.code });
         }
       }
     } finally { active = false; }
   }
+  function kick() {
+    if (closed) return;
+    if (activeReviewerVersion !== queue.settings.reviewerVersion) {
+      controller?.abort();
+      clearWait();
+    }
+    if (!queue.settings.reviewerEnabled) {
+      controller?.abort();
+      clearWait();
+      for (const item of queue.list()) if (item.state === "queued") queue.deferReview(item.id, item.revision);
+    }
+    void drain().catch(error => console.error("Admission review failed:", error.message));
+  }
   return {
-    kick() {
-      if (closed) return;
-      if (active && activeReviewerVersion !== queue.settings.reviewerVersion) controller?.abort();
-      if (!queue.settings.reviewerEnabled) {
-        controller?.abort();
-        for (const item of queue.list()) if (item.state === "queued") queue.deferReview(item.id, item.revision);
-      }
-      void drain().catch(error => console.error("Admission review failed:", error.message));
-    },
-    busy: () => active,
-    close() { closed = true; controller?.abort(); },
+    kick,
+    resourceWait: () => waiting,
+    busy: () => active || Boolean(waiting),
+    close() { closed = true; clearWait(); controller?.abort(); },
   };
 }

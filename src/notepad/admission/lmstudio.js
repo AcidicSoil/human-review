@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { LMStudioClient } from "@lmstudio/sdk";
+import { checkLocalCapacity, ResourceBusyError } from "./resource-guard.js";
 import { ReviewerError } from "./diagnostics.js";
 
 export function createLmStudioClient(config) {
@@ -7,6 +8,20 @@ export function createLmStudioClient(config) {
     baseUrl: config.baseUrl,
     ...(process.env.HUMAN_REVIEW_LMSTUDIO_API_TOKEN ? { apiToken: process.env.HUMAN_REVIEW_LMSTUDIO_API_TOKEN } : {}),
   });
+}
+
+// SDK 2.1.0 retains cancellation listeners after load/model operations settle.
+// Never let a review's later deadline send cancellation on a completed channel.
+async function withOperationSignal(signal, operation) {
+  signal.throwIfAborted();
+  const controller = new AbortController();
+  const abort = () => controller.abort(signal.reason);
+  signal.addEventListener("abort", abort, { once: true });
+  try {
+    return await operation(controller.signal);
+  } finally {
+    signal.removeEventListener("abort", abort);
+  }
 }
 
 async function withClient(config, signal, operation, create) {
@@ -41,7 +56,25 @@ export async function probeLmStudio(config, signal) {
   return { status: "passed", detail: "Native LM Studio SDK connected; configured model found." };
 }
 
-async function testModel(client, config, signal, session) {
+async function checkModelCapacity(client, config, signal, checkCapacity) {
+  // Estimate the same default load configuration used below. SDK estimates can be low-confidence.
+  if (typeof client.llm.estimateResourcesUsage !== "function") {
+    await checkCapacity(config, signal);
+    return;
+  }
+  const estimate = await client.llm.estimateResourcesUsage(config.model, {});
+  signal.throwIfAborted();
+  if (!estimate.passesGuardrails) throw new ResourceBusyError("LM Studio memory guardrail rejects this model load.");
+  const memory = estimate.memory;
+  if (!Number.isFinite(memory?.totalVramBytes) || !Number.isFinite(memory?.totalBytes))
+    throw new ResourceBusyError("LM Studio model memory estimate unavailable.");
+  await checkCapacity(config, signal, {
+    vramMiB: Math.ceil(memory.totalVramBytes / 1048576),
+    ramMiB: Math.ceil(Math.max(0, memory.totalBytes - memory.totalVramBytes) / 1048576),
+  });
+}
+
+async function testModel(client, config, signal, session, checkCapacity) {
   const loaded = await client.llm.listLoaded();
   if (!session.lmstudioIdentifier && !session.lmstudioPreserved) {
     const existing = loaded.find(model => model.identifier === config.model || model.modelKey === config.model);
@@ -56,7 +89,9 @@ async function testModel(client, config, signal, session) {
   }
   signal.throwIfAborted();
   const existing = loaded.find(model => model.identifier === session.lmstudioIdentifier);
-  return existing || client.llm.load(config.model, { identifier: session.lmstudioIdentifier, signal, ttl: 60, verbose: false });
+  if (existing) return existing;
+  await checkModelCapacity(client, config, signal, checkCapacity);
+  return withOperationSignal(signal, operationSignal => client.llm.load(config.model, { identifier: session.lmstudioIdentifier, signal: operationSignal, ttl: 60, verbose: false }));
 }
 
 export async function cleanupLmStudioTest(config, session, signal, create = createLmStudioClient) {
@@ -72,13 +107,23 @@ export async function cleanupLmStudioTest(config, session, signal, create = crea
   }, create);
 }
 
-export function runLmStudioReview(prompt, schema, signal, config, instructions, create = createLmStudioClient, testSession) {
+export function runLmStudioReview(prompt, schema, signal, config, instructions, create = createLmStudioClient, testSession, checkCapacity = checkLocalCapacity) {
   return withClient(config, signal, async client => {
-    const model = testSession ? await testModel(client, config, signal, testSession) : await client.llm.model(config.model, { signal });
+    let model;
+    if (testSession) model = await testModel(client, config, signal, testSession, checkCapacity);
+    else {
+      const loaded = await client.llm.listLoaded();
+      model = loaded.find(item => item.identifier === config.model || item.modelKey === config.model);
+      if (!model) {
+        await checkModelCapacity(client, config, signal, checkCapacity);
+        model = await withOperationSignal(signal, operationSignal => client.llm.model(config.model, { signal: operationSignal }));
+      }
+    }
+    await checkCapacity(config, signal);
     signal.throwIfAborted();
-    const result = await model.respond([{ role: "system", content: instructions }, { role: "user", content: prompt }], {
-      structured: { type: "json", jsonSchema: schema }, maxTokens: 8192, signal,
-    });
+    const result = await withOperationSignal(signal, operationSignal => model.respond([{ role: "system", content: instructions }, { role: "user", content: prompt }], {
+      structured: { type: "json", jsonSchema: schema }, maxTokens: 8192, signal: operationSignal,
+    }));
     signal.throwIfAborted();
     if (["maxPredictedTokensReached", "contextLengthReached"].includes(result.stats.stopReason)) throw new ReviewerError("INCOMPLETE_JSON");
     if (!["eosFound", "stopStringFound"].includes(result.stats.stopReason)) throw new ReviewerError("INVALID_OUTPUT");

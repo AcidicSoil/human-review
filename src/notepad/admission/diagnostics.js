@@ -1,5 +1,6 @@
 import fs from "node:fs/promises";
 import path from "node:path";
+import { ResourceBusyError } from "./resource-guard.js";
 import { stateDir } from "../../paths.js";
 
 export const REVIEW_TIMEOUT_MS = 120000;
@@ -33,9 +34,11 @@ export function httpFailure(status) {
 
 export function reviewFailure(error, signal) {
   if (signal?.aborted || ["AbortError", "TimeoutError"].includes(error?.name)) return new ReviewerError("TIMEOUT");
-  if (error instanceof ReviewerError) return error;
-  if (Number.isInteger(error?.status)) return httpFailure(error.status);
+  if (error instanceof ReviewerError || error instanceof ResourceBusyError) return error;
   const message = String(error?.message || "");
+  if (/out of (?:gpu |video |device |system )?memory|insufficient (?:gpu |video |device |system )?memory|cuda.*(?:allocation|alloc).*fail|(?:failed|unable) to allocate (?:gpu |device |cuda )?memory|memory (?:limit|guardrail)/i.test(message))
+    return new ResourceBusyError("Provider reported insufficient memory; waiting for resources.");
+  if (Number.isInteger(error?.status)) return httpFailure(error.status);
   if (/credential|api key/i.test(message)) return new ReviewerError("CREDENTIAL");
   if (/finalization produced no result|empty (response|output)|no (result|content)/i.test(message)) return new ReviewerError("EMPTY_OUTPUT");
   if (/JSON|parse|truncat/i.test(message)) return new ReviewerError("INCOMPLETE_JSON");
@@ -73,7 +76,7 @@ export async function withReviewRetry(operation, config, signal, context) {
       return { value, attempts: attempt };
     } catch (error) {
       const failure = reviewFailure(error, signal);
-      await logReview(config, { ...context, stage: "structured-output", attempt, status: "failed", code: failure.code, httpStatus: failure.status, durationMs: Date.now() - started });
+      await logReview(config, { ...context, stage: "structured-output", attempt, status: failure.code === "RESOURCE_BUSY" ? "waiting" : "failed", code: failure.code, resources: failure.resources, httpStatus: failure.status, durationMs: Date.now() - started });
       failure.attempts = attempt;
       if (attempt === 2 || signal.aborted || !retryable.has(failure.code)) throw failure;
     }

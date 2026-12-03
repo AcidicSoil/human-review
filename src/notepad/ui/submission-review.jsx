@@ -53,7 +53,7 @@ function SubmissionCard({ item, state, handlers }) {
         <span className="admission-card-header">
           <span className="admission-meta">
             <strong className="admission-project" title={item.scope}>{item.scope.split(/[\\/]/).filter(Boolean).at(-1) || item.scope}</strong>
-            <Badge variant={variants[item.state] || "outline"} className="admission-state border-solid" data-state={item.state}>{labels[item.state] || item.state.replaceAll("-", " ")}</Badge>
+            <Badge variant={item.resourceWait ? "amber" : variants[item.state] || "outline"} className="admission-state border-solid" data-state={item.state}>{item.resourceWait ? "Waiting for resources" : labels[item.state] || item.state.replaceAll("-", " ")}</Badge>
           </span>
           <span className="admission-title">{item.message?.title || title}</span>
           <small className="admission-kind">{kind} · Revision {item.revision}</small>
@@ -65,6 +65,7 @@ function SubmissionCard({ item, state, handlers }) {
           <Identifiers item={item} />
           <CopyControls item={item} copyText={handlers.copyText(item)} />
           {body && <p className="admission-text">{body}</p>}
+          {item.resourceWait && <p className="admission-review-summary" role="status">{item.resourceWait.reason} Retrying automatically when resources become available.</p>}
           {item.reviewSkipped && <p className="admission-review-summary">AI reviewer disabled — manual decision required.</p>}
           {item.review && <Review review={item.review} failed={item.reviewFailed || Boolean(item.review.failureCode)} pending={item.state === "awaiting-human"} />}
           {item.state !== "queued" && <SubmissionActions item={item} state={state} handlers={handlers} />}

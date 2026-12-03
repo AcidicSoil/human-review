@@ -234,7 +234,7 @@ export function createNotepadRoute({ token, viewToken, reviewRunner }) {
     if (route === "/api/notepad/admission" && req.method === "GET") {
       kickReview();
       const gate = admission();
-      json(res, 200, { submissions: gate.historyList(), settings: gate.settings });
+      json(res, 200, { submissions: gate.historyList(), settings: gate.settings, resourceWait: reviewer.resourceWait() });
       return true;
     }
     if (route === "/api/notepad/admission/settings" && req.method === "PATCH") {

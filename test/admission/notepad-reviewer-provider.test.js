@@ -9,7 +9,13 @@ process.env.HUMAN_REVIEW_STATE_DIR = state;
 process.on("exit", () => fs.rmSync(state, { recursive: true, force: true }));
 const { NotepadStore } = await import("../../src/notepad/store.js");
 const { AdmissionQueue } = await import("../../src/notepad/admission/queue.js");
-const { runReview, checkReviewerConnection } = await import("../../src/notepad/admission/reviewer.js");
+const actualReviewer = await import("../../src/notepad/admission/reviewer.js");
+const { checkLocalCapacity: checkCapacity } = await import("../../src/notepad/admission/resource-guard.js");
+const capacity = (config, signal, estimate) => checkCapacity(config, signal, estimate, async () => ({
+  availableRamMiB: 16384, gpu: { totalMiB: 16384, usedMiB: 1024, freeMiB: 15360 },
+}));
+const runReview = (prompt, config, signal) => actualReviewer.runReview(prompt, config, signal, { capacity });
+const checkReviewerConnection = (config, signal, options) => actualReviewer.checkReviewerConnection(config, signal, { ...options, capacity });
 const verdict = { verdict: "uncertain", confidence: 0.6, summary: "Needs evidence", checks: { intent: "unknown", unfinished: "pass", actionable: "pass", unique: "unknown" } };
 
 test("reviewer configuration persists, validates and resets automatic decisions on change", () => {
@@ -223,7 +229,7 @@ test("LM Studio configuration normalizes native websocket endpoints without alte
   assert.throws(()=>queue.configure({reviewer:{...reviewer,baseUrl:"ws://127.0.0.1:1234/private"}}),/path/i);
 });
 
-test("native LM Studio reviewer passes original schema and signal; excludes reasoning from result", async () => {
+test("native LM Studio reviewer passes original schema and operation signal; excludes reasoning from result", async () => {
   const { runLmStudioReview, listLmStudioModels } = await import("../../src/notepad/admission/lmstudio.js");
   const schema=JSON.parse(fs.readFileSync(new URL("../../src/notepad/admission/agent/verdict.schema.json",import.meta.url),"utf8"));
   const signal=new AbortController().signal;
@@ -231,9 +237,9 @@ test("native LM Studio reviewer passes original schema and signal; excludes reas
   let disposed=0,seen;
   const create=()=>({
     system:{listDownloadedModels:async()=>[{modelKey:"test-model"}]},
-    llm:{listLoaded:async()=>[{identifier:"loaded-alias",modelKey:"test-model"}],model:async(model,opts)=>{
+    llm:{listLoaded:async()=>disposed ? [] : [{identifier:"loaded-alias",modelKey:"test-model"}],model:async(model,opts)=>{
       assert.equal(model,"test-model");
-      assert.equal(opts.signal,signal);
+      assert.equal(opts.signal.aborted,false);
       return {respond:async(chat,opts)=>{
         seen={chat,opts};
         return {nonReasoningContent:JSON.stringify(verdict),content:"<think>secret</think>"+JSON.stringify(verdict),stats:{stopReason:"eosFound"}};
@@ -242,9 +248,9 @@ test("native LM Studio reviewer passes original schema and signal; excludes reas
     async [Symbol.asyncDispose](){disposed++;}
   });
   assert.deepEqual(await listLmStudioModels(config,signal,create),["loaded-alias","test-model"]);
-  assert.deepEqual(await runLmStudioReview("synthetic",schema,signal,config,"policy",create),verdict);
+  assert.deepEqual(await runLmStudioReview("synthetic",schema,signal,config,"policy",create,undefined,async()=>{}),verdict);
   assert.deepEqual(seen.opts.structured,{type:"json",jsonSchema:schema});
-  assert.equal(seen.opts.signal,signal);
+  assert.equal(seen.opts.signal.aborted,false);
   assert.deepEqual(seen.chat,[{role:"system",content:"policy"},{role:"user",content:"synthetic"}]);
   assert.equal(disposed,2);
 });
@@ -252,8 +258,8 @@ test("native LM Studio reviewer passes original schema and signal; excludes reas
 test("native SDK rejects truncated responses and cancels in-flight inventory", async () => {
   const { runLmStudioReview, listLmStudioModels } = await import("../../src/notepad/admission/lmstudio.js");
   const config={provider:"lmstudio",model:"test-model",baseUrl:"ws://127.0.0.1:1234"};
-  const create=()=>({llm:{model:async()=>({respond:async()=>({nonReasoningContent:"{}",stats:{stopReason:"maxPredictedTokensReached"}})})},async [Symbol.asyncDispose](){}});
-  await assert.rejects(runLmStudioReview("synthetic",{},new AbortController().signal,config,"policy",create),{code:"INCOMPLETE_JSON"});
+  const create=()=>({llm:{listLoaded:async()=>[],model:async()=>({respond:async()=>({nonReasoningContent:"{}",stats:{stopReason:"maxPredictedTokensReached"}})})},async [Symbol.asyncDispose](){}});
+  await assert.rejects(runLmStudioReview("synthetic",{},new AbortController().signal,config,"policy",create,undefined,async()=>{}),{code:"INCOMPLETE_JSON"});
   const controller=new AbortController();
   let disposed=false;
   const hanging=()=>({system:{listDownloadedModels:()=>new Promise(()=>{})},llm:{listLoaded:()=>new Promise(()=>{})},async [Symbol.asyncDispose](){disposed=true;}});
@@ -329,7 +335,7 @@ test("Ollama connection tests unload a cold model even when structured output fa
     const queue=new AdmissionQueue(new NotepadStore());
     queue.configure({reviewer:config,reviewerEnabled:true,automatic:false,unloadAfterTest:false});
     const item=queue.submit("/ordinary-cleanup", {text:"Actual queued review cleanup"});
-    const reviewer=createReviewer(queue);
+    const reviewer=createReviewer(queue,{capacity});
     reviewer.kick();
     try {
       for(let i=0;i<200&&reviewer.busy();i++)await new Promise(resolve=>setTimeout(resolve,10));
@@ -358,13 +364,13 @@ test("LM Studio test owns a distinct cold instance and preserves preloaded insta
     unload:async id=>{loaded.delete(id);}
   },async [Symbol.asyncDispose](){}});
   const session={};
-  await runLmStudioReview("synthetic",{},AbortSignal.timeout(1000),config,"policy",create,session);
+  await runLmStudioReview("synthetic",{},AbortSignal.timeout(1000),config,"policy",create,session,async()=>{});
   assert.equal(loaded.size,1);
   assert.equal((await cleanupLmStudioTest(config,session,AbortSignal.timeout(1000),create)).status,"unloaded");
   assert.equal(loaded.size,0);
   loaded.set("existing",{identifier:"existing",modelKey:"test-model",respond});
   const warm={};
-  await runLmStudioReview("synthetic",{},AbortSignal.timeout(1000),config,"policy",create,warm);
+  await runLmStudioReview("synthetic",{},AbortSignal.timeout(1000),config,"policy",create,warm,async()=>{});
   assert.equal((await cleanupLmStudioTest(config,warm,AbortSignal.timeout(1000),create)).status,"preserved");
   assert.deepEqual([...loaded.keys()],["existing"]);
 });
@@ -475,4 +481,106 @@ test("a failed review retries automatically on a provider switch and remains man
   assert.equal(recovered.revision, submission.revision);
   assert.deepEqual(calls, ["codex:failing", "codex:failing", "openai:replacement"]);
   assert.deepEqual((await call("GET", "/api/notepad?scope=retry-http")).notes, []);
+});
+
+
+test("completed LM Studio operations never receive a later review deadline", async () => {
+  const { runLmStudioReview } = await import("../../src/notepad/admission/lmstudio.js");
+  const controller = new AbortController();
+  const config = {provider:"lmstudio",model:"test-model",baseUrl:"ws://127.0.0.1:1234"};
+  const signals = [];
+  let lateCancels = 0;
+  const observe = signal => {
+    signals.push(signal);
+    signal.addEventListener("abort", () => lateCancels++, {once:true});
+  };
+  const create = () => ({
+    llm: {
+      listLoaded: async () => [],
+      load: async (_key, {signal}) => {
+        observe(signal);
+        return {respond: async (_chat, {signal}) => {
+          observe(signal);
+          return {nonReasoningContent: JSON.stringify(verdict), stats:{stopReason:"eosFound"}};
+        }};
+      },
+    },
+    async [Symbol.asyncDispose]() {},
+  });
+  assert.deepEqual(await runLmStudioReview("synthetic", {}, controller.signal, config, "policy", create, {},async()=>{}), verdict);
+  controller.abort(new DOMException("Deadline expired","TimeoutError"));
+  assert.equal(lateCancels, 0, "SDK cancellation handlers must not run after completion/disposal");
+  assert.equal(signals.length, 2);
+  assert.ok(signals.every(signal => !signal.aborted));
+});
+
+test("LM Studio forwards cancellation only to the active operation", async () => {
+  const { runLmStudioReview } = await import("../../src/notepad/admission/lmstudio.js");
+  const controller = new AbortController();
+  const config = {provider:"lmstudio",model:"test-model",baseUrl:"ws://127.0.0.1:1234"};
+  let loadSignal, respondSignal, disposed = false, ready;
+  const started = new Promise(resolve => { ready = resolve; });
+  const create = () => ({
+    llm: {
+      listLoaded: async () => [],
+      load: async (_key, {signal}) => {
+        loadSignal = signal;
+        return {respond: (_chat, {signal}) => {
+          respondSignal = signal;
+          ready();
+          return new Promise((_, reject) => signal.addEventListener("abort", () => reject(signal.reason), {once:true}));
+        }};
+      },
+    },
+    async [Symbol.asyncDispose]() {disposed = true;},
+  });
+  const pending = runLmStudioReview("synthetic", {}, controller.signal, config, "policy", create, {},async()=>{});
+  await started;
+  controller.abort();
+  await assert.rejects(pending, {name:"AbortError"});
+  assert.equal(loadSignal.aborted,false,"completed load must not receive active prediction cancellation");
+  assert.equal(respondSignal.aborted,true);
+  assert.equal(disposed,true);
+});
+
+test("resource guard uses global GPU consumption, estimated allocation and physical free memory", async () => {
+  const { checkLocalCapacity } = await import("../../src/notepad/admission/resource-guard.js");
+  const base = { availableRamMiB: 16384, gpu: { totalMiB: 16384, usedMiB: 10000, freeMiB: 6000 } };
+  const config = {provider:"lmstudio",baseUrl:"ws://127.0.0.1:1234",model:"test"};
+  const estimate = { vramMiB: 3500, ramMiB: 1000 };
+  const probe = async () => base;
+  await checkLocalCapacity(config, new AbortController().signal, estimate, probe);
+  base.gpu.usedMiB = 12000;
+  await assert.rejects(checkLocalCapacity(config, new AbortController().signal, estimate, probe), {code:"RESOURCE_BUSY"});
+  base.gpu.usedMiB = 10000;
+  base.gpu.freeMiB = 2000;
+  await assert.rejects(checkLocalCapacity(config, new AbortController().signal, estimate, probe), {code:"RESOURCE_BUSY"});
+  base.gpu.freeMiB = 6000;
+  base.availableRamMiB = 1000;
+  await assert.rejects(checkLocalCapacity(config, new AbortController().signal, estimate, probe), {code:"RESOURCE_BUSY"});
+  await checkLocalCapacity({...config,baseUrl:"wss://remote.example"}, new AbortController().signal, estimate, async()=>assert.fail("Remote provider must not probe local hardware"));
+});
+
+test("resource pressure keeps submission queued and retries automatically without a failed verdict", async t => {
+  const { createReviewer } = await import("../../src/notepad/admission/reviewer.js");
+  const { ResourceBusyError } = await import("../../src/notepad/admission/resource-guard.js");
+  const queue = new AdmissionQueue(new NotepadStore());
+  queue.configure({ reviewer: {provider:"lmstudio",model:"test",baseUrl:"ws://127.0.0.1:1234"} });
+  const item = queue.submit("/resource-test", {text:"Synthetic resource waiting fixture"});
+  let attempts = 0;
+  const reviewer = createReviewer(queue, { retryMs: 20, run: async () => {
+    if (++attempts === 1) throw new ResourceBusyError("GPU capacity unavailable");
+    return verdict;
+  }});
+  t.after(()=>reviewer.close());
+  reviewer.kick();
+  for(let i=0;i<50 && !reviewer.resourceWait();i++) await new Promise(resolve=>setTimeout(resolve,2));
+  assert.equal(queue.items[item.id].state,"queued");
+  assert.equal(queue.items[item.id].review ?? null,null);
+  assert.equal(reviewer.resourceWait().submissionId,item.id);
+  for(let i=0;i<100 && queue.items[item.id].state==="queued";i++) await new Promise(resolve=>setTimeout(resolve,5));
+  assert.equal(queue.items[item.id].state,"awaiting-human");
+  assert.equal(queue.items[item.id].review.verdict,"uncertain");
+  assert.equal(attempts,2);
+  assert.equal(reviewer.resourceWait(),null);
 });

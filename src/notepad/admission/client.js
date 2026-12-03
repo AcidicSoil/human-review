@@ -12,7 +12,7 @@
   function groupLabel(item) {
     switch (group?.value) {
       case "project": return item.scope;
-      case "status": return ({ "awaiting-human": "Needs decision", queued: "Reviewing", revising: "Revision requested", published: "Approved", declined: "Declined" })[item.state] || item.state;
+      case "status": return item.resourceWait ? "Waiting for resources" : ({ "awaiting-human": "Needs decision", queued: "Reviewing", revising: "Revision requested", published: "Approved", declined: "Declined" })[item.state] || item.state;
       case "kind": return ({ note: "Note", edit: "Edit", report: "Issue report", message: "Agent message" })[item.kind || "note"] || item.kind;
       default: return "";
     }
@@ -240,6 +240,11 @@
       item.id, item.noteId, item.sourceId, item.handoffId, item.scope, item.text,
       item.message?.threadId, item.message?.requestId, item.message?.title,
     ].join(" ").toLowerCase().includes(query));
+    for (let index = 0; index < matches.length; index++) {
+      const item = matches[index];
+      if (item.state === "queued" && snapshot.resourceWait?.submissionId === item.id)
+        matches[index] = { ...item, resourceWait: snapshot.resourceWait };
+    }
     matches.sort(compareSubmissions);
     const current = pageItems(matches);
     const nextSignature = JSON.stringify([group?.value, current]);
