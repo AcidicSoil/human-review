@@ -487,7 +487,7 @@
       if (reviewerTesting || !reviewerForm.reportValidity()) return;
       reviewerTesting = true;
       testButton.disabled = true;
-      result.textContent = "Checking endpoint and structured output with synthetic data (up to 120 seconds)…";
+      result.textContent = "Checking endpoint and structured output with synthetic data (up to 120 seconds, plus model cleanup)…";
       try {
         const response = await request(endpoint + "/reviewer/test", "POST", reviewerValues());
         if (response.connectivity && response.structuredOutput) {
@@ -498,6 +498,7 @@
             "Structured output: " + output.status + (output.detail ? " — " + output.detail : ""),
             output.attempts ? output.attempts + (output.attempts === 1 ? " attempt" : " attempts") : "",
             Number.isFinite(response.durationMs) ? "Elapsed: " + (response.durationMs / 1000).toFixed(1) + " seconds" : "",
+            response.cleanup ? "Model cleanup: " + response.cleanup.status + (response.cleanup.detail ? " — " + response.cleanup.detail : "") : "",
             response.diagnosticId ? "Diagnostic ID: " + response.diagnosticId : "",
           ].filter(Boolean).join("\n");
         } else result.textContent = response.ok ? "Connection and structured output verified." : response.error;

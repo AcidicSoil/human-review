@@ -103,3 +103,29 @@ test("local runtime sends one typed request to the selected downloaded model", a
   await assert.rejects(runSystemOne(JSON.stringify(submitted), config, signal, "", { discover: async () => [{ ...profile, endpoint: "https://api.typesafe.ai" }] }), /loopback/i);
   await assert.rejects(runSystemOne(JSON.stringify(submitted), config, signal, "", { discover: async () => [{ ...profile, modelPresent: false }] }), /downloaded/i);
 });
+
+test("System One test tracks only a server it launched, and releases it after inference failure", async t => {
+  const { cleanupSystemOneTest }=await import("../src/notepad/admission/local-system-one.js");
+  let healthy=false, stopped=0;
+  const server=http.createServer((req,res)=>{
+    res.setHeader("content-type","application/json");
+    if(req.url==="/health"){res.statusCode=healthy?200:503;return res.end(JSON.stringify({status:healthy?"ok":"loading"}));}
+    if(req.url==="/v1/models")return res.end(JSON.stringify({data:[{id:"test.gguf"}]}));
+    res.statusCode=500;res.end("{}");
+  });
+  await new Promise(resolve=>server.listen(0,"127.0.0.1",resolve));
+  t.after(()=>{server.closeAllConnections();server.close();});
+  const profile={name:"test",runtime:"native",endpoint:"http://127.0.0.1:"+server.address().port,model:"test.gguf",autoStart:true};
+  const session={};
+  const runtime={discover:async()=>[profile],launch:async()=>{healthy=true;return {stop:async()=>{healthy=false;stopped++;}};},testSession:session};
+  await assert.rejects(runSystemOne("synthetic",{model:"test"},AbortSignal.timeout(3000),"",runtime),/500/);
+  assert.equal((await cleanupSystemOneTest(session)).status,"unloaded");
+  assert.equal(healthy,false);
+  assert.equal(stopped,1);
+  healthy=true;
+  const warm={};
+  await assert.rejects(runSystemOne("synthetic",{model:"test"},AbortSignal.timeout(3000),"",{...runtime,testSession:warm}),/500/);
+  assert.equal((await cleanupSystemOneTest(warm)).status,"preserved");
+  assert.equal(healthy,true);
+  assert.equal(stopped,1);
+});

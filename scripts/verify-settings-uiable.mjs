@@ -1,4 +1,5 @@
 import {spawn} from 'node:child_process';
+import http from 'node:http';
 import {mkdtemp,readFile,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
@@ -9,6 +10,18 @@ const temp=await mkdtemp(join(tmpdir(),'hr-workspace-browser-'));
 process.env.HUMAN_REVIEW_STATE_DIR=join(temp,'state');
 const {start}=await import(root+'/src/server.js');
 
+let testModelLoaded=false;
+const provider=http.createServer(async(req,res)=>{
+ res.setHeader('content-type','application/json');
+ if(req.url==='/api/tags')return res.end(JSON.stringify({models:[{name:'test-model:latest'}]}));
+ if(req.url==='/api/ps')return res.end(JSON.stringify({models:testModelLoaded?[{name:'test-model:latest'}]:[]}));
+ let raw='';for await(const chunk of req)raw+=chunk;
+ const body=JSON.parse(raw);
+ if(req.url==='/api/generate'){assert.equal(body.keep_alive,0);testModelLoaded=false;return res.end(JSON.stringify({done:true,done_reason:'unload'}));}
+ assert.equal(req.url,'/api/chat');assert.equal(body.keep_alive,0);testModelLoaded=true;
+ res.end(JSON.stringify({model:'test-model:latest',message:{role:'assistant',content:JSON.stringify({verdict:'uncertain',confidence:0,summary:'Synthetic check',checks:{intent:'unknown',unfinished:'unknown',actionable:'unknown',unique:'unknown'}})},done:true,done_reason:'stop',prompt_eval_count:1,eval_count:1}));
+});
+await new Promise(resolve=>provider.listen(0,'127.0.0.1',resolve));
 let app=await start(0,{reviewRunner:async()=>({verdict:"uncertain",confidence:0.6,summary:"Check intent",checks:{intent:"unknown",unfinished:"pass",actionable:"pass",unique:"pass"}})});
 const chrome=spawn(process.env.CHROME_BIN || '/usr/bin/google-chrome',['--headless','--disable-gpu','--no-first-run','--no-default-browser-check','--remote-debugging-port=0','--user-data-dir='+join(temp,'chrome'),'--window-size=1920,1080','about:blank'],{stdio:'ignore'});
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));let ws;
@@ -42,6 +55,16 @@ try{
  assert.equal(await ev('document.querySelector("[data-pref=showDate]").checked'),false);
  assert.equal(await ev('document.querySelector('+JSON.stringify(toggle)+').getAttribute("aria-checked")'),'false');
  await click('#settings-notepad [data-hr-field=provider] [data-slot=select-trigger]');
+ await click('[role=option][data-value=ollama]');
+ await ev('(()=>{const f=document.getElementById("reviewer-settings");f.elements.baseUrl.value='+JSON.stringify('http://127.0.0.1:'+provider.address().port)+';f.elements.baseUrl.dispatchEvent(new Event("change",{bubbles:true}));})()');
+ await click('#reviewer-model-ui [role=combobox]');
+ await c('Input.insertText',{text:'test-model'});
+ await click('#reviewer-test');
+ for(let i=0;i<100;i++){if(await ev('document.getElementById("reviewer-settings-status").textContent.includes("Model cleanup: unloaded")'))break;await sleep(50)}
+ assert.match(await ev('document.getElementById("reviewer-settings-status").textContent'),/Model cleanup: unloaded/);
+ assert.equal(testModelLoaded,false);
+ for(let i=0;i<100;i++){if(await ev('document.querySelector("#reviewer-model-input").getAttribute("aria-expanded")==="false"'))break;await sleep(50)}
+ await click('#settings-notepad [data-hr-field=provider] [data-slot=select-trigger]');
  await sleep(150);
  await click('[role=option][data-value=compatible]');
  assert.equal(await ev('document.querySelector("#reviewer-settings [name=provider]").value'),'compatible');
@@ -66,5 +89,5 @@ try{
  for(let i=0;i<100;i++){if(await ev('document.querySelector("#settings-admission [data-hr-field=automatic] [role=switch]").disabled'))break;await sleep(50)}
  assert.equal(await ev('document.querySelector("#settings-admission [data-hr-field=automatic] [role=switch]").disabled'),true);
  assert.equal(errors.filter(error=>error.exceptionDetails).length,0);
- console.log('1920x1080 UIAble settings: theme, preferences, provider, custom model, disable and persistence PASS');
-}finally{ws?.close();chrome.kill();app.dispose();app.server.close();await rm(temp,{recursive:true,force:true}).catch(()=>{})}
+ console.log('1920x1080 UIAble settings: theme, preferences, provider, custom model, connection cleanup, disable and persistence PASS');
+}finally{ws?.close();chrome.kill();provider.closeAllConnections();provider.close();app.dispose();app.server.close();await rm(temp,{recursive:true,force:true}).catch(()=>{})}

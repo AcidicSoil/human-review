@@ -28,7 +28,29 @@ async function launchLocalProfile(name) {
     child.once("error", reject);
     child.once("spawn", resolve);
   });
+  const exited = new Promise(resolve => {
+    child.once("exit", resolve);
+    child.once("error", resolve);
+  });
   child.unref();
+  return { async stop(signal) {
+    if (child.exitCode !== null || child.signalCode !== null) return;
+    // The detached process group belongs to this invocation, not an existing server.
+    if (process.platform === "win32") child.kill("SIGTERM");
+    else {
+      try { process.kill(-child.pid, "SIGTERM"); }
+      catch (error) { if (error.code !== "ESRCH") throw error; }
+    }
+    child.ref();
+    let abort;
+    try {
+      await Promise.race([exited, new Promise((_, reject) => {
+        abort = () => reject(signal.reason);
+        signal.addEventListener("abort", abort, { once: true });
+        if (signal.aborted) abort();
+      })]);
+    } finally { signal.removeEventListener("abort", abort); child.unref(); }
+  } };
 }
 
 async function ready(endpoint, signal) {
@@ -41,19 +63,21 @@ async function ready(endpoint, signal) {
 }
 
 export async function requestLocalSystemOne(profileName, state, questions, signal, {
-  discover = discoverLocalProfiles, launch = launchLocalProfile,
+  discover = discoverLocalProfiles, launch = launchLocalProfile, testSession,
 } = {}) {
   const profile = (await discover(signal)).find(item => item.name === profileName);
   if (!profile) throw new Error("Unknown local System One profile");
   if (profile.modelPresent === false) throw new Error("Local System One model is not downloaded");
   const endpoint = localEndpoint(profile.endpoint);
+  if (testSession) testSession.systemOneEndpoint = endpoint;
   if (!await ready(endpoint, signal)) {
     signal.throwIfAborted();
     if (!profile.autoStart || !["native", "managed"].includes(profile.runtime))
       throw new Error("Local System One backend is not running");
-    await launch(profileName);
+    const owned = await launch(profileName);
+    if (testSession && owned) (testSession.systemOneOwned ||= []).push(owned);
     while (!await ready(endpoint, signal)) await sleep(400, undefined, { signal });
-  }
+  } else if (testSession && !testSession.systemOneOwned?.length) testSession.systemOnePreserved = true;
   const catalog = await fetch(endpoint + "/v1/models", { signal, redirect: "error" });
   if (!catalog.ok) throw new Error("Local System One model discovery failed (" + catalog.status + ")");
   const data = (await catalog.json()).data;
@@ -70,4 +94,16 @@ export async function requestLocalSystemOne(profileName, state, questions, signa
   const result = await response.json();
   if (result.model !== model) throw new Error("Local System One response model mismatch");
   return result;
+}
+
+export async function cleanupSystemOneTest(session, signal = AbortSignal.timeout(15000)) {
+  if (!session.systemOneOwned?.length) return session.systemOnePreserved
+    ? { status: "preserved", detail: "System One server was already running before the test." }
+    : { status: "not-loaded", detail: "No test-owned System One process was started." };
+  await Promise.all(session.systemOneOwned.map(owned => owned.stop(signal)));
+  if (session.systemOneEndpoint && await ready(session.systemOneEndpoint, signal)) {
+    return { status: "preserved", detail: "Test-owned process stopped; another server remains available." };
+  }
+  signal.throwIfAborted();
+  return { status: "unloaded", detail: "Test-owned System One process stopped." };
 }

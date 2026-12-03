@@ -262,3 +262,118 @@ test("native SDK rejects truncated responses and cancels in-flight inventory", a
   await assert.rejects(pending,{name:"AbortError"});
   assert.equal(disposed,true);
 });
+
+test("Ollama connection tests unload a cold model even when structured output fails; warm models are retained", async t => {
+  let loaded = false, invalid = false, unloads = 0;
+  const server = http.createServer(async (req, res) => {
+    res.setHeader("content-type", "application/json");
+    if (req.url === "/api/tags") return res.end(JSON.stringify({models:[{name:"test:latest"}]}));
+    if (req.url === "/api/ps") return res.end(JSON.stringify({models:loaded?[{name:"test:latest",model:"test:latest"}]:[]}));
+    let raw = "";
+    for await (const chunk of req) raw += chunk;
+    const body = JSON.parse(raw);
+    if (req.url === "/api/generate") {
+      assert.equal(body.keep_alive,0);
+      assert.equal(body.model,"test:latest");
+      loaded=false; unloads++;
+      return res.end(JSON.stringify({done:true,done_reason:"unload"}));
+    }
+    assert.equal(req.url,"/api/chat");
+    loaded=true;
+    res.end(JSON.stringify({model:"test:latest",message:{role:"assistant",content:invalid?"":JSON.stringify(verdict)},done:true,done_reason:"stop",prompt_eval_count:1,eval_count:1}));
+  });
+  await new Promise(resolve=>server.listen(0,"127.0.0.1",resolve));
+  t.after(()=>{server.closeAllConnections();server.close();});
+  const config={provider:"ollama",model:"test",baseUrl:"http://127.0.0.1:"+server.address().port};
+  const cold=await checkReviewerConnection(config);
+  assert.equal(cold.ok,true);
+  assert.equal(cold.cleanup.status,"unloaded");
+  assert.equal(loaded,false);
+  assert.equal(unloads,1);
+  invalid=true;
+  const failed=await checkReviewerConnection(config);
+  assert.equal(failed.ok,false);
+  assert.equal(failed.cleanup.status,"unloaded");
+  assert.equal(loaded,false);
+  assert.equal(unloads,2);
+  invalid=false;loaded=true;
+  const warm=await checkReviewerConnection(config);
+  assert.equal(warm.ok,true);
+  assert.equal(warm.cleanup.status,"preserved");
+  assert.equal(loaded,true);
+  assert.equal(unloads,2);
+});
+
+test("LM Studio test owns a distinct cold instance and preserves preloaded instances", async () => {
+  const { runLmStudioReview, cleanupLmStudioTest }=await import("../src/notepad/admission/lmstudio.js");
+  const loaded=new Map();
+  const config={provider:"lmstudio",model:"test-model",baseUrl:"ws://127.0.0.1:1234"};
+  const respond=async()=>({nonReasoningContent:JSON.stringify(verdict),stats:{stopReason:"eosFound"}});
+  const create=()=>({llm:{
+    listLoaded:async()=>[...loaded.values()],
+    model:async()=>({respond}),
+    load:async(key,opts)=>{const instance={identifier:opts.identifier,modelKey:key,respond};loaded.set(opts.identifier,instance);return instance;},
+    unload:async id=>{loaded.delete(id);}
+  },async [Symbol.asyncDispose](){}});
+  const session={};
+  await runLmStudioReview("synthetic",{},AbortSignal.timeout(1000),config,"policy",create,session);
+  assert.equal(loaded.size,1);
+  assert.equal((await cleanupLmStudioTest(config,session,AbortSignal.timeout(1000),create)).status,"unloaded");
+  assert.equal(loaded.size,0);
+  loaded.set("existing",{identifier:"existing",modelKey:"test-model",respond});
+  const warm={};
+  await runLmStudioReview("synthetic",{},AbortSignal.timeout(1000),config,"policy",create,warm);
+  assert.equal((await cleanupLmStudioTest(config,warm,AbortSignal.timeout(1000),create)).status,"preserved");
+  assert.deepEqual([...loaded.keys()],["existing"]);
+});
+
+test("Ollama abort still attempts cleanup with a fresh deadline", async t => {
+  const controller = new AbortController();
+  let loaded = false;
+  const server = http.createServer(async (req, res) => {
+    res.setHeader("content-type", "application/json");
+    if (req.url === "/api/tags") return res.end(JSON.stringify({ models: [{ name: "test:latest" }] }));
+    if (req.url === "/api/ps") return res.end(JSON.stringify({ models: loaded ? [{ name: "test:latest" }] : [] }));
+    let raw = "";
+    for await (const chunk of req) raw += chunk;
+    const body = JSON.parse(raw);
+    if (req.url === "/api/generate") {
+      assert.equal(body.keep_alive, 0);
+      loaded = false;
+      return res.end(JSON.stringify({ done: true, done_reason: "unload" }));
+    }
+    loaded = true;
+    assert.equal(body.keep_alive, 0);
+    controller.abort();
+    res.end(JSON.stringify({ model: "test:latest", message: { role: "assistant", content: JSON.stringify(verdict) }, done: true, done_reason: "stop" }));
+  });
+  await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => { server.closeAllConnections(); server.close(); });
+  const result = await checkReviewerConnection({ provider: "ollama", model: "test", baseUrl: "http://127.0.0.1:" + server.address().port }, controller.signal);
+  assert.equal(result.ok, false);
+  assert.equal(result.structuredOutput.code, "TIMEOUT");
+  assert.equal(result.cleanup.status, "unloaded");
+  assert.equal(loaded, false);
+});
+
+test("local runtime does not interleave a review with test cleanup or strand the queue after cancellation", async () => {
+  const { withLocalRuntime } = await import("../src/notepad/admission/model-test-lifecycle.js");
+  const config = { provider: "ollama" };
+  let release, entered;
+  const hold = new Promise(resolve => { release = resolve; });
+  const began = new Promise(resolve => { entered = resolve; });
+  const order = [];
+  const first = withLocalRuntime(config, AbortSignal.timeout(2000), async () => {
+    order.push("test"); entered(); await hold; order.push("cleanup");
+  });
+  await began;
+  const controller = new AbortController();
+  const cancelled = withLocalRuntime(config, controller.signal, () => { order.push("unexpected"); });
+  const next = withLocalRuntime(config, AbortSignal.timeout(2000), () => { order.push("review"); });
+  controller.abort();
+  await assert.rejects(cancelled, { name: "AbortError" });
+  assert.deepEqual(order, ["test"]);
+  release();
+  await Promise.all([first, next]);
+  assert.deepEqual(order, ["test", "cleanup", "review"]);
+});

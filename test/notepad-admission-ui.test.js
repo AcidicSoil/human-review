@@ -400,6 +400,7 @@ test("reviewer test displays endpoint success separately from incomplete model o
   assert.match(status,/Structured output: failed/i);
   assert.match(status,/no final answer/i);
   assert.match(status,/2 attempts/);
+  assert.match(status,/Model cleanup: not-applicable/);
   assert.match(status,/Diagnostic ID:/);
 });
 

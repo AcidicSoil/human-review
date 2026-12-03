@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { LMStudioClient } from "@lmstudio/sdk";
 import { ReviewerError } from "./diagnostics.js";
 
@@ -40,9 +41,40 @@ export async function probeLmStudio(config, signal) {
   return { status: "passed", detail: "Native LM Studio SDK connected; configured model found." };
 }
 
-export function runLmStudioReview(prompt, schema, signal, config, instructions, create = createLmStudioClient) {
+async function testModel(client, config, signal, session) {
+  const loaded = await client.llm.listLoaded();
+  if (!session.lmstudioIdentifier && !session.lmstudioPreserved) {
+    const existing = loaded.find(model => model.identifier === config.model || model.modelKey === config.model);
+    if (existing) session.lmstudioPreserved = existing.identifier;
+    else session.lmstudioIdentifier = "human-review-test-" + randomUUID();
+  }
+  if (session.lmstudioPreserved) {
+    const existing = loaded.find(model => model.identifier === session.lmstudioPreserved);
+    if (existing) return existing;
+    delete session.lmstudioPreserved;
+    session.lmstudioIdentifier = "human-review-test-" + randomUUID();
+  }
+  signal.throwIfAborted();
+  const existing = loaded.find(model => model.identifier === session.lmstudioIdentifier);
+  return existing || client.llm.load(config.model, { identifier: session.lmstudioIdentifier, signal, ttl: 60, verbose: false });
+}
+
+export async function cleanupLmStudioTest(config, session, signal, create = createLmStudioClient) {
+  if (session.lmstudioPreserved) return { status: "preserved", detail: "Model was already loaded before the test." };
+  if (!session.lmstudioIdentifier) return { status: "not-loaded", detail: "No test instance was created." };
   return withClient(config, signal, async client => {
-    const model = await client.llm.model(config.model, { signal });
+    const identifier = session.lmstudioIdentifier;
+    const loaded = await client.llm.listLoaded();
+    if (!loaded.some(model => model.identifier === identifier)) return { status: "not-loaded", detail: "Test instance is no longer loaded." };
+    await client.llm.unload(identifier);
+    if ((await client.llm.listLoaded()).some(model => model.identifier === identifier)) throw new Error("Model unload not verified");
+    return { status: "unloaded", detail: "Dedicated test instance unloaded and verified." };
+  }, create);
+}
+
+export function runLmStudioReview(prompt, schema, signal, config, instructions, create = createLmStudioClient, testSession) {
+  return withClient(config, signal, async client => {
+    const model = testSession ? await testModel(client, config, signal, testSession) : await client.llm.model(config.model, { signal });
     signal.throwIfAborted();
     const result = await model.respond([{ role: "system", content: instructions }, { role: "user", content: prompt }], {
       structured: { type: "json", jsonSchema: schema }, maxTokens: 8192, signal,
