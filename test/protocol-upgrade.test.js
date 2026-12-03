@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { stopOwnedTestServer } from "../scripts/test-support/owned-server.mjs";
 import { SERVER_PROTOCOL } from "../src/paths.js";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -39,9 +40,9 @@ async function awaitRecord(file, predicate) {
   throw new Error("Updated server record never arrived");
 }
 
-function cli(cwd, env) {
+function cli(cwd, env, signal) {
   return new Promise((resolve,reject)=>{
-    const child=spawn(process.execPath,["src/cli.js","notes","list"],{cwd,env});
+    const child=spawn(process.execPath,["src/cli.js","notes","list"],{cwd,env,signal,timeout:15000});
     let stdout="",stderr="";
     child.stdout.on("data",chunk=>stdout+=chunk);
     child.stderr.on("data",chunk=>stderr+=chunk);
@@ -59,13 +60,12 @@ test("the new CLI replaces a verified older protocol server without lock deadloc
   let replacement;
   t.after(async()=>{
     if(outdated.exitCode===null && outdated.signalCode===null) outdated.kill("SIGTERM");
-    if(replacement?.pid) try { process.kill(replacement.pid,"SIGTERM"); } catch {}
-    await new Promise(resolve=>setTimeout(resolve,200));
+    await stopOwnedTestServer(stateDir);
     fs.rmSync(directory,{recursive:true,force:true});
   });
   const previous=await awaitRecord(record,value=>value.protocol===32);
   assert.equal(previous.pid,outdated.pid);
-  const result=await cli(root,env);
+  const result=await cli(root,env,t.signal);
   assert.equal(result.code,0,result.stderr);
   assert.deepEqual(JSON.parse(result.stdout),[]);
   replacement=await awaitRecord(record,value=>value.protocol===SERVER_PROTOCOL);
@@ -99,12 +99,11 @@ test("two CLIs replacing an older server converge on one replacement", async t =
   let replacement;
   t.after(async()=>{
     if(outdated.exitCode===null && outdated.signalCode===null) outdated.kill("SIGTERM");
-    if(replacement?.pid) try {process.kill(replacement.pid,"SIGTERM");}catch{}
-    await new Promise(resolve=>setTimeout(resolve,200));
+    await stopOwnedTestServer(stateDir);
     fs.rmSync(directory,{recursive:true,force:true});
   });
   await awaitRecord(record,value=>value.protocol===32);
-  const results=await Promise.all([cli(root,env),cli(root,env)]);
+  const results=await Promise.all([cli(root,env,t.signal),cli(root,env,t.signal)]);
   for(const result of results){
     assert.equal(result.code,0,result.stderr);
     assert.deepEqual(JSON.parse(result.stdout),[]);

@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { stopOwnedTestServer } from "../scripts/test-support/owned-server.mjs";
 const temp = fs.mkdtempSync(path.join(os.tmpdir(), "hr-conversations-"));
 process.env.HUMAN_REVIEW_STATE_DIR = temp;
 process.on("exit", () => fs.rmSync(temp, { recursive: true, force: true }));
@@ -64,7 +65,7 @@ test("HTTP/CLI thread admission, scoped attachments and live handoff", async t =
   const { promisify } = await import("node:util");
   const exec = promisify(execFile);
   const server = await start(0, { reviewRunner: async () => ({ ...review, checks: { intent:"unknown", unfinished:"pass", actionable:"pass", unique:"pass" } }) });
-  t.after(() => server.dispose());
+  t.after(async () => { server.dispose(); await stopOwnedTestServer(temp); });
   const owner = path.join(temp, "http-project");
   fs.mkdirSync(owner);
   const base = "http://127.0.0.1:" + server.port;
@@ -82,7 +83,7 @@ test("HTTP/CLI thread admission, scoped attachments and live handoff", async t =
   const invalid = await call("POST","/api/notepad/conversations?scope=/other",message,false);
   assert.equal(invalid.status,400);
   const payload=path.join(owner,"message.json");fs.writeFileSync(payload,JSON.stringify(message));
-  const submitted=JSON.parse((await exec("node",["src/cli.js","notes","message",payload,"--scope",owner])).stdout);
+  const submitted=JSON.parse((await exec(process.execPath,["src/cli.js","notes","message",payload,"--scope",owner],{signal:t.signal,timeout:15000})).stdout);
   assert.deepEqual((await call("GET","/api/notepad/conversations"+query)).body.threads,[]);
   const endpoint="/api/notepad/admission/"+submitted.id+"/decision";
   for(let i=0;i<50;i++){
@@ -92,7 +93,7 @@ test("HTTP/CLI thread admission, scoped attachments and live handoff", async t =
   }
   assert.equal((await call("POST",endpoint,{revision:1,action:"approve"},false)).status,403);
   assert.equal((await call("POST",endpoint,{revision:1,action:"approve"})).status,200);
-  const thread=JSON.parse((await exec("node",["src/cli.js","notes","conversations","--scope",owner])).stdout)[0];
+  const thread=JSON.parse((await exec(process.execPath,["src/cli.js","notes","conversations","--scope",owner],{signal:t.signal,timeout:15000})).stdout)[0];
   assert.equal(thread.artifacts[0].name,"prototype.md");
   assert.equal((await call("GET","/api/notepad/artifacts/"+artifact.id)).body.artifact.id,artifact.id);
   const action={action:"answer",operationId:"http-answer",messageId:submitted.id,questionId:"reader",choices:["feed"]};

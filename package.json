@@ -33,7 +33,7 @@
     "sync:plugin-skill": "node scripts/sync-plugin-skill.mjs",
     "prepack": "npm run build:plate-review && npm run build:notepad-ui && npm run sync:plugin-skill",
     "postpack": "node -e \"for(const file of ['src/plate-review/client.bundle.js','src/notepad/model-picker.bundle.js','src/notepad/uiable.bundle.css'])require('node:fs').rmSync(file,{force:true})\"",
-    "test": "node --test --test-force-exit --test-timeout=60000",
+    "test": "node --test --test-concurrency=2 --test-force-exit --test-timeout=60000",
     "start": "node src/cli.js",
     "lint": "oxlint scripts src test",
     "build": "pnpm run build:plate-review && pnpm run build:notepad-ui && pnpm run sync:plugin-skill",
