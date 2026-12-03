@@ -77,6 +77,7 @@
       const message=node("p",error.message);
       const retry=button("Retry",()=>void refresh());
       $("results").replaceChildren(message,retry);
+      window.hrRecordControls?.syncPage("artifacts-page");
     } finally {
       if(serial===state.serial){$("more").disabled=false;$("more").hidden=!state.cursor;}
     }
@@ -148,6 +149,7 @@
       }));
       result.append(empty);
     }
+    window.hrRecordControls?.syncPage("artifacts-page");
     result.scrollTop=scroll;
     moreObserver?.disconnect();
     if(typeof IntersectionObserver!=="undefined"&&state.cursor){
@@ -215,6 +217,7 @@
     $("pin-detail").textContent=row.pinned?"Unpin":"Pin";$("archive-detail").textContent=row.archived?"Restore":"Archive";
     $("download").hidden=!row.hasFile;$("native").hidden=!row.canReview;
     comments(row);
+    window.hrRecordControls?.syncPage("artifact-detail");
   }
   async function openArtifact(row) {
     const serial=++state.viewSerial;
@@ -235,6 +238,7 @@
       }));
       $("position").textContent=(index+1)+" of "+state.siblings.length+" · "+row.name;
       $("prev").disabled=index<=0;$("next").disabled=index>=state.siblings.length-1;
+      window.hrRecordControls?.syncPage("artifact-detail");
     } catch(error) {if(serial===state.viewSerial)$("detail-status").textContent=error.message;}
   }
   function full(value) {
@@ -279,6 +283,7 @@
     select.value=owner||state.scopes?.[0]||owners[0]||"";select.disabled=!!source;
     $("register-path").value="";$("register-source").textContent=source?"Attached to "+source.type+" "+source.id:"Project artifact";
     $("register-status").textContent="";showDialog($("register"));
+    window.hrRecordControls?.syncPage("artifact-register-form");
   }
   async function register(event) {
     event.preventDefault();

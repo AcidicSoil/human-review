@@ -70,6 +70,7 @@
     const rows = threads.filter(t => (!$("project").value || t.scope === $("project").value) && (!$("agent").value || t.agent === $("agent").value) &&
       (!q || [t.id,t.title,t.agent,t.scope,...t.messages.flatMap(m=>[m.id,m.message.requestId,m.message.text,...m.message.questions.map(question=>question.id)]),...t.openQuestions.map(q=>q.prompt)].join(" ").toLowerCase().includes(q)));
     renderAgentShortcuts();
+    window.hrSettingsControls?.sync();
     const signature = JSON.stringify([selected, q, rows.map(t => [t.id,t.group,t.updatedAt,t.unread,t.openQuestions,t.title,t.agent,t.scope])]);
     if (signature === listSignature) return;
     listSignature = signature;
@@ -116,6 +117,7 @@
       list.append(details);
     }
     if (!rows.length) list.append(el("p", "No matching conversations.", "empty"));
+    window.hrRecordControls?.syncPage("conversations-page");
   }
   function renderAgentShortcuts() {
     const panel = $("agents"), list = $("agent-shortcuts");
@@ -294,6 +296,7 @@
       row.append(button((i+1)+". "+q.prompt,()=>jump(q.messageId,q.questionId),"conversation-jump"),button("Re-ask in a new message",async()=>{await act({action:"reask",messageId:q.messageId,questionId:q.questionId});$("open-questions").open=false;},"conversation-replacement"));
       questions.append(row);
     });
+    window.hrRecordControls?.syncPage("conversations-page");
   }
   function selectThread(id) {
     if (selected!==id) {

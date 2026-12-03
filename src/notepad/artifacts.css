@@ -133,3 +133,14 @@
 .artifact-tile-meta { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; min-inline-size: 0; }
 .artifact-tile-meta small { min-inline-size: 0; }
 .artifact-tile-meta .note-short-id { flex: none; }
+
+/* Artifact controls share registry styles without changing the native preview dialog. */
+#artifact-filter-panel[hidden] { display: none; }
+#artifact-filter-panel [data-hr-control] { min-width: 220px; }
+#artifact-filter-panel .hr-settings-select { flex: 1; }
+#artifact-filter-panel .hr-record-checkbox { margin-inline-end: 6px; }
+#artifact-results .artifact-tile[data-hr-record-ui] { margin: 0; border: 1px solid var(--border); padding: 4px; background: var(--card); }
+#artifact-results.list .artifact-tile[data-hr-record-ui] { border-radius: 0; padding: 0; border-width: 0 0 1px; }
+#artifact-register-form label { display: grid; gap: 6px; margin-block: 12px; }
+#artifact-register-owner { min-width: 0; width: 100%; box-sizing: border-box; }
+#artifact-detail [data-hr-record-ui="button"]:focus-visible, #artifacts-page [data-hr-record-ui="button"]:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }

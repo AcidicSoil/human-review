@@ -1025,3 +1025,18 @@ body[data-widget] {
 #workspace-scopes .workspace-scope-check input { accent-color: var(--primary); }
 .pane-resizer { border-radius: 2px; }
 .pane-resizer::after { border-radius: 2px; }
+
+/* Shared UIAble controls retain conversation disclosure and native answer semantics. */
+.conversation-filters > .hr-record-search { grid-column: 1/-1; max-inline-size: none; }
+.conversation-filters > [data-hr-control] { min-width: 0; }
+.conversation-filters .hr-settings-select { flex: 1; max-width: none; }
+.conversation-filters input { width: 100%; box-sizing: border-box; }
+@container (min-width: 660px) {
+  .conversation-filters > .hr-record-search { grid-column: auto; }
+}
+.conversation-question[data-hr-record-ui], .conversation-option[data-hr-record-ui], .conversation-human-message[data-hr-record-ui] { border: 1px solid var(--border); }
+.conversation-option[data-hr-record-ui]:has(input:checked) { border-color: var(--primary); }
+.conversation-row[data-hr-record-ui] { display: grid; justify-content: stretch; }
+.conversation-attachment[data-hr-record-ui] { display: grid; justify-content: stretch; }
+.conversation-image-preview[data-hr-record-ui] { display: block; padding: 0; }
+.conversation-choice input:focus-visible { outline: 2px solid var(--ring); outline-offset: 3px; }
