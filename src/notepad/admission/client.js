@@ -1,4 +1,6 @@
 (() => {
+  const showDialog = dialog => window.hrDialogs?.open(dialog) ?? dialog.showModal();
+  const closeDialog = dialog => window.hrDialogs?.close(dialog) ?? dialog.close();
   const doc = document;
   const list = doc.getElementById("admission-list");
   const count = doc.getElementById("admission-count");
@@ -108,11 +110,11 @@
     doc.getElementById("admission-history-status").textContent = "";
     doc.getElementById("admission-history-confirm").textContent = ({ delete: note ? "Delete note and history" : "Delete history", regenerate: "Regenerate", reopen: "Reopen", restore: "Restore history", "cancel-revision": "Cancel revision" })[action];
     doc.getElementById("admission-history-confirm").className = action === "delete" ? "status delete confirm" : "primary";
-    historyDialog.showModal();
+    showDialog(historyDialog);
   }
   doc.getElementById("admission-history-cancel")?.addEventListener("click", () => {
     historyIntent = null;
-    historyDialog.close();
+    closeDialog(historyDialog);
   });
   doc.getElementById("admission-history-form")?.addEventListener("submit", async event => {
     event.preventDefault();
@@ -126,7 +128,7 @@
       drafts.delete(intent.id);
       openFeedback.delete(intent.id);
       historyIntent = null;
-      historyDialog.close();
+      closeDialog(historyDialog);
       signature = null;
       await refresh();
     } catch (error) {

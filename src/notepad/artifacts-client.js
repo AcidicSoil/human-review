@@ -1,4 +1,6 @@
 (() => {
+  const showDialog = dialog => window.hrDialogs?.open(dialog) ?? dialog.showModal();
+  const closeDialog = dialog => window.hrDialogs?.close(dialog) ?? dialog.close();
   const $ = id => document.getElementById("artifact-" + id);
   const api = "/api/notepad/artifacts";
   const state = { tab:"All", query:"", scopes:null, archived:false, rows:[], owners:[], cursor:null, selected:null, siblings:[], serial:0, viewSerial:0 };
@@ -276,7 +278,7 @@
     select.replaceChildren(...owners.map(value=>new Option(ownerName(value),value)));
     select.value=owner||state.scopes?.[0]||owners[0]||"";select.disabled=!!source;
     $("register-path").value="";$("register-source").textContent=source?"Attached to "+source.type+" "+source.id:"Project artifact";
-    $("register-status").textContent="";$("register").showModal();
+    $("register-status").textContent="";showDialog($("register"));
   }
   async function register(event) {
     event.preventDefault();
@@ -284,7 +286,7 @@
     const submit=event.target.querySelector("[type=submit]");submit.disabled=true;
     try {
       await hooks.request("POST",api,{owner,file,...(registrationSource?{source:registrationSource}:{})});
-      $("register").close();hooks.navigate("artifacts");
+      closeDialog($("register"));hooks.navigate("artifacts");
     }catch(error){$("register-status").textContent=error.message;}
     finally{submit.disabled=false;}
   }
@@ -312,7 +314,7 @@
     $("comment-form").onsubmit=e=>{e.preventDefault();const text=$("comment").value.trim();if(text)void patch({comment:text});};
     $("download").onclick=download;$("native").onclick=native;
     $("add").onclick=()=>attach(state.scopes?.[0]||hooks.scope());
-    $("register-cancel").onclick=()=>$("register").close();$("register-form").onsubmit=register;
+    $("register-cancel").onclick=()=>closeDialog($("register"));$("register-form").onsubmit=register;
   }
   window.hrArtifacts={init,setScopes,attach,owners:()=>state.owners,
     async openById(id) {

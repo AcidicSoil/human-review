@@ -751,3 +751,5 @@ MIT
 ### Notepad component stack
 
 Use Tailwind CSS v4 and UIAble (https://uiable.com/components) for new or migrated Notepad UI components. Registry components live in `src/components/ui`; preserve upstream implementation and document local adaptations. `src/notepad/uiable.css` maps utility tokens to the existing review theme and intentionally omits Preflight. Existing vanilla JS and CSS remain supported; mount React only where needed. Run `pnpm run build:notepad-ui` to produce the packaged JS/CSS assets. To verify real model selection, run `node scripts/verify-model-picker.mjs` with LM Studio running locally and `qwen3.5-4b-mtp` installed.
+
+The staged workspace migration is tracked in [the UIAble migration plan](docs/plans/2026-12-02-uiable-migration.md). Browser regressions: `node scripts/verify-settings-uiable.mjs`, `node scripts/verify-history-uiable.mjs`, and `node scripts/verify-workspace-capture.mjs`. The Settings and dialog adapters preserve native values and form handlers until each feature owns its React state.

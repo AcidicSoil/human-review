@@ -2,7 +2,7 @@ import { build } from "esbuild";
 import { execFileSync } from "node:child_process";
 
 await build({
-  entryPoints: ["src/notepad/model-picker.jsx"],
+  entryPoints: ["src/notepad/ui/model-picker.jsx"],
   outfile: "src/notepad/model-picker.bundle.js",
   alias: { "@": "./src" },
   bundle: true, format: "iife", platform: "browser", jsx: "automatic", minify: true,

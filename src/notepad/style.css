@@ -965,3 +965,10 @@ body[data-widget] {
 .hr-settings-popup [data-slot="select-item"] span { white-space: normal; overflow-wrap: anywhere; }
 #settings-page [data-slot="input"], #settings-page [data-slot="textarea"] { background: var(--pn-surface); color: var(--pn-text); }
 #settings-page [data-slot="button"]:not([data-slot="input-group-button"]) { font-size: 13px; }
+
+[data-hr-dialog-source] { display: none !important; }
+.hr-dialog-content { inline-size: min(500px, 90vw); max-inline-size: none; max-block-size: 85dvh; overflow: auto; overscroll-behavior: contain; z-index: 80; }
+[data-slot="dialog-overlay"], [data-slot="alert-dialog-overlay"] { z-index: 79; }
+.hr-dialog-content form { min-inline-size: 0; }
+.hr-dialog-content textarea { max-inline-size: 100%; }
+.hr-dialog-content .capture { border: 0; box-shadow: none; }

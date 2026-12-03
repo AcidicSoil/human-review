@@ -4,8 +4,7 @@
 @import "tailwindcss/utilities.css" layer(utilities) source(none);
 @import "tw-animate-css";
 @source "../components/ui";
-@source "./model-picker.jsx";
-@source "./settings-controls.jsx";
+@source "./ui";
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 @theme inline {
   --color-background: var(--background);

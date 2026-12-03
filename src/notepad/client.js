@@ -1,3 +1,5 @@
+const showDialog = dialog => window.hrDialogs?.open(dialog) ?? dialog.showModal();
+const closeDialog = dialog => window.hrDialogs?.close(dialog) ?? dialog.close();
 let scope = new URL(location.href).searchParams.get("scope") || "";
 const token = document.body.dataset.token;
 const decisionToken = document.body.dataset.decisionToken;
@@ -1120,10 +1122,10 @@ reportForm.addEventListener("submit", async event => {
 
 newNoteButton.addEventListener("click", () => {
   document.getElementById("capture-message").textContent = "";
-  captureDialog.showModal();
+  showDialog(captureDialog);
   input.focus();
 });
-document.getElementById("capture-cancel").addEventListener("click", () => captureDialog.close());
+document.getElementById("capture-cancel").addEventListener("click", () => closeDialog(captureDialog));
 noteQuery.addEventListener("input", render);
 document.getElementById("notes-search-reset").addEventListener("click", () => { noteQuery.value = ""; render(); noteQuery.focus(); });
 noteSelectFiltered.addEventListener("change", () => {
@@ -1147,7 +1149,7 @@ form.addEventListener("submit", async (event) => {
     input.value = "";
     noteQuery.value = "";
     filter = "pending";
-    if (captureDialog.open) captureDialog.close();
+    if (captureDialog.open) closeDialog(captureDialog);
     render();
     message.textContent = "Saved";
     newNoteButton.focus();
@@ -2484,7 +2486,7 @@ function openAggregateBatch(mode, singleRecord = null) {
     aggregateElement("li", owner + " · " + records.length)));
   document.getElementById("workspace-batch-message").textContent = "";
   document.getElementById("workspace-batch-confirm").textContent = mode === "send" ? "Send snapshots" : "Move here";
-  document.getElementById("workspace-batch-dialog").showModal();
+  showDialog(document.getElementById("workspace-batch-dialog"));
 }
 
 async function applyAggregateBatch(event) {
@@ -2529,7 +2531,7 @@ async function applyAggregateBatch(event) {
   workspaceBatch = null;
   workspaceBusy = false;
   confirm.disabled = cancel.disabled = false;
-  document.getElementById("workspace-batch-dialog").close();
+  closeDialog(document.getElementById("workspace-batch-dialog"));
   await refreshAggregate();
   document.getElementById("workspace-read-status").textContent = completed + " owner batches completed." +
     (failures.length ? " Failed: " + failures.join("; ") : "") +
@@ -2565,7 +2567,7 @@ for (const mode of ["move", "move-all", "send"]) {
 document.getElementById("workspace-batch-form").addEventListener("submit", applyAggregateBatch);
 document.getElementById("workspace-batch-cancel").addEventListener("click", () => {
   workspaceBatch = null;
-  document.getElementById("workspace-batch-dialog").close();
+  closeDialog(document.getElementById("workspace-batch-dialog"));
 });
 document.getElementById("workspace-batch-dialog").addEventListener("cancel", event => {
   if (workspaceBusy) event.preventDefault();
@@ -2651,7 +2653,7 @@ function openWorkspaceNote(record = null) {
   workspaceNoteOwner.disabled = !!record;
   restoreWorkspaceDraft();
   syncCaptureGroup();
-  workspaceNoteDialog.showModal();
+  showDialog(workspaceNoteDialog);
   (record ? workspaceNoteText : workspaceNoteOwner).focus();
 }
 
@@ -2687,7 +2689,7 @@ async function saveWorkspaceNote(event) {
     workspaceInspected = aggregateKey({ owner, kind: "notes", item: result.note });
     workspaceInspectorOpen = true;
     if (owner === workspaceNewOwner && workspaceSelectedScopes) workspaceSelectedScopes.add(owner);
-    workspaceNoteDialog.close();
+    closeDialog(workspaceNoteDialog);
     await refreshAggregate();
     document.getElementById("workspace-read-status").textContent = workspaceReadFailed
       ? "Note saved. Refresh failed; reload the workspace to see it."
@@ -2710,7 +2712,7 @@ workspaceNoteText.addEventListener("input", () => {
   persistWorkspaceDraft(workspaceNoteText.value);
 });
 workspaceNoteForm.addEventListener("submit", saveWorkspaceNote);
-workspaceNoteClose.addEventListener("click", () => workspaceNoteDialog.close());
+workspaceNoteClose.addEventListener("click", () => closeDialog(workspaceNoteDialog));
 workspaceNoteDiscard.addEventListener("click", () => {
   if (!workspaceNoteOwner.value || !window.confirm("Discard this unsaved draft?")) return;
   persistWorkspaceDraft(null);
@@ -2737,9 +2739,9 @@ function openProjectDelete(project, local = false) {
   document.getElementById("workspace-project-delete-summary").textContent =
     project.scope + " · " + expected.notes + " notes · " + expected.reports + " reports · " + expected.handoffs + " handoffs.";
   document.getElementById("workspace-project-delete-message").textContent = "";
-  projectDeleteDialog.showModal();
+  showDialog(projectDeleteDialog);
 }
-projectDeleteCancel.addEventListener("click", () => { projectDeleteSnapshot = null; projectDeleteDialog.close(); });
+projectDeleteCancel.addEventListener("click", () => { projectDeleteSnapshot = null; closeDialog(projectDeleteDialog); });
 projectDeleteDialog.addEventListener("cancel", event => {
   if (projectDeleteConfirm.disabled) event.preventDefault();
   else projectDeleteSnapshot = null;
@@ -2771,7 +2773,7 @@ document.getElementById("workspace-project-delete-form").addEventListener("submi
     workspaceInspected = null;
     workspaceInspectorOpen = false;
     projectDeleteSnapshot = null;
-    projectDeleteDialog.close();
+    closeDialog(projectDeleteDialog);
     if (!local || workspaceLoaded) await refreshAggregate();
     document.getElementById("workspace-read-status").textContent = "Notebook deleted";
     void refresh();
@@ -2802,9 +2804,9 @@ function openWorkspaceDelete(record, local = false) {
 
   document.getElementById("workspace-delete-summary").textContent = record.owner + " · " + record.item.id + " · " + aggregateRecordLabel(record);
   document.getElementById("workspace-delete-message").textContent = "";
-  workspaceDeleteDialog.showModal();
+  showDialog(workspaceDeleteDialog);
 }
-workspaceDeleteCancel.addEventListener("click", () => { workspaceDeleting = null; workspaceDeleteDialog.close(); });
+workspaceDeleteCancel.addEventListener("click", () => { workspaceDeleting = null; closeDialog(workspaceDeleteDialog); });
 workspaceDeleteDialog.addEventListener("cancel", event => {
   if (workspaceDeleteConfirm.disabled) event.preventDefault();
   else workspaceDeleting = null;
@@ -2824,7 +2826,7 @@ document.getElementById("workspace-delete-form").addEventListener("submit", asyn
     }
     workspaceSelection.delete(aggregateKey(record));
     workspaceDeleting = null;
-    workspaceDeleteDialog.close();
+    closeDialog(workspaceDeleteDialog);
     if (!local || workspaceLoaded) await refreshAggregate();
     document.getElementById("workspace-read-status").textContent = "Record deleted in " + record.owner;
     if (local) message.textContent = record.kind === "reports" ? "Report deleted" : "Note deleted";
@@ -2846,10 +2848,10 @@ function openWorkspaceReport(record) {
   document.getElementById("workspace-report-message").textContent = "";
   document.getElementById("workspace-report-projects").replaceChildren(...workspaceProjects
     .filter(project => project.scope !== record.owner).map(project => new Option(project.scope, project.scope)));
-  workspaceReportDialog.showModal();
+  showDialog(workspaceReportDialog);
 }
 
-document.getElementById("workspace-report-cancel").addEventListener("click", () => workspaceReportDialog.close());
+document.getElementById("workspace-report-cancel").addEventListener("click", () => closeDialog(workspaceReportDialog));
 workspaceReportDialog.addEventListener("cancel", event => {
   if (document.getElementById("workspace-report-save").disabled) event.preventDefault();
 });
@@ -2864,7 +2866,7 @@ workspaceReportForm.addEventListener("submit", async event => {
   submit.disabled = cancel.disabled = true;
   try {
     await request("POST", "/api/notepad/report?scope=" + encodeURIComponent(source.owner), payload);
-    workspaceReportDialog.close();
+    closeDialog(workspaceReportDialog);
     await refreshAggregate();
     document.getElementById("workspace-read-status").textContent = "Report created or existing report returned.";
   } catch (error) {
@@ -2997,7 +2999,7 @@ async function prepareNativeReview(target, owner) {
   const status = document.getElementById("review-create-dialog").open ? document.getElementById("review-create-status") : document.getElementById("review-status");
   try {
     const result = await request("POST", "/api/session", { target, ...(owner ? { reviewOwner: owner } : {}) });
-    document.getElementById("review-create-dialog").close();
+    closeDialog(document.getElementById("review-create-dialog"));
     const link = reviewLink(result.path, "Open native editor");
     document.getElementById("review-launch").replaceChildren(link);
     await refreshReviews();
@@ -3016,9 +3018,9 @@ document.getElementById("review-new").addEventListener("click", () => {
   document.getElementById("review-create-status").textContent = "";
   const owner = document.getElementById("review-owner");
   if (workspaceSelectedScopes?.size === 1) owner.value = [...workspaceSelectedScopes][0];
-  document.getElementById("review-create-dialog").showModal();
+  showDialog(document.getElementById("review-create-dialog"));
 });
-document.getElementById("review-create-cancel").addEventListener("click", () => document.getElementById("review-create-dialog").close());
+document.getElementById("review-create-cancel").addEventListener("click", () => closeDialog(document.getElementById("review-create-dialog")));
 document.getElementById("review-open-form").addEventListener("submit", event => {
   event.preventDefault();
   void prepareNativeReview(document.getElementById("review-target").value.trim(), document.getElementById("review-owner").value);
@@ -3123,7 +3125,7 @@ function openGroupDialog(action, owner = "", group = null, records = []) {
     groupControl("name-label").hidden = true;
     groupControl("name").required = false;
   }
-  groupControl("dialog").showModal();
+  showDialog(groupControl("dialog"));
 }
 
 async function saveNoteGroup(event) {
@@ -3144,7 +3146,7 @@ async function saveNoteGroup(event) {
   groupControl("confirm").disabled = groupControl("cancel").disabled = true;
   try {
     await request("POST", "/api/notepad/groups?scope=" + encodeURIComponent(owner), body);
-    groupControl("dialog").close();
+    closeDialog(groupControl("dialog"));
     await refreshAggregate();
     document.getElementById("workspace-read-status").textContent = workspaceReadFailed ? "Group saved; refresh to see it." : "Group updated";
   } catch (error) { groupControl("error").textContent = error.message; }
@@ -3162,5 +3164,5 @@ document.getElementById("workspace-assign-group").addEventListener("click", () =
 });
 groupControl("destination").addEventListener("change", groupDestinationChanged);
 groupControl("form").addEventListener("submit", saveNoteGroup);
-groupControl("cancel").addEventListener("click", () => groupControl("dialog").close());
+groupControl("cancel").addEventListener("click", () => closeDialog(groupControl("dialog")));
 groupControl("dialog").addEventListener("cancel", event => { if (groupSaving) event.preventDefault(); });

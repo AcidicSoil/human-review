@@ -1,3 +1,4 @@
+import "./dialog-controls.jsx";
 import "./settings-controls.jsx";
 import React, { useState } from "react";
 import { createRoot } from "react-dom/client";
