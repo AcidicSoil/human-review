@@ -131,8 +131,8 @@ test("single-pass judge defers contradictory verdicts and preserves missing evid
   queue.configure({ reviewerEnabled: true, automatic: true });
   const item = queue.submit("/judge-consistency", { text: "Requested: user requested a parser fix" });
   let calls = 0;
-  const reviewer = createReviewer(queue, { run: async () => {
-    calls++;
+  const reviewer = createReviewer(queue, { run: async prompt => {
+    if (JSON.parse(prompt).submission === item.text) calls++;
     return { verdict: "reject", confidence: 0.99, summary: "Cannot verify the request", checks: { intent: "unknown", unfinished: "pass", actionable: "pass", unique: "pass" } };
   } });
   reviewer.kick();
@@ -397,4 +397,43 @@ test("test unload preference persists independently of reviewer calibration", ()
   assert.equal(new AdmissionQueue(new NotepadStore()).settings.unloadAfterTest,false);
   assert.throws(()=>queue.configure({unloadAfterTest:"false"}),/Invalid unloadAfterTest/);
   queue.configure({unloadAfterTest:true});
+});
+
+test("a failed review retries automatically on a provider switch and remains manual on success", async t => {
+  const { start } = await import("../src/server.js");
+  const calls = [];
+  const server = await start(0, { reviewRunner: async (prompt, _schema, _signal, config) => {
+    if (JSON.parse(prompt).submission === "Retry incomplete review automatically") calls.push(config.provider + ":" + config.model);
+    if (config.provider === "codex") throw new SyntaxError("Truncated JSON");
+    return verdict;
+  } });
+  t.after(() => server.dispose());
+  const base = "http://127.0.0.1:" + server.port;
+  async function call(method, url, body) {
+    const response = await fetch(base + url, { method, headers: { "x-human-review-token": server.token, "x-human-review-decision": server.humanToken, ...(body ? { "content-type": "application/json" } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
+    assert(response.ok);
+    return response.json();
+  }
+  const route = "/api/notepad/admission";
+  await call("PATCH", route + "/settings", { reviewerEnabled: true, reviewer: { provider: "codex", model: "failing" } });
+  const { submission } = await call("POST", "/api/notepad?scope=retry-http", { author: "agent", text: "Retry incomplete review automatically" });
+  async function waitForReview(predicate) {
+    for (let i = 0; i < 100; i++) {
+      const item = (await call("GET", route)).submissions.find(value => value.id === submission.id);
+      if (predicate(item)) return item;
+      await new Promise(resolve => setTimeout(resolve, 15));
+    }
+    assert.fail("Review did not reach expected state");
+  }
+  const failed = await waitForReview(item => item.state === "awaiting-human");
+  assert.equal(failed.review.failureCode, "INCOMPLETE_JSON");
+  assert.equal(failed.reviewFailed, true);
+  assert.equal(calls.length, 2);
+  await call("PATCH", route + "/settings", { reviewer: { provider: "openai", model: "replacement" } });
+  const recovered = await waitForReview(item => item.state === "awaiting-human" && item.reviewer.provider === "openai");
+  assert.deepEqual(recovered.review, verdict);
+  assert.equal(recovered.reviewFailed, false);
+  assert.equal(recovered.revision, submission.revision);
+  assert.deepEqual(calls, ["codex:failing", "codex:failing", "openai:replacement"]);
+  assert.deepEqual((await call("GET", "/api/notepad?scope=retry-http")).notes, []);
 });

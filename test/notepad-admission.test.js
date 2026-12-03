@@ -241,3 +241,75 @@ test("cancelled regeneration rejects late revisions and permits a new request", 
   assert.notEqual(next.id, child.id);
   assert.equal(queue.store.findNote(item.id).note.text, "Keep original");
 });
+
+test("changing the reviewer requeues only incomplete pending reviews, durably and without changing revision", () => {
+  const queue = new AdmissionQueue(new NotepadStore());
+  queue.configure({ reviewer: { provider: "codex", model: "old" }, reviewerEnabled: true, automatic: false });
+  const failed = { verdict: "uncertain", confidence: 0, summary: "Model returned incomplete or truncated JSON. No automatic decision was made." };
+  const make = (text, review) => {
+    const item = queue.submit("/retry-on-switch", { text });
+    return queue.recordReview(item.id, item.revision, review);
+  };
+  const legacy = make("Legacy incomplete", failed);
+  const coded = make("New incomplete", { ...failed, failureCode: "INCOMPLETE_JSON" });
+  const valid = make("Valid uncertain", { verdict: "uncertain", confidence: 0, summary: "Insufficient evidence", checks: { intent: "unknown", unfinished: "pass", actionable: "pass", unique: "unknown" } });
+  const declined = make("Already declined", failed);
+  queue.decide(declined.id, declined.revision, "decline");
+  const published = make("Already approved", failed);
+  queue.decide(published.id, published.revision, "approve");
+  const revising = make("Awaiting agent revision", failed);
+  queue.decide(revising.id, revising.revision, "regenerate");
+  const skipped = queue.submit("/retry-on-switch", { text: "Skipped review" });
+  queue.deferReview(skipped.id, skipped.revision);
+  queue.configure({ notifications: false });
+  assert.equal(queue.get(legacy.id, 1).state, "awaiting-human");
+  queue.configure({ reviewer: { provider: "codex", model: "old" } });
+  assert.equal(queue.get(legacy.id, 1).state, "awaiting-human");
+  queue.configure({ reviewer: { provider: "codex", model: "new" } });
+  const reloaded = new AdmissionQueue(new NotepadStore());
+  for (const item of [legacy, coded, skipped]) {
+    const retry = reloaded.get(item.id, item.revision);
+    assert.equal(retry.state, "queued");
+    assert.equal(retry.review, null);
+    assert.equal(retry.reviewSkipped, false);
+    assert.equal(retry.history.at(-1).action, "retry-review");
+    assert.deepEqual(retry.history.at(-1).review, item.review ?? null);
+  }
+  assert.equal(reloaded.get(valid.id, 1).state, "awaiting-human");
+  assert.equal(reloaded.get(declined.id, 1).state, "declined");
+  assert.equal(reloaded.get(published.id, 1).state, "published");
+  assert.equal(reloaded.get(revising.id, 1).state, "revising");
+  assert.equal(reloaded.settings.automatic, false);
+  assert.equal(reloaded.get(legacy.id, 1).history.length, legacy.history.length + 1);
+});
+
+test("failed requeue persistence rolls back reviewer settings and submissions together", () => {
+  const store = new NotepadStore();
+  const queue = new AdmissionQueue(store);
+  const item = queue.submit("/retry-rollback", { text: "Failure transaction" });
+  const failed = queue.recordReview(item.id, 1, { verdict: "uncertain", confidence: 0, summary: "Incomplete JSON", failureCode: "INCOMPLETE_JSON" });
+  const before = queue.settings;
+  const save = store.save;
+  store.save = () => { throw new Error("disk unavailable"); };
+  assert.throws(() => queue.configure({ reviewer: { provider: "codex", model: "rollback-test" } }), /disk unavailable/);
+  store.save = save;
+  assert.deepEqual(queue.settings, before);
+  assert.deepEqual(queue.get(item.id, 1), failed);
+  assert.deepEqual(new AdmissionQueue(new NotepadStore()).get(item.id, 1), failed);
+});
+
+test("incomplete reviews wait until reviewer is enabled and do not retry on unrelated settings", () => {
+  const queue = new AdmissionQueue(new NotepadStore());
+  queue.configure({ reviewerEnabled: false });
+  const item = queue.submit("/retry-enable", { text: "Review once enabled" });
+  queue.deferReview(item.id, 1);
+  queue.configure({ reviewer: { provider: "codex", model: "new-disabled" } });
+  assert.equal(queue.get(item.id, 1).state, "awaiting-human");
+  queue.configure({ reviewerEnabled: true });
+  assert.equal(queue.get(item.id, 1).state, "queued");
+  queue.recordReview(item.id, 1, { verdict: "uncertain", confidence: 0, summary: "Failed again", failureCode: "EMPTY_OUTPUT" });
+  queue.configure({ reviewerEnabled: true, reviewer: { provider: "codex", model: "new-disabled" }, unloadAfterTest: false });
+  assert.equal(queue.get(item.id, 1).state, "awaiting-human");
+  queue.configure({ reviewer: { provider: "codex", model: "another-model" } });
+  assert.equal(queue.get(item.id, 1).state, "queued");
+});

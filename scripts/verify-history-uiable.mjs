@@ -9,7 +9,10 @@ const temp=await mkdtemp(join(tmpdir(),'hr-workspace-browser-'));
 process.env.HUMAN_REVIEW_STATE_DIR=join(temp,'state');
 const {start}=await import(root+'/src/server.js');
 
-let app=await start(0,{reviewRunner:async()=>({verdict:"uncertain",confidence:0.6,summary:"Check intent",checks:{intent:"unknown",unfinished:"pass",actionable:"pass",unique:"pass"}})});
+let app=await start(0,{reviewRunner:async(prompt,_schema,_signal,config)=>{
+ if(JSON.parse(prompt).submission==="Incomplete review fixture" && config.provider==="system-one") throw new SyntaxError("Truncated JSON");
+ return {verdict:"uncertain",confidence:0.6,summary:"Check intent",checks:{intent:"unknown",unfinished:"pass",actionable:"pass",unique:"pass"}};
+}});
 for(const text of ["First submission","Second submission"]){
  const res=await fetch('http://127.0.0.1:'+app.port+'/api/notepad?scope='+encodeURIComponent('/projects/demo'),{method:"POST",headers:{"x-human-review-token":app.token,"content-type":"application/json"},body:JSON.stringify({text})});
  assert.equal(res.status,202);
@@ -175,6 +178,36 @@ try{
  await click('#admission-history-confirm');
  for(let i=0;i<100;i++){if((await submissions()).some(item=>item.id===revisionId&&item.state!=='revising'))break;await sleep(30)}
  assert.notEqual((await submissions()).find(item=>item.id===revisionId).state,'revising');
+ // A real failed submission must be retried by saving a different reviewer, not Regenerate.
+ const failedResponse=await fetch('http://127.0.0.1:'+app.port+'/api/notepad?scope='+encodeURIComponent('/projects/demo'),{method:'POST',headers:{'x-human-review-token':app.token,'content-type':'application/json'},body:JSON.stringify({text:'Incomplete review fixture'})});
+ assert.equal(failedResponse.status,202);
+ const failedId=(await failedResponse.json()).submission.id;
+ const failedCard='.admission-card:has(.admission-short-id[title="'+failedId+'"])';
+ for(let i=0;i<100;i++){if((await submissions()).some(item=>item.id===failedId&&item.reviewFailed))break;await sleep(30)}
+ assert.equal((await submissions()).find(item=>item.id===failedId).review.failureCode,'INCOMPLETE_JSON');
+ await ev('window.hrAdmission.refresh()');
+ await click(failedCard+' [data-slot=collapsible-trigger]');
+ assert.match(await ev('document.querySelector('+JSON.stringify(failedCard+' .admission-verdict')+').textContent'),/^Review incomplete$/);
+ assert.match(await ev('document.querySelector('+JSON.stringify(failedCard)+').textContent'),/Automatically retries/);
+ await click('[data-route=settings]');
+ await click('[data-settings-view=notepad]');
+ await click('#settings-notepad [data-hr-field=provider] [data-slot=select-trigger]');
+ await click('[role=option][data-value=compatible]');
+ await click('#reviewer-model-ui [role=combobox]');
+ await c('Input.insertText',{text:'replacement-model'});
+ await click('#reviewer-settings [type=submit]');
+ for(let i=0;i<100;i++){if((await submissions()).some(item=>item.id===failedId&&item.reviewer?.provider==='compatible'&&item.reviewFailed===false&&item.state==='awaiting-human'))break;await sleep(30)}
+ const recovered=(await submissions()).find(item=>item.id===failedId);
+ assert.equal(recovered.reviewer.provider,'compatible');
+ assert.equal(recovered.reviewFailed,false);
+ assert.equal(recovered.state,'awaiting-human');
+ assert.equal(recovered.revision,1);
+ assert.equal(recovered.history.at(-1).action,'retry-review');
+ await click('[data-route=admission]');
+ await ev('window.hrAdmission.refresh()');
+ for(let i=0;i<100;i++){if(await ev('document.querySelector('+JSON.stringify(failedCard+' .admission-verdict')+')?.textContent.includes("60% confidence")'))break;await sleep(30)}
+ assert.match(await ev('document.querySelector('+JSON.stringify(failedCard+' .admission-verdict')+').textContent'),/60% confidence/);
  assert.deepEqual(errors,[]);
+ console.log('Saving reviewer switches incomplete submission to successful review; same ID, revision and human gate PASS');
  console.log('1920x1080 UIAble Submission Review: cards, badges, search, filter, refresh focus, draft, copy fallback, approval and history confirmation PASS');
 }finally{ws?.close();chrome.kill();app.dispose();app.server.close();await rm(temp,{recursive:true,force:true}).catch(()=>{})}

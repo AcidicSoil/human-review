@@ -329,9 +329,11 @@
         const review = item.review;
         const metric = review.judgments ? " decision score" : "% confidence";
         const score = Math.round(review.confidence * 100) + (review.judgments ? "%" : "");
-        const verdict = label("p", ({ approve: "Recommend approval", reject: "Recommend decline", uncertain: "Needs confirmation" })[review.verdict] + (review.verdict === "uncertain" && review.judgments ? "" : " · " + score + metric), "admission-verdict");
+        const failed = item.reviewFailed || Boolean(review.failureCode);
+        const verdict = label("p", failed ? "Review incomplete" : ({ approve: "Recommend approval", reject: "Recommend decline", uncertain: "Needs confirmation" })[review.verdict] + (review.verdict === "uncertain" && review.judgments ? "" : " · " + score + metric), "admission-verdict");
         verdict.dataset.verdict = review.verdict;
         reviewBox.append(verdict, label("p", review.summary, "admission-review-summary"));
+        if (failed && item.state === "awaiting-human") reviewBox.append(label("p", "Automatically retries when you save a different reviewer configuration.", "admission-kind"));
         if (review.checks) {
           const criteria = doc.createElement("ul");
           criteria.className = "admission-criteria";
@@ -512,6 +514,7 @@
         reviewerDirty = false;
         if (snapshot) { snapshot.settings = response.settings; render(); }
         result.textContent = "Reviewer saved.";
+        await refresh();
       } catch (error) { result.textContent = error.message; }
       finally { save.disabled = false; }
     });

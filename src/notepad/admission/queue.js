@@ -11,8 +11,14 @@ const criteria = ["intent", "unfinished", "actionable", "unique"];
 const normalize = text => text.trim().replace(/\s+/g, " ").toLowerCase();
 const now = () => new Date().toISOString();
 
+// Legacy failure records predate explicit diagnostic codes and have no criteria.
+function reviewFailed(review) {
+  return Boolean(review?.failureCode || (review?.verdict === "uncertain" && review.confidence === 0 &&
+    !review.checks && review.summary?.endsWith(" No automatic decision was made.")));
+}
+
 export function routeVerdict(review, settings) {
-  if (settings.reviewerEnabled === false || !settings.automatic) return "awaiting-human";
+  if (reviewFailed(review) || settings.reviewerEnabled === false || !settings.automatic) return "awaiting-human";
   if (review.verdict === "approve" && review.provenance !== "unverified" && review.confidence >= settings.approveThreshold &&
       criteria.every(key => review.checks?.[key] === "pass") && (!review.policyCheck || review.policyCheck === "pass")) return "approve";
   if (review.verdict === "reject" && review.confidence >= settings.rejectThreshold &&
@@ -32,7 +38,7 @@ export class AdmissionQueue {
   }
 
   historyList() {
-    return this.list().map(item => ({ ...item, publishedNote: this.publishedNote(item) }));
+    return this.list().map(item => ({ ...item, publishedNote: this.publishedNote(item), reviewFailed: reviewFailed(item.review) }));
   }
 
   historyAction(id, { revision, expectedState, expectedUpdatedAt, expectedNote, action, feedback = "" }) {
@@ -107,7 +113,9 @@ export class AdmissionQueue {
   configure(patch) {
     const previous = this.store.admission.settings;
     const previousHistory = this.store.admission.policyHistory;
+    const previousItems = this.store.admission.items;
     const next = { ...this.settings };
+    const previousReviewerVersion = next.reviewerVersion;
     for (const key of ["automatic", "alwaysOnTop", "notifications", "badge", "unloadAfterTest"]) {
       if (!Object.hasOwn(patch, key)) continue;
       if (typeof patch[key] !== "boolean") throw new TypeError("Invalid " + key);
@@ -152,8 +160,24 @@ export class AdmissionQueue {
       }
       next.policy = patch.policy;
     }
+    if (next.reviewerEnabled && next.reviewerVersion !== previousReviewerVersion) {
+      const items = Object.assign(Object.create(null), previousItems);
+      for (const item of this.list()) {
+        if (item.state !== "awaiting-human" || item.historyDeletedAt || !(item.reviewSkipped || reviewFailed(item.review))) continue;
+        items[item.id] = { ...item, state: "queued", review: null, reviewSkipped: false, updatedAt: now(),
+          history: [...item.history, { revision: item.revision, action: "retry-review", actor: "system", at: now(),
+            review: item.review ?? null, reviewSkipped: item.reviewSkipped, reviewer: item.reviewer,
+            reviewerVersion: item.reviewerVersion, policyVersion: item.policyVersion }] };
+      }
+      this.store.admission.items = items;
+    }
     this.store.admission.settings = next;
-    try { this.store.save(); } catch (error) { this.store.admission.settings = previous; this.store.admission.policyHistory = previousHistory; throw error; }
+    try { this.store.save(); } catch (error) {
+      this.store.admission.settings = previous;
+      this.store.admission.policyHistory = previousHistory;
+      this.store.admission.items = previousItems;
+      throw error;
+    }
     return next;
   }
 

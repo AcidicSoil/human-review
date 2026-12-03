@@ -12,12 +12,13 @@ const labels = { "awaiting-human": "Needs decision", queued: "Reviewing", revisi
 const kinds = { note: "Note", edit: "Edit", report: "Issue report", message: "Agent message" };
 const variants = { "awaiting-human": "amber", queued: "blue", revising: "purple", published: "emerald", declined: "rose" };
 
-function Review({ review }) {
+function Review({ review, failed, pending }) {
   const score = Math.round(review.confidence * 100) + "%";
   const verdict = { approve: "Recommend approval", reject: "Recommend decline", uncertain: "Needs confirmation" }[review.verdict];
   return <section className="admission-review">
-    <p className="admission-verdict" data-verdict={review.verdict}>{verdict}{review.verdict === "uncertain" && review.judgments ? "" : " · " + score + (review.judgments ? " decision score" : " confidence")}</p>
+    <p className="admission-verdict" data-verdict={review.verdict}>{failed ? "Review incomplete" : verdict + (review.verdict === "uncertain" && review.judgments ? "" : " · " + score + (review.judgments ? " decision score" : " confidence"))}</p>
     <p className="admission-review-summary">{review.summary}</p>
+    {failed && pending && <p className="admission-kind">Automatically retries when you save a different reviewer configuration.</p>}
     {review.checks && <ul className="admission-criteria">
       {Object.entries({ ...review.checks, ...(review.policyCheck ? { policy: review.policyCheck } : {}) }).map(([key, result]) =>
         <Badge key={key} render={<li />} variant={({ pass: "emerald", fail: "rose", unknown: "amber" })[result] || "outline"}
@@ -64,7 +65,7 @@ function SubmissionCard({ item, state, handlers }) {
           <CopyControls item={item} copyText={handlers.copyText(item)} />
           {body && <p className="admission-text">{body}</p>}
           {item.reviewSkipped && <p className="admission-review-summary">AI reviewer disabled — manual decision required.</p>}
-          {item.review && <Review review={item.review} />}
+          {item.review && <Review review={item.review} failed={item.reviewFailed || Boolean(item.review.failureCode)} pending={item.state === "awaiting-human"} />}
           {item.state !== "queued" && <SubmissionActions item={item} state={state} handlers={handlers} />}
         </CardContent>
       </CollapsibleContent>

@@ -154,7 +154,7 @@ function context(queue, item) {
 export function createReviewer(queue, { run = runProvider } = {}) {
   let active = false;
   let closed = false;
-  let controller;
+  let controller, activeReviewerVersion;
   async function drain() {
     if (active || closed) return;
     active = true;
@@ -165,6 +165,7 @@ export function createReviewer(queue, { run = runProvider } = {}) {
         if (!queue.settings.reviewerEnabled) { queue.deferReview(item.id, item.revision); continue; }
         controller = new AbortController();
         const { policyVersion, policy: custom, reviewer: config, reviewerVersion } = queue.settings;
+        activeReviewerVersion = reviewerVersion;
         try {
           const data = JSON.parse(context(queue, item));
           const instructions = policy + "\nUser policy:\n" + custom +
@@ -180,8 +181,9 @@ export function createReviewer(queue, { run = runProvider } = {}) {
         } catch (error) {
           if (closed) break;
           if (queue.settings.reviewerVersion !== reviewerVersion || queue.settings.policyVersion !== policyVersion) continue;
-          const summary = reviewFailure(error).message + " No automatic decision was made.";
-          queue.recordReview(item.id, item.revision, { verdict: "uncertain", confidence: 0, summary });
+          const failure = reviewFailure(error);
+          queue.recordReview(item.id, item.revision, { verdict: "uncertain", confidence: 0,
+            summary: failure.message + " No automatic decision was made.", failureCode: failure.code });
         }
       }
     } finally { active = false; }
@@ -189,6 +191,7 @@ export function createReviewer(queue, { run = runProvider } = {}) {
   return {
     kick() {
       if (closed) return;
+      if (active && activeReviewerVersion !== queue.settings.reviewerVersion) controller?.abort();
       if (!queue.settings.reviewerEnabled) {
         controller?.abort();
         for (const item of queue.list()) if (item.state === "queued") queue.deferReview(item.id, item.revision);
