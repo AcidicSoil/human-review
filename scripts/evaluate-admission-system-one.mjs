@@ -110,7 +110,7 @@ async function evaluateCase(profile, entry, runtime, mode, model) {
   if (mode==="labeled") return {labels:entry.labels,checks:{...review.checks,...(review.policyCheck?{policy:review.policyCheck}:{})},judgments:review.judgments};
   const row={expected:entry.expected,actual:mode==="history"?replayVerdict(review.checks):review.verdict};
   if (mode==="synthetic") console.log(JSON.stringify({profile,id:entry.id,...row,checks:review.checks,
-    judgments:review.judgments,model:review.decisionModel,version:review.judgmentVersion,ms:Math.round(performance.now()-started)}));
+    judgments:review.judgments,model:review.decisionModel,version:review.judgmentVersion,policyVersion:review.judgmentPolicyVersion,ms:Math.round(performance.now()-started)}));
   return row;
 }
 

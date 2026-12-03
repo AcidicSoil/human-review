@@ -63,6 +63,22 @@ async function ready(endpoint, signal) {
   } catch { return false; }
 }
 
+// Managed adapters may omit the optional OpenAI-style model catalog.
+// Trust only the configured identity, and still require an exact response match.
+async function resolveDecisionModel(endpoint, profile, signal) {
+  const catalog = await fetch(endpoint + "/v1/models", { signal, redirect: "error" });
+  if (profile.runtime === "managed" && [404, 405].includes(catalog.status) &&
+      typeof profile.model === "string" && profile.model.trim()) return profile.model;
+  if (!catalog.ok) throw httpFailure(catalog.status);
+  const data = await catalog.json();
+  // StartLux 1.1 exposes a named model catalog rather than OpenAI model IDs.
+  const ids = Array.isArray(data.data) ? data.data.map(item => item?.id)
+    : profile.runtime === "managed" && Array.isArray(data.models) ? data.models.map(item => item?.name) : [];
+  const matches = ids.filter(id => typeof id === "string" && (id === profile.model || basename(id) === profile.model));
+  if (matches.length !== 1) throw new Error("Local System One model identity mismatch");
+  return matches[0];
+}
+
 export async function requestLocalSystemOne(profileName, state, questions, signal, {
   discover = discoverLocalProfiles, launch = launchLocalProfile, testSession, beforeLaunch,
 } = {}) {
@@ -81,13 +97,7 @@ export async function requestLocalSystemOne(profileName, state, questions, signa
     if (testSession && owned) (testSession.systemOneOwned ||= []).push(owned);
     while (!await ready(endpoint, signal)) await sleep(400, undefined, { signal });
   } else if (testSession && !testSession.systemOneOwned?.length) testSession.systemOnePreserved = true;
-  const catalog = await fetch(endpoint + "/v1/models", { signal, redirect: "error" });
-  if (!catalog.ok) throw httpFailure(catalog.status);
-  const data = (await catalog.json()).data;
-  const matches = Array.isArray(data) ? data.filter(item => typeof item.id === "string" &&
-    (item.id === profile.model || basename(item.id) === profile.model)) : [];
-  if (matches.length !== 1) throw new Error("Local System One model identity mismatch");
-  const model = matches[0].id;
+  const model = await resolveDecisionModel(endpoint, profile, signal);
   const response = await fetch(endpoint + "/v1/systemone", {
     method: "POST", signal, redirect: "error",
     headers: { "content-type": "application/json" },

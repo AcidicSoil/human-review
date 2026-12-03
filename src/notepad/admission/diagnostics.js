@@ -39,6 +39,7 @@ export function reviewFailure(error, signal) {
   if (/out of (?:gpu |video |device |system )?memory|insufficient (?:gpu |video |device |system )?memory|cuda.*(?:allocation|alloc).*fail|(?:failed|unable) to allocate (?:gpu |device |cuda )?memory|memory (?:limit|guardrail)/i.test(message))
     return new ResourceBusyError("Provider reported insufficient memory; waiting for resources.");
   if (Number.isInteger(error?.status)) return httpFailure(error.status);
+  if (/local system one model identity mismatch/i.test(message)) return new ReviewerError("MODEL_NOT_FOUND");
   if (/credential|api key/i.test(message)) return new ReviewerError("CREDENTIAL");
   if (/finalization produced no result|empty (response|output)|no (result|content)/i.test(message)) return new ReviewerError("EMPTY_OUTPUT");
   if (/JSON|parse|truncat/i.test(message)) return new ReviewerError("INCOMPLETE_JSON");

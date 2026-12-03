@@ -341,3 +341,56 @@ test("label export freezes current review evidence without verdicts or human act
   });
   assert.throws(()=>parseEvaluationArgs(["--dataset","labels.json","--vram-mib","2048","kev"]),/explicit/);
 });
+
+test("paired Noul judgments require clear opposing evidence and use the weakest supporting signal", () => {
+  const values=(yes,no)=>({...positive,intent_yes:{type:"noul",noul:yes},intent_no:{type:"noul",noul:no}});
+  for(const [yes,no] of [[.98,.4],[.4,.98],[.98,.69],[.69,.98],[.8,.8]]) {
+    const review=decideJudgments(values(yes,no),submitted);
+    assert.equal(review.checks.intent,"unknown");
+    assert.equal(review.verdict,"uncertain");
+    assert.equal(routeVerdict(review,settings),"awaiting-human");
+  }
+  const supported=decideJudgments(values(.99,.25),submitted);
+  assert.equal(supported.checks.intent,"pass");
+  assert.equal(supported.confidence,.75);
+  const opposed=decideJudgments(values(.25,.99),submitted);
+  assert.equal(opposed.checks.intent,"fail");
+  assert.equal(opposed.confidence,.75);
+  assert.equal(routeVerdict(opposed,settings),"awaiting-human");
+});
+
+test("managed System One profiles without a catalog use the configured identity and validate the typed response", async t => {
+  let catalogStatus=404, returnedModel="managed-decision", calls=0, catalog={data:[{id:"other-model"}]};
+  const server=http.createServer(async(req,res)=>{
+    res.setHeader("content-type","application/json");
+    if(req.url==="/health")return res.end(JSON.stringify({status:"ok"}));
+    if(req.url==="/v1/models"){res.statusCode=catalogStatus;return res.end(JSON.stringify(catalog));}
+    const chunks=[];for await(const chunk of req)chunks.push(chunk);
+    const request=JSON.parse(Buffer.concat(chunks));calls++;
+    assert.equal(request.model,"managed-decision");
+    res.end(JSON.stringify({model:returnedModel,answers:Object.fromEntries(Object.keys(request.questions).map(key=>[key,positive[key]]))}));
+  });
+  await new Promise(resolve=>server.listen(0,"127.0.0.1",resolve));
+  t.after(()=>{server.closeAllConnections();server.close();});
+  const profile={name:"managed-test",endpoint:"http://127.0.0.1:"+server.address().port,model:"managed-decision",runtime:"managed"};
+  const invoke=()=>runSystemOne(JSON.stringify(empty),{model:profile.name},AbortSignal.timeout(5000),"",{discover:async()=>[profile]});
+  assert.equal((await invoke()).decisionModel,"managed-decision");
+  returnedModel="wrong-model";
+  await assert.rejects(invoke(),/schema|output/i);
+  assert.equal(calls,2);
+  catalogStatus=503;
+  await assert.rejects(invoke(),/503/);
+  catalogStatus=200;
+  const { reviewFailure } = await import("../../src/notepad/admission/diagnostics.js");
+  await assert.rejects(invoke(),error=>reviewFailure(error).code==="MODEL_NOT_FOUND");
+  catalog={models:[{name:"managed-decision",description:"Installed StartLux catalog"}]};
+  returnedModel="managed-decision";
+  assert.equal((await invoke()).decisionModel,"managed-decision");
+  catalog={models:[{name:"other-model"}]};
+  await assert.rejects(invoke(),/identity/i);
+  catalog={models:[{name:"managed-decision"},{name:"managed-decision"}]};
+  await assert.rejects(invoke(),/identity/i);
+  catalogStatus=404;profile.runtime="native";
+  await assert.rejects(invoke(),/404/);
+  assert.equal(calls,3);
+});

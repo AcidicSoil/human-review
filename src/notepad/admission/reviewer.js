@@ -32,6 +32,7 @@ function validateReview(value) {
     ...(value.judgments ? { judgments: value.judgments } : {}),
     ...(value.decisionModel ? { decisionModel: value.decisionModel } : {}),
     ...(value.judgmentVersion ? { judgmentVersion: value.judgmentVersion } : {}),
+    ...(value.judgmentPolicyVersion ? { judgmentPolicyVersion: value.judgmentPolicyVersion } : {}),
     ...(value.provenance ? { provenance: value.provenance } : {}),
     ...(value.policyCheck ? { policyCheck: value.policyCheck } : {}) };
 }

@@ -104,9 +104,11 @@ edit or report. Until independently authenticated authorization is
 available, System One approval remains a human decision. Missing evidence is unknown, not a policy violation.
 
 The local judge batches narrowly scoped positive and disqualifying questions with explicit criteria. Comparison evidence is evaluated separately from eligibility; an empty, complete comparison corpus is unique without a model judgment.
-A probability of at least 0.7 supports a judgment; contradictory or weak
-signals remain unknown. The displayed decision score is the weakest supporting
-probability for approval or strongest disqualifying probability for rejection,
+A paired judgment requires one probability at least 0.7 and its opposing
+probability at most 0.3. Any other pair remains unknown. For each definite
+criterion, the decision score is the weaker of the supporting signal and the
+complement of the opposing signal. Code uses the weakest such score for
+approval and the strongest definite failure score for rejection,
 not a calibrated joint probability. Raw probabilities are retained with the
 review. Additional policy is evaluated independently and cannot override a
 baseline failure. Automatic decisions still require human calibration.
@@ -115,6 +117,11 @@ Local System One uses `jev-droid models` to discover existing profiles and
 `jev-droid --model NAME serve` to start a selected model when necessary.
 The existing runtime owns the model lifecycle and idle unloading. Human Review
 accepts only loopback endpoints and verifies the served model identity.
+Managed adapters may advertise `models[].name` (StartLux) instead of
+`data[].id`, or return 404/405 for an absent catalog. The absent-catalog path
+uses the configured managed model identity only; every typed response must
+match that exact identity. An available but mismatched catalog, native
+catalog failure, or any other HTTP failure remains an error.
 No hosted TypeSafe API or API key is used. Existing explicit LLM provider
 settings remain intact until the user selects Local System One.
 The default profile follows the local router's configured root model.
@@ -165,13 +172,14 @@ records because those records are irrelevant to the other criteria. A complete
 empty comparison set passes deterministically. Incomplete comparison evidence
 or more than 6000 UTF-8 bytes of comparison records yields unknown rather than
 a false pass. This provisional byte budget is not a guarantee of fitting each
-backend's token window. The existing 0.7 judgment threshold and opt-in
-automatic decision settings are unchanged. Source authorship and quoted user
+backend's token window. The original 0.7 positive threshold is retained;
+policy revision 2 also requires the opposing probability to be at most 0.3.
+Opt-in automatic decision settings are unchanged. Source authorship and quoted user
 requests do not authenticate authorization for a subsequent agent operation;
 System One recommendations require human authorization for approval.
 The UI preserves raw probabilities even on abstention; missing judgments are
 shown as a dash, not zero. A composed decision score is not a calibrated
-probability of correctness. Model identity and question-pack version are
+probability of correctness. Model identity, question-pack version, and judgment policy version are
 stored with the verdict. Malformed outputs and provider HTTP errors use the
 existing bounded retry and manual-decision fallback.
 
@@ -361,3 +369,62 @@ not that the work was completed. A failed acknowledgement save leaves the
 receipt pending. Destination notebooks containing tracked review dispatch
 receipts cannot be deleted, preserving the delivery history. The desktop
 widget retains its existing individual-action interface.
+
+### Decision contract audit (2026-12-03)
+
+Primary references checked:
+
+- https://docs.typesafe.ai/primitives/noul — the native yes probability and
+  the provisional 0.7/0.3 bands.
+- https://docs.typesafe.ai/concepts/state — minimal relevant, structured evidence.
+- https://docs.typesafe.ai/patterns/fan-out — independent questions in one
+  request when they share evidence.
+- https://docs.typesafe.ai/patterns/probability-routing — separate policy
+  thresholds from model inference and preserve approval boundaries.
+- https://docs.typesafe.ai/cookbooks/verify_llm_outputs — separate semantic
+  claims from the evidence supporting them.
+- https://huggingface.co/blog/ggml-org/decision-models-in-llamacpp — common
+  protocol for native models, model-dependent probability cutoffs.
+- https://huggingface.co/Cloudflare/clef-flash — typed joint schema decisions.
+- https://huggingface.co/internlm/Intern-Decision-4B — local response contract
+  and model-specific limits (the installed engine documents 16 questions
+  and an 8192-token default limit).
+- Installed StartLux 1.1.0 package documentation and `server.py`,
+  `prompt.py`, and `readout.py` — named catalog, native Noul readout,
+  and exact configured model response. Public pinned repository docs could
+  not be retrieved during this audit; use the installed version's contract.
+- Installed Jev-Droid README and profile gateway documentation —
+  profile discovery, model identity, managed runtime and lifecycle.
+
+Applied local skills: jev, jev-agent, jev-architect (design/current-context/
+delivery references), jev-eval (code review and evidence checks), jev-triage
+(paired pilot and stable record IDs), jev-documents (inspect original
+evidence), and jev-skill-router (existing routing contract). The cloud-key
+onboarding and desktop/action execution workflows do not apply to local
+review inference. No paid API or private-data upload is needed.
+
+Policy revision 2 corrects paired probability routing without changing the
+question pack. It is a conservative composition rule, not a fitted
+calibration. The previous policy allowed an opposing probability just under
+0.7 to count as absent. The revised policy requires affirmative support and
+clear absence of the opposite evidence; values in the middle, or competing
+strong signals, defer. No threshold is claimed calibrated for every model.
+
+The existing StartLux v1 4B profile (installed StartLux 1.1.0 engine and
+Q4_K_S GGUF) completed the six synthetic development cases using question
+pack v2 and policy revision 2: five expected verdicts, three abstentions,
+including the ambiguous and injected cases and an unresolved paraphrased
+duplicate. The control returned 0.9862 for yes and 0.0083 for no.
+The test-owned runtime was unloaded. These are development diagnostics,
+not held-out human accuracy.
+
+Clef Flash's staged runtime exposed the temporary `model.gguf` filename
+instead of the configured artifact identity. Jev-Droid now passes the
+original basename as llama.cpp's `--alias` for staged models. The staged
+identity regression, cleanup test, and runtime bootstrap test pass. The
+post-fix Clef evaluation returned the exact configured identity and valid
+control probabilities (0.9626 yes, 0.0390 no), but the first admission
+case failed with HTTP 500. No admission verdicts were scored (0/6);
+identity matching has not been relaxed. The test-owned runtime was stopped.
+The router checkout contains pre-existing changes and its fix remains
+in that working tree.

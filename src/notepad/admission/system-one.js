@@ -20,7 +20,9 @@ const definitions = {
     ["Does a comparison record cover the same obligation as submission?", "The same unfinished outcome is already represented.", "The records describe different outcomes, or duplication is unclear."],
   ],
 };
-const threshold = 0.7; // Provisional; retain the existing threshold until calibrated.
+// Provisional bands from the documented Noul semantics; not calibrated per model.
+const yesThreshold = 0.7;
+const noThreshold = 0.3;
 const question = ([instructions, yes, no]) => ({ type: "noul", instructions, criteria: { true: yes, false: no } });
 const comparisonFields = ["existing", "proposals", "conversations"];
 // Bound additional comparison evidence, not the submitted text. Never treat
@@ -55,13 +57,14 @@ export function decideJudgments(answers, data, custom = "") {
     if (key === "unique" && data.comparisonSkipped) { checks.unique = "unknown"; continue; }
     if (key === "unique" && emptyComparison(data)) { checks.unique = "pass"; scores.unique = 1; continue; }
     const yes = probabilities[key + "_yes"], no = probabilities[key + "_no"];
-    checks[key] = no >= threshold && yes < threshold ? "fail" : yes >= threshold && no < threshold ? "pass" : "unknown";
-    scores[key] = checks[key] === "fail" ? no : yes;
+    checks[key] = no >= yesThreshold && yes <= noThreshold ? "fail"
+      : yes >= yesThreshold && no <= noThreshold ? "pass" : "unknown";
+    scores[key] = checks[key] === "fail" ? Math.min(no, 1 - yes) : Math.min(yes, 1 - no);
   }
   const provenance = "unverified"; // A source note or quoted request is not authorization for a new operation.
   if (data.contextTruncated && checks.unique === "pass") checks.unique = "unknown";
-  const policyCheck = !custom.trim() ? undefined : probabilities.policy_no >= threshold ? "fail"
-    : probabilities.policy_no <= 0.3 ? "pass" : "unknown";
+  const policyCheck = !custom.trim() ? undefined : probabilities.policy_no >= yesThreshold ? "fail"
+    : probabilities.policy_no <= noThreshold ? "pass" : "unknown";
   const evaluated = { ...checks, ...(policyCheck ? { policy: policyCheck } : {}) };
   if (policyCheck) scores.policy = policyCheck === "fail" ? probabilities.policy_no : 1 - probabilities.policy_no;
   const failed = Object.keys(evaluated).filter(key => evaluated[key] === "fail");
@@ -75,7 +78,7 @@ export function decideJudgments(answers, data, custom = "") {
     verdict === "approve" ? "All eligibility criteria supported by the supplied evidence." : "",
     provenance === "unverified" ? "User authorization has not been independently verified." : "",
   ].filter(Boolean).join(" ");
-  return { verdict, confidence, summary, checks, provenance, ...(policyCheck ? { policyCheck } : {}), judgments: probabilities };
+  return { verdict, confidence, summary, checks, provenance, ...(policyCheck ? { policyCheck } : {}), judgments: probabilities, judgmentPolicyVersion: 2 };
 }
 
 // Scope only complete, canonical note records. An edit, message, report,
