@@ -797,12 +797,7 @@ export function createServer({ reviewRunner } = {}) {
     "apple-touch-icon.png", "android-chrome-192x192.png", "android-chrome-512x512.png"];
   const brandAssets = Object.fromEntries(["light", "dark"].flatMap(theme => brandFiles.map(file =>
     ["/hr-brand/" + theme + "/" + file, ["../assets/web/" + theme + "/" + file, null]])));
-  const widgetStyleRoot = path.dirname(fileURLToPath(import.meta.resolve("@awesome.me/webawesome/dist/styles/webawesome.css")));
-  const widgetStyles = Object.fromEntries(fs.readdirSync(widgetStyleRoot, { recursive: true })
-    .filter(file => file.endsWith(".css")).map(file =>
-      ["/widget-ui/" + file.split(path.sep).join("/"), [path.relative(here, path.join(widgetStyleRoot, file)), null]]));
   const STATIC = {
-    ...widgetStyles,
     "/review-theme.css": ["review-theme.css", null],
     ...brandAssets,
     "/chrome.css": ["chrome.css", null],

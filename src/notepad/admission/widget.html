@@ -5,18 +5,19 @@
   <meta name="color-scheme" content="light dark">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Human Review widget</title>
-  <link rel="stylesheet" href="/widget-ui/webawesome.css">
+  <link rel="stylesheet" href="/notepad-uiable.css">
   <link rel="stylesheet" href="/notepad.css">
 </head>
 <body data-token="__TOKEN__" data-decision-token="__DECISION_TOKEN__" data-widget>
-  <button class="wa-outlined widget-toggle" id="widget-toggle" type="button" aria-controls="widget-panel" aria-expanded="false">
+  <button class="widget-toggle" id="widget-toggle" type="button" aria-controls="widget-panel" aria-expanded="false">
     <img id="widget-brand" src="/hr-brand/__BRAND_THEME__/favicon-32x32.png" alt="" width="20" height="20"> Review <span id="admission-count" class="count" hidden>0</span>
   </button>
   <section id="widget-panel" aria-label="Pending submission reviews" hidden>
-    <header class="heading"><div class="widget-heading-copy"><h1>Submission review</h1><p id="widget-pending-summary">Loading reviews…</p></div><div class="widget-header-actions"><button id="widget-open" class="wa-outlined" type="button">Notepad</button><button id="widget-minimize" class="wa-plain" type="button" aria-label="Minimize review widget" title="Minimize">−</button></div></header>
+    <header class="heading"><div class="widget-heading-copy"><h1>Submission review</h1><p id="widget-pending-summary">Loading reviews…</p></div><div class="widget-header-actions"><button id="widget-open" type="button">Notepad</button><button id="widget-minimize" type="button" aria-label="Minimize review widget" title="Minimize">−</button></div></header>
     <div id="admission-list"></div>
     <p id="admission-status" class="hint" role="status"></p>
   </section>
+  <script src="/notepad-model-picker.js"></script>
   <script src="/notepad-admission.js"></script>
 </body>
 </html>

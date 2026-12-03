@@ -59,7 +59,7 @@ sealed class ReviewConnection(string stateFile, string scope) : IDisposable
             Process.Start(new ProcessStartInfo(Base + openPath.Replace("route=notepad", "route=admission")) { UseShellExecute = true });
     }
 
-    private async Task<T> Request<T>(HttpMethod method, string route, object? body = null)
+    internal async Task<T> Request<T>(HttpMethod method, string route, object? body = null)
     {
         using var request = new HttpRequestMessage(method, Base + route);
         request.Headers.Add("x-human-review-token", server!.Token);
@@ -78,7 +78,7 @@ sealed class ReviewConnection(string stateFile, string scope) : IDisposable
     public void Dispose() => http.Dispose();
 }
 
-sealed class ReviewWidget : Form
+sealed partial class ReviewWidget : Form
 {
     private readonly ReviewConnection connection;
     private readonly NotifyIcon tray = new() { Text = "Human Review", Visible = true, Icon = SystemIcons.Application };
@@ -88,12 +88,14 @@ sealed class ReviewWidget : Form
     private HashSet<string>? seen;
     private Uri? widgetUri;
     private Icon? badgeIcon;
-    private int pending;
+    private int pending, notificationRequests;
+    private readonly string? smokeResult;
     private bool expanded, polling, shuttingDown, ready;
 
-    public ReviewWidget(ReviewConnection connection)
+    public ReviewWidget(ReviewConnection connection, string? smokeResult = null)
     {
         this.connection = connection;
+        this.smokeResult = smokeResult;
         Text = "Human Review";
         FormBorderStyle = FormBorderStyle.None;
         ShowInTaskbar = false;
@@ -109,7 +111,8 @@ sealed class ReviewWidget : Form
         timer.Tick += async (_, _) => await Poll();
         Shown += async (_, _) => {
             try {
-                var data = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "HumanReview", "WidgetWebView");
+                var data = smokeResult is null ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "HumanReview", "WidgetWebView")
+                    : Path.Combine(Path.GetTempPath(), "HumanReviewWidgetSmoke-" + Guid.NewGuid());
                 await web.EnsureCoreWebView2Async(await CoreWebView2Environment.CreateAsync(userDataFolder: data));
                 web.CoreWebView2.Settings.AreDevToolsEnabled = false;
                 web.CoreWebView2.Settings.AreDefaultContextMenusEnabled = false;
@@ -132,7 +135,9 @@ sealed class ReviewWidget : Form
                 };
                 timer.Start();
                 await Poll();
-            } catch (Exception) {
+                if (smokeResult is not null) await RunUiSmoke();
+            } catch (Exception error) {
+                if (smokeResult is not null) { FinishSmoke(error.Message); return; }
                 tray.Text = "Human Review: WebView2 unavailable";
                 tray.ShowBalloonTip(5000, "Human Review", "Unable to initialize the review widget. Check the WebView2 runtime.", ToolTipIcon.Error);
                 Hide();
@@ -187,8 +192,10 @@ sealed class ReviewWidget : Form
             var ids = snapshot.Submissions.Where(item => item.State == "awaiting-human")
                 .Select(item => item.Id + ":" + item.Revision).ToHashSet();
             pending = ids.Count;
-            if (settings.Notifications && seen is not null && ids.Except(seen).Any())
+            if (settings.Notifications && seen is not null && ids.Except(seen).Any()) {
                 tray.ShowBalloonTip(3500, "Human Review", $"{pending} submission(s) awaiting your decision.", ToolTipIcon.Info);
+                notificationRequests++;
+            }
             seen = ids;
             tray.Text = $"Human Review: {pending} pending";
             if (ready) await web.ExecuteScriptAsync("window.hrAdmission?.refresh()");
@@ -229,6 +236,16 @@ static class Program
             using var check = new ReviewConnection(args[0], args[1]);
             try { _ = check.Refresh().GetAwaiter().GetResult(); return 0; }
             catch { return 1; }
+        }
+        if (args.Length == 4 && args[2] == "--ui-smoke") {
+            var directory = Path.GetDirectoryName(args[0]);
+            if (directory is null || !Path.GetFileName(directory).StartsWith("hr-widget-smoke-", StringComparison.Ordinal)
+                || !File.Exists(Path.Combine(directory, "widget-smoke.fixture"))
+                || Path.GetFullPath(args[3]) != Path.Combine(directory, "ui-smoke.json")) return 2;
+            ApplicationConfiguration.Initialize();
+            using var widget = new ReviewWidget(new ReviewConnection(args[0], args[1]), args[3]);
+            Application.Run(widget);
+            return File.Exists(args[3]) ? 0 : 1;
         }
         if (args.Length != 2) return 2;
         var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(args[0])));

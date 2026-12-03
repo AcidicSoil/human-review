@@ -57,7 +57,6 @@
     "access": "public"
   },
   "dependencies": {
-    "@awesome.me/webawesome": "3.15.0",
     "@base-ui/react": "1.9.0",
     "@lmstudio/sdk": "2.1.0",
     "@tanstack/ai": "1.8.0",

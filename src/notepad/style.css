@@ -793,22 +793,7 @@ footer { border-top: 1px solid var(--pn-line); padding-top: 11px; display: flex;
 body[data-widget] {
   min-width: 0; min-height: 0; padding: 6px;
   display: flex; flex-direction: column; block-size: 100dvh; overflow: hidden;
-  --wa-font-family-body: var(--font-sans);
-  --wa-color-surface-default: var(--pn-bg);
-  --wa-color-text-normal: var(--pn-text);
-  --wa-color-neutral-on-quiet: var(--pn-text);
-  --wa-color-neutral-fill-quiet: var(--pn-selection);
-  --wa-color-neutral-border-loud: var(--pn-line);
-  --wa-color-brand-fill-loud: var(--pn-primary);
-  --wa-color-brand-on-loud: var(--pn-on-primary);
-  --wa-color-danger-on-quiet: var(--pn-danger);
-  --wa-color-danger-fill-quiet: var(--pn-danger-bg);
-  --wa-color-danger-border-loud: var(--pn-danger-line);
-  --wa-color-focus: var(--ring);
-  --wa-form-control-height: 34px;
-  --wa-form-control-border-radius: var(--radius);
-  --wa-form-control-value-font-size: 13px;
-  --wa-form-control-padding-inline: 12px;
+
 }
 .widget-toggle { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; min-block-size: 36px; flex: none; border-radius: var(--radius); }
 .widget-toggle .count { padding: 0 5px; min-width: 20px; background: var(--pn-warning-bg); color: var(--pn-warning); border-color: var(--pn-warning-line); }
@@ -1056,3 +1041,12 @@ body[data-widget] {
 #admission-page [data-hr-field="admission-sort"], #admission-page [data-hr-field="admission-group"] { flex: 0 0 132px; min-inline-size: 132px; max-inline-size: none; }
 #admission-page [data-hr-field="admission-sort"] [data-slot="select-trigger"], #admission-page [data-hr-field="admission-group"] [data-slot="select-trigger"] { min-block-size: 34px; }
 .admission-group-heading { margin: 4px 0 0; padding: 8px 12px; border-radius: 8px; background: var(--band); color: var(--foreground); font-size: 13px; font-weight: 600; overflow-wrap: anywhere; }
+
+/* Native host owns geometry; shared registry styles own review controls. */
+body[data-widget] .widget-toggle { box-sizing: border-box; padding: 0 6px; gap: 6px; }
+body[data-widget] #widget-open { min-block-size: 32px; }
+body[data-widget] #widget-minimize { min-block-size: 32px; }
+body[data-widget] .admission-card { min-inline-size: 0; }
+body[data-widget] .admission-card-summary { box-sizing: border-box; min-inline-size: 0; }
+body[data-widget] .admission-card-content { overflow-wrap: anywhere; }
+body[data-widget] .admission-card-content-actions { min-inline-size: 0; }

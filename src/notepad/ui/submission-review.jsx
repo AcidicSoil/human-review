@@ -77,13 +77,23 @@ function SubmissionCard({ item, state, handlers }) {
 const list = document.getElementById("admission-list");
 const search = document.getElementById("admission-search");
 const filter = document.getElementById("admission-filter");
-if (list && search && filter && !document.body.hasAttribute("data-widget")) {
+const widget = document.body.hasAttribute("data-widget");
+if (list && (widget || (search && filter))) {
   const root = createRoot(list);
-  const searchRoot = createRoot(search.parentElement);
-  const initial = search.value;
-  flushSync(() => searchRoot.render(<Input id="admission-search" type="search" defaultValue={initial}
-    aria-label="Search submissions" placeholder="Search submissions or IDs…" className="border-solid text-sm" />));
+  if (search) {
+    const searchRoot = createRoot(search.parentElement);
+    const initial = search.value;
+    flushSync(() => searchRoot.render(<Input id="admission-search" type="search" defaultValue={initial}
+      aria-label="Search submissions" placeholder="Search submissions or IDs…" className="border-solid text-sm" />));
+  }
   for (const field of [filter, document.getElementById("admission-sort"), document.getElementById("admission-group")]) if (field) createControl(field);
+  if (widget) {
+    for (const id of ["widget-toggle", "widget-open", "widget-minimize"]) {
+      const button = document.getElementById(id);
+      button.dataset.slot = "button";
+      button.classList.add(...buttonVariants({ variant: id === "widget-minimize" ? "ghost" : "outline", size: "sm" }).split(/\s+/), "border-solid");
+    }
+  }
   for (const button of document.querySelectorAll("#admission-pagination button")) {
     button.dataset.slot = "button";
     button.className = buttonVariants({ variant: "outline", size: "sm" }) + " border-solid";
@@ -97,7 +107,7 @@ if (list && search && filter && !document.body.hasAttribute("data-widget")) {
         return heading && (index === 0 || handlers.groupLabel(items[index - 1]) !== heading)
           ? [<h2 key={"group:" + heading} className="admission-group-heading">{heading}</h2>, card] : [card];
       });
-      root.render(cards.length ? cards : <p className="empty">No matching submissions.</p>);
+      root.render(cards.length ? cards : <p className="empty">{widget ? "No submissions need your decision." : "No matching submissions."}</p>);
     },
   };
 }

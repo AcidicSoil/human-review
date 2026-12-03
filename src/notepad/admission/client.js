@@ -316,7 +316,7 @@
     const nextSignature = JSON.stringify([group?.value, current]);
     if (nextSignature === signature) return;
     signature = nextSignature;
-    if (!widget && window.hrSubmissionReview) {
+    if (window.hrSubmissionReview) {
       window.hrSubmissionReview.render(current, { drafts, openFeedback, openSubmissions, inFlight },
         { copyText: submissionCopyText, historyActions, history: openHistoryAction, decide, groupLabel });
       return;
@@ -413,9 +413,7 @@
         const actions = doc.createElement("div");
         actions.className = "admission-actions";
         for (const [action, title] of [["approve", "Approve"], ["decline", "Decline"], ["regenerate", "Regenerate"]]) {
-          const style = widget
-            ? { approve: "wa-brand", decline: "wa-danger wa-outlined", regenerate: "wa-outlined" }[action]
-            : action === "approve" ? "primary" : "status";
+          const style = action === "approve" ? "primary" : "status";
           const button = label("button", title, style);
           button.type = "button";
           button.disabled = action === "regenerate" && item.revision >= 4;

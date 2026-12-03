@@ -118,6 +118,11 @@ test("widget shares Notepad CSS and persisted light/dark theme", async t => {
   const widgetHtml = await page.text();
   assert.match(widgetHtml, /data-theme="dark"/);
   assert.match(widgetHtml, /href="\/notepad.css"/);
+  assert.match(widgetHtml, /href="\/notepad-uiable.css"/);
+  assert.match(widgetHtml, /src="\/notepad-model-picker.js"/);
+  assert.doesNotMatch(widgetHtml, /webawesome|wa-outlined|wa-plain/);
+  assert.equal((await fetch(base + "/notepad-uiable.css")).status, 200);
+  assert.equal((await fetch(base + "/notepad-model-picker.js")).status, 200);
   assert.match(widgetHtml, /src="\/notepad-admission.js"/);
   const dom = new JSDOM(widgetHtml, { url: widgetUrl, runScripts: "outside-only" });
   t.after(() => dom.window.close());
