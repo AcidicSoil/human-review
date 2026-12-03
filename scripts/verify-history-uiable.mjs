@@ -213,7 +213,7 @@ try{
  await fetch(endpoint+'/settings',{method:'PATCH',headers,body:JSON.stringify({reviewerEnabled:false})});
  const ids=[];
  for(let i=0;i<45;i++){
-   const response=await fetch('http://127.0.0.1:'+app.port+'/api/notepad?scope='+encodeURIComponent('/projects/pagination'),{method:'POST',headers,body:JSON.stringify({author:'agent',text:'Pagination browser fixture '+i})});
+   const response=await fetch('http://127.0.0.1:'+app.port+'/api/notepad?scope='+encodeURIComponent(i%2?'/projects/pagination/a/demo':'/projects/pagination/b/demo'),{method:'POST',headers,body:JSON.stringify({author:'agent',text:'Pagination browser fixture '+i})});
    assert.equal(response.status,202);
    ids.push((await response.json()).submission.id);
  }
@@ -239,6 +239,44 @@ try{
  await click('#admission-first-page');await waitPage("1–20 of 45");
  assert.equal(await ev('document.querySelector(".admission-short-id").title'),initialId);
  assert.equal(await ev(`document.querySelector(".admission-card textarea[aria-label='Revision feedback']").value`),"Keep page draft");
+ const chooseSubmissionControl=async(id,value)=>{
+   const trigger='#hr-settings-'+id;
+   await click(trigger);await sleep(150);
+   await click('[role=option][data-value="'+value+'"]');
+   await sleep(200);
+   assert.equal(await ev('document.getElementById('+JSON.stringify(id)+').value'),value);
+ };
+ const getPageIds=()=>ev('Array.from(document.querySelectorAll(".admission-short-id"),e=>e.title)');
+ const readAllPages=async()=>{
+   const all=[];
+   for(let index=0;index<3;index++){
+     if(index){await click('#admission-next-page');await waitPage(index===1?"21–40 of 45":"41–45 of 45");await sleep(100)}
+     all.push(...await getPageIds());
+   }
+   return all;
+ };
+ const newest=await readAllPages();
+ const snapshot=await (await fetch(endpoint,{headers})).json();
+ const dates=new Map(snapshot.submissions.map(item=>[item.id,Date.parse(item.updatedAt)]));
+ const oldest=newest.slice().sort((a,b)=>dates.get(a)-dates.get(b));
+ await chooseSubmissionControl("admission-sort","oldest");
+ await waitPage("1–20 of 45");
+ assert.deepEqual(await readAllPages(),oldest);
+ await chooseSubmissionControl("admission-group","project");
+ await waitPage("1–20 of 45");
+ assert.equal(await ev('document.querySelector(".admission-group-heading").textContent'),"/projects/pagination/a/demo");
+ const grouped=await readAllPages();
+ assert.deepEqual(grouped,oldest.filter(id=>ids.indexOf(id)%2===1).concat(oldest.filter(id=>ids.indexOf(id)%2===0)));
+ await chooseSubmissionControl("admission-group","status");
+ assert.equal(await ev('document.querySelector(".admission-group-heading").textContent'),"Needs decision");
+ await chooseSubmissionControl("admission-group","kind");
+ assert.equal(await ev('document.querySelector(".admission-group-heading").textContent'),"Note");
+ await chooseSubmissionControl("admission-group","none");
+ await chooseSubmissionControl("admission-sort","newest");
+ assert.equal(await ev('document.querySelector(".admission-short-id").title'),initialId);
+ assert.equal(await ev(`document.querySelector(".admission-card textarea[aria-label='Revision feedback']").value`),"Keep page draft");
+ console.log("Submission sorting and all grouping modes across pages PASS");
+
  await ev('(()=>{const e=document.getElementById("admission-search");const set=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set;set.call(e,'+JSON.stringify(ids[0])+');e.dispatchEvent(new Event("input",{bubbles:true}));})()');
  await waitPage("1–1 of 1");
  assert.equal(await ev('document.querySelector(".admission-short-id").title'),ids[0]);

@@ -7,6 +7,24 @@
   const status = doc.getElementById("admission-status");
   const filter = doc.getElementById("admission-filter");
   const search = doc.getElementById("admission-search");
+  const sort = doc.getElementById("admission-sort");
+  const group = doc.getElementById("admission-group");
+  function groupLabel(item) {
+    switch (group?.value) {
+      case "project": return item.scope;
+      case "status": return ({ "awaiting-human": "Needs decision", queued: "Reviewing", revising: "Revision requested", published: "Approved", declined: "Declined" })[item.state] || item.state;
+      case "kind": return ({ note: "Note", edit: "Edit", report: "Issue report", message: "Agent message" })[item.kind || "note"] || item.kind;
+      default: return "";
+    }
+  }
+  function compareSubmissions(a, b) {
+    const byGroup = groupLabel(a).localeCompare(groupLabel(b));
+    if (byGroup) return byGroup;
+    const first = Date.parse(a.updatedAt), second = Date.parse(b.updatedAt);
+    if (!Number.isFinite(first)) return Number.isFinite(second) ? 1 : a.id.localeCompare(b.id);
+    if (!Number.isFinite(second)) return -1;
+    return (sort?.value === "oldest" ? 1 : -1) * (first - second);
+  }
   const form = doc.getElementById("admission-settings");
   const reviewerForm = doc.getElementById("reviewer-settings");
   let reviewerDirty = false, reviewerTesting = false;
@@ -293,14 +311,14 @@
       item.id, item.noteId, item.sourceId, item.handoffId, item.scope, item.text,
       item.message?.threadId, item.message?.requestId, item.message?.title,
     ].join(" ").toLowerCase().includes(query));
-    matches.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+    matches.sort(compareSubmissions);
     const current = pageItems(matches);
-    const nextSignature = JSON.stringify(current);
+    const nextSignature = JSON.stringify([group?.value, current]);
     if (nextSignature === signature) return;
     signature = nextSignature;
     if (!widget && window.hrSubmissionReview) {
       window.hrSubmissionReview.render(current, { drafts, openFeedback, openSubmissions, inFlight },
-        { copyText: submissionCopyText, historyActions, history: openHistoryAction, decide });
+        { copyText: submissionCopyText, historyActions, history: openHistoryAction, decide, groupLabel });
       return;
     }
     for (const card of list.querySelectorAll(".admission-card")) {
@@ -309,7 +327,11 @@
     }
     list.replaceChildren();
     if (!current.length) list.append(label("p", widget ? "No submissions need your decision." : "No matching submissions.", "empty"));
+    let previousGroup;
     for (const item of current) {
+      const heading = groupLabel(item);
+      if (heading && heading !== previousGroup) list.append(label("h2", heading, "admission-group-heading"));
+      previousGroup = heading;
       const card = doc.createElement("details");
       card.className = "admission-card";
       card.dataset.expansionKey = JSON.stringify([item.id, item.revision, item.state]);
@@ -426,7 +448,7 @@
     catch (error) { status.textContent = error.message; }
     finally { busy = false; }
   }
-  filter?.addEventListener("change", () => { signature = null; goToPage(0); });
+  for (const field of [filter, sort, group]) field?.addEventListener("change", () => { signature = null; goToPage(0); });
   search?.addEventListener("input", () => goToPage(0));
   const destinations = [() => 0, () => page - 1, () => page + 1, () => pageCount - 1];
   pageButtons.forEach((button, index) => button?.addEventListener("click", () => {

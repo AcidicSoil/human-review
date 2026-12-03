@@ -83,15 +83,21 @@ if (list && search && filter && !document.body.hasAttribute("data-widget")) {
   const initial = search.value;
   flushSync(() => searchRoot.render(<Input id="admission-search" type="search" defaultValue={initial}
     aria-label="Search submissions" placeholder="Search submissions or IDs…" className="border-solid text-sm" />));
-  createControl(filter);
+  for (const field of [filter, document.getElementById("admission-sort"), document.getElementById("admission-group")]) if (field) createControl(field);
   for (const button of document.querySelectorAll("#admission-pagination button")) {
     button.dataset.slot = "button";
     button.className = buttonVariants({ variant: "outline", size: "sm" }) + " border-solid";
   }
   window.hrSubmissionReview = {
     render(items, state, handlers) {
-      root.render(items.length ? items.map(item => <SubmissionCard key={JSON.stringify([item.id, item.revision, item.state])}
-        item={item} state={state} handlers={handlers} />) : <p className="empty">No matching submissions.</p>);
+      const cards = items.flatMap((item, index) => {
+        const heading = handlers.groupLabel(item);
+        const card = <SubmissionCard key={JSON.stringify([item.id, item.revision, item.state])}
+          item={item} state={state} handlers={handlers} />;
+        return heading && (index === 0 || handlers.groupLabel(items[index - 1]) !== heading)
+          ? [<h2 key={"group:" + heading} className="admission-group-heading">{heading}</h2>, card] : [card];
+      });
+      root.render(cards.length ? cards : <p className="empty">No matching submissions.</p>);
     },
   };
 }

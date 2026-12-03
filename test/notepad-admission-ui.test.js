@@ -449,7 +449,7 @@ test("submission pages bound the rendered cards and retain full-history search a
   await call(endpoint + "/settings", "PATCH", { reviewerEnabled: false });
   const ids = [];
   for (let i = 0; i < 45; i++) {
-    ids.push((await call(base + "/api/notepad?scope=pagination-test", "POST", { author: "agent", text: "Pagination fixture " + i })).submission.id);
+    ids.push((await call(base + "/api/notepad?scope=" + encodeURIComponent(i % 2 ? "/pagination/a/demo" : "/pagination/b/demo"), "POST", { author: "agent", text: "Pagination fixture " + i })).submission.id);
   }
   const dom = new JSDOM(html.replace("__TOKEN__", server.token).replace("__DECISION_TOKEN__", server.humanToken), { url: base + "/notepad/test?route=admission", runScripts: "outside-only" });
   t.after(() => dom.window.close());
@@ -477,6 +477,41 @@ test("submission pages bound the rendered cards and retain full-history search a
   assert.equal(doc.getElementById("admission-next-page").disabled, true);
   doc.getElementById("admission-first-page").click();
   assert.equal(cards()[0].open, true);
+  assert.equal(cards()[0].querySelector(".admission-feedback textarea").value, "Keep this feedback");
+  const sort = doc.getElementById("admission-sort");
+  const group = doc.getElementById("admission-group");
+  assert.ok(sort && group);
+  const set = (field, value) => { field.value = value; field.dispatchEvent(new win.Event("change")); };
+  const allIds = async () => {
+    doc.getElementById("admission-first-page").click();
+    const values = [];
+    for (;;) {
+      values.push(...cards().map(card => card.querySelector(".note-short-id").title));
+      if (doc.getElementById("admission-next-page").disabled) break;
+      doc.getElementById("admission-next-page").click();
+    }
+    return values;
+  };
+  const newest = await allIds();
+  const snapshot = await call(endpoint);
+  const dates = new Map(snapshot.submissions.map(item => [item.id, Date.parse(item.updatedAt)]));
+  const oldest = [...newest].sort((a, b) => dates.get(a) - dates.get(b));
+  set(sort, "oldest");
+  assert.equal(doc.getElementById("admission-page-range").textContent, "1–20 of 45");
+  assert.deepEqual(await allIds(), oldest);
+  set(group, "project");
+  const headings = () => [...doc.querySelectorAll(".admission-group-heading")].map(node => node.textContent);
+  assert.deepEqual(headings(), ["/pagination/a/demo"]);
+  const grouped = await allIds();
+  assert.equal(new Set(grouped).size, 45);
+  assert.deepEqual(grouped, oldest.filter(id => ids.indexOf(id) % 2 === 1).concat(oldest.filter(id => ids.indexOf(id) % 2 === 0)));
+  set(group, "status");
+  assert.deepEqual(headings(), ["Needs decision"]);
+  set(group, "kind");
+  assert.deepEqual(headings(), ["Note"]);
+  set(group, "none");
+  set(sort, "newest");
+  assert.equal(headings().length, 0);
   assert.equal(cards()[0].querySelector(".admission-feedback textarea").value, "Keep this feedback");
   search.value = ids[0];
   search.dispatchEvent(new win.Event("input"));

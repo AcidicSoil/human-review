@@ -984,6 +984,7 @@ body[data-widget] {
 .admission-card [data-decision-action="approve"] { color: var(--pn-on-primary); }
 .admission-card [data-decision-action="decline"], .admission-card [data-history-action="delete"] { color: var(--pn-danger); }
 #admission-page [data-hr-source] { display: none !important; }
+#admission-page .workspace-aggregate-filters { flex-wrap: wrap; }
 #admission-page .workspace-aggregate-filters > .hr-settings-inline { flex: 0 0 auto; flex-wrap: nowrap; gap: 8px; }
 #admission-page .workspace-aggregate-filters > .hr-settings-inline > label { flex: none; max-inline-size: none; white-space: nowrap; }
 #admission-page [data-hr-field="admission-filter"] { flex: 0 0 174px; min-inline-size: 174px; max-inline-size: none; }
@@ -1051,3 +1052,7 @@ body[data-widget] {
 #admission-page-number { white-space: nowrap; padding-inline: 4px; font-variant-numeric: tabular-nums; }
 #admission-page-range { font-variant-numeric: tabular-nums; }
 #admission-status:empty { display: none; }
+
+#admission-page [data-hr-field="admission-sort"], #admission-page [data-hr-field="admission-group"] { flex: 0 0 132px; min-inline-size: 132px; max-inline-size: none; }
+#admission-page [data-hr-field="admission-sort"] [data-slot="select-trigger"], #admission-page [data-hr-field="admission-group"] [data-slot="select-trigger"] { min-block-size: 34px; }
+.admission-group-heading { margin: 4px 0 0; padding: 8px 12px; border-radius: 8px; background: var(--band); color: var(--foreground); font-size: 13px; font-weight: 600; overflow-wrap: anywhere; }
