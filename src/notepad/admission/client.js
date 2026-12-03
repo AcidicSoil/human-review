@@ -236,6 +236,7 @@
       }
       updateReviewerFields();
     }
+    window.hrSettingsControls?.sync();
     const visible = snapshot.submissions.filter(item => widget ? item.state === "awaiting-human" && !item.historyDeletedAt
       : filter.value === "deleted" ? Boolean(item.historyDeletedAt)
       : !item.historyDeletedAt && (filter.value === "all" || (filter.value === "pending" ? pending(item) : !pending(item))));
@@ -419,6 +420,7 @@
     doc.getElementById("reviewer-reasoning").hidden = !reasoningEnabled;
     fields.reasoning.disabled = !reasoningEnabled;
     window.hrModelPicker?.sync();
+    window.hrSettingsControls?.sync();
     doc.getElementById("reviewer-auth-hint").textContent = enabled ? authHints[provider] || "" : "No model requests are made while the review agent is disabled.";
   }
   function reviewerValues() {

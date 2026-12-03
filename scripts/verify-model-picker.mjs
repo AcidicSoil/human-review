@@ -63,7 +63,7 @@ try{
  assert.equal(saved.settings.reviewer.provider,'compatible');
  assert.equal(await ev('document.querySelector("#reviewer-model-ui [role=combobox]").value'),'custom-model-id');
  for(let i=0;i<100;i++){if(await ev('document.querySelector("#reviewer-model-ui [role=combobox]").getAttribute("aria-expanded")==="false" && !document.querySelector("#reviewer-settings button[type=submit]").disabled'))break;await sleep(50)}
- await click('#reviewer-settings [name=reviewerEnabled]');
+ await click('#settings-notepad [data-hr-field=reviewerEnabled] [role=switch]');
  for(let i=0;i<100;i++){if(await ev('document.querySelector("#reviewer-model-ui [role=combobox]").disabled'))break;await sleep(50)}
  assert.equal(await ev('document.querySelector("#reviewer-model-ui [role=combobox]").disabled'),true);
  assert.equal(errors.filter(error=>error.exceptionDetails).length,0);

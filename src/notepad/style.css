@@ -953,3 +953,15 @@ body[data-widget] {
 .hr-model-popup { border: 1px solid var(--pn-line); }
 .hr-model-popup [data-slot="combobox-item"] { overflow-wrap: anywhere; font-size: 14px; }
 .hr-model-popup [data-slot="combobox-empty"] { font-size: 13px; }
+
+/* UIAble form controls share existing persisted native field contracts. */
+#settings-page [data-hr-source] { display: none !important; }
+#settings-page .preference-row > label { min-width: 0; flex: 1; }
+.hr-settings-select { flex: 0 1 58%; min-width: 0; max-width: 340px; }
+.hr-settings-switch { flex: none; display: flex; align-items: center; padding-inline: 6px; }
+.hr-settings-inline { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-width: 0; }
+.hr-settings-inline .hr-settings-select { flex: 1 1 160px; }
+.hr-settings-popup [data-slot="select-item"] { min-width: 0; }
+.hr-settings-popup [data-slot="select-item"] span { white-space: normal; overflow-wrap: anywhere; }
+#settings-page [data-slot="input"], #settings-page [data-slot="textarea"] { background: var(--pn-surface); color: var(--pn-text); }
+#settings-page [data-slot="button"]:not([data-slot="input-group-button"]) { font-size: 13px; }

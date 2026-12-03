@@ -1347,6 +1347,7 @@ function renderWorkspace() {
   }
   window.hrConversations?.setVisible(route === "conversations");
   renderSettingsPreview();
+  window.hrSettingsControls?.sync();
 }
 
 function applyAggregateRouteKind(target) {
@@ -1429,6 +1430,7 @@ window.addEventListener("hr-theme", event => {
   preferences.theme = theme;
   document.documentElement.dataset.theme = theme;
   document.getElementById("notepad-theme").value = theme;
+  window.hrSettingsControls?.sync();
   try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(preferences)); } catch {}
 });
 document.getElementById("notepad-theme").addEventListener("change", (event) => {
@@ -1812,6 +1814,7 @@ function renderAggregateRecords() {
   }
   const groups = grouping === "group" ? groupedNoteSections(all) : [...byGroup].map(([owner, records]) => ({ owner, records }));
   document.getElementById("workspace-note-grouping").value = document.getElementById("workspace-group").value;
+  window.hrSettingsControls?.sync();
   if (grouping === "attention") groups.sort((a,b) => Object.keys(attentionLabels).indexOf(a.owner) - Object.keys(attentionLabels).indexOf(b.owner));
   if (grouping === "project") groups.sort((a, b) => a.owner.localeCompare(b.owner));
   if (grouping === "status") groups.sort((a,b) => ["pending","sent","done"].indexOf(a.owner)-["pending","sent","done"].indexOf(b.owner));
@@ -2189,6 +2192,7 @@ function renderWorkspaceViews() {
   const selected = select.value;
   select.replaceChildren(new Option("Choose view", ""), ...workspaceSavedViews.map(view => new Option(view.name, view.name)));
   select.value = selected;
+  window.hrSettingsControls?.sync();
 }
 
 function applyWorkspaceView(view) {
@@ -2197,6 +2201,7 @@ function applyWorkspaceView(view) {
   renderAggregateScopes();
   renderProjectRoster();
   renderAggregateRecords();
+  window.hrSettingsControls?.sync();
 }
 
 document.getElementById("workspace-reset").addEventListener("click", () =>
@@ -2220,6 +2225,7 @@ document.getElementById("workspace-save-view").addEventListener("submit", async 
     workspaceSavedViews = state.views;
     renderWorkspaceViews();
     document.getElementById("workspace-saved-views").value = name;
+    window.hrSettingsControls?.sync();
     status.textContent = "Saved view: " + name;
   } catch (error) { status.textContent = error.message; }
 });
