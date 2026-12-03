@@ -24,6 +24,7 @@
   const drafts = new Map();
   const openFeedback = new Set();
   const openSubmissions = new Set();
+  const inFlight = new Set();
   const pending = item => ["queued", "awaiting-human", "revising"].includes(item.state);
   const label = (tag, value, className) => {
     const node = doc.createElement(tag);
@@ -141,15 +142,36 @@
     else historyIntent = null;
   });
 
-  function historyControls(item) {
-    const controls = label("div", "", "admission-card-content-actions");
-    const actions = label("div", "", "admission-actions");
-    const feedback = doc.createElement("textarea");
-    const allowed = item.state === "revising" ? [["cancel-revision", "Cancel revision"]]
+  function historyActions(item) {
+    return item.state === "revising" ? [["cancel-revision", "Cancel revision"]]
       : item.historyDeletedAt ? [["restore", "Restore history"]]
       : item.state === "declined" ? [["reopen", "Reopen"], ["regenerate", "Regenerate"], ["delete", "Delete"]]
       : item.publishedNote ? [["regenerate", "Regenerate"], ["delete", "Delete"]]
       : [["delete", "Delete history"]];
+  }
+
+  async function decide(item, action, feedback) {
+    if (inFlight.has(item.id)) return;
+    inFlight.add(item.id);
+    try {
+      await request(endpoint + "/" + item.id + "/decision", "POST", { action, revision: item.revision, feedback });
+      drafts.delete(item.id);
+      openFeedback.delete(item.id);
+      signature = null;
+      await refresh();
+    } catch (error) { status.textContent = error.message; }
+    finally {
+      inFlight.delete(item.id);
+      signature = null;
+      render();
+    }
+  }
+
+  function historyControls(item) {
+    const controls = label("div", "", "admission-card-content-actions");
+    const actions = label("div", "", "admission-actions");
+    const feedback = doc.createElement("textarea");
+    const allowed = historyActions(item);
     if (!item.historyDeletedAt && allowed.some(([action]) => action === "regenerate")) {
       feedback.setAttribute("aria-label", "Revision feedback");
       feedback.placeholder = "Optional revision feedback";
@@ -251,13 +273,19 @@
     const nextSignature = JSON.stringify(matches);
     if (nextSignature === signature) return;
     signature = nextSignature;
+    matches.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+    if (!widget && window.hrSubmissionReview) {
+      window.hrSubmissionReview.render(matches, { drafts, openFeedback, openSubmissions, inFlight },
+        { copyText: submissionCopyText, historyActions, history: openHistoryAction, decide });
+      return;
+    }
     for (const card of list.querySelectorAll(".admission-card")) {
       if (card.open) openSubmissions.add(card.dataset.expansionKey);
       else openSubmissions.delete(card.dataset.expansionKey);
     }
     list.replaceChildren();
     if (!matches.length) list.append(label("p", widget ? "No submissions need your decision." : "No matching submissions.", "empty"));
-    for (const item of matches.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))) {
+    for (const item of matches) {
       const card = doc.createElement("details");
       card.className = "admission-card";
       card.dataset.expansionKey = JSON.stringify([item.id, item.revision, item.state]);

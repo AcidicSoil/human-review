@@ -972,3 +972,22 @@ body[data-widget] {
 .hr-dialog-content form { min-inline-size: 0; }
 .hr-dialog-content textarea { max-inline-size: 100%; }
 .hr-dialog-content .capture { border: 0; box-shadow: none; }
+
+/* UIAble Submission Review uses keyed disclosures and the existing theme. */
+.admission-card [data-slot="collapsible-content"][hidden] { display: none; }
+.admission-card button.admission-card-summary { width: 100%; border: 0; background: transparent; text-align: start; color: var(--pn-text); }
+.admission-card [data-slot="collapsible-trigger"][aria-expanded="true"].admission-card-summary::before { content: "⌄"; }
+.admission-card .hr-feedback-trigger { border: 0; background: transparent; padding: 4px 0; color: var(--pn-text); font-size: var(--pn-type-meta); text-align: start; }
+.admission-card .hr-feedback-trigger::before { content: "›"; margin-inline-end: 6px; }
+.admission-card .hr-feedback-trigger[aria-expanded="true"]::before { content: "⌄"; }
+.admission-card [data-slot="button"] { font-size: 13px; }
+.admission-card [data-decision-action="approve"] { color: var(--pn-on-primary); }
+.admission-card [data-decision-action="decline"], .admission-card [data-history-action="delete"] { color: var(--pn-danger); }
+#admission-page [data-hr-source] { display: none !important; }
+#admission-page .workspace-aggregate-filters > .hr-settings-inline { flex: 0 0 auto; flex-wrap: nowrap; gap: 8px; }
+#admission-page .workspace-aggregate-filters > .hr-settings-inline > label { flex: none; max-inline-size: none; white-space: nowrap; }
+#admission-page [data-hr-field="admission-filter"] { flex: 0 0 174px; min-inline-size: 174px; max-inline-size: none; }
+.admission-card .admission-criteria [data-slot="badge"] { font-size: 12px; line-height: 1.25; }
+.admission-card .admission-actions [data-slot="button"] { min-block-size: 32px; }
+.admission-card .note-identifiers [data-slot="button"] { min-block-size: 24px; }
+#admission-page [data-hr-field="admission-filter"] [data-slot="select-trigger"] { min-block-size: 34px; }

@@ -1,5 +1,6 @@
 import "./dialog-controls.jsx";
 import "./settings-controls.jsx";
+import "./submission-review.jsx";
 import React, { useState } from "react";
 import { createRoot } from "react-dom/client";
 import { Combobox, ComboboxInput, ComboboxContent, ComboboxEmpty, ComboboxList, ComboboxItem } from "@/components/ui/combobox";

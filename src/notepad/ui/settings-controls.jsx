@@ -23,7 +23,7 @@ function SettingsControl({ id, labelId, checked, disabled, value, items, update 
   </Select>;
 }
 
-function createControl(field) {
+export function createControl(field) {
   const key = fieldKey(field);
   const id = "hr-settings-" + key;
   const label = field.closest("label");

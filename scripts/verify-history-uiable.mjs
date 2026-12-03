@@ -1,5 +1,5 @@
 import {spawn} from 'node:child_process';
-import {mkdtemp,readFile,rm} from 'node:fs/promises';
+import {mkdtemp,readFile,rm,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import assert from 'node:assert/strict';
@@ -26,21 +26,80 @@ try{
  ws.onmessage=e=>{const m=JSON.parse(e.data);if(m.id){const p=pending.get(m.id);pending.delete(m.id);if(m.error)p.reject(Error(m.error.message));else p.resolve(m.result)}else if(m.method==='Runtime.exceptionThrown'||m.method==='Log.entryAdded'&&m.params.entry.level==='error')errors.push(m.params)};
  const c=(method,params={})=>new Promise((resolve,reject)=>{const id=++seq;pending.set(id,{resolve,reject});ws.send(JSON.stringify({id,method,params}))});
  const ev=async expression=>{const r=await c('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.text);return r.result.value};
- const click=async sel=>{const [x,y]=await ev('(()=>{const e=document.querySelector('+JSON.stringify(sel)+');e.scrollIntoView({block:"center"});const r=e.getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]})()');await c('Input.dispatchMouseEvent',{type:'mousePressed',x,y,button:'left',clickCount:1});await c('Input.dispatchMouseEvent',{type:'mouseReleased',x,y,button:'left',clickCount:1})};
+ const click=async sel=>{
+   let point;
+   for(let i=0;i<100;i++){
+     point=await ev('(()=>{const e=document.querySelector('+JSON.stringify(sel)+');if(!e||e.disabled||!e.getClientRects().length)return null;e.scrollIntoView({block:"center"});const r=e.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2;return r.width>0&&r.height>0&&e.contains(document.elementFromPoint(x,y))?[x,y]:null})()');
+     if(point)break;await sleep(30);
+   }
+   assert(point,'Control must be visible and clickable: '+sel);
+   const [x,y]=point;
+   await c('Input.dispatchMouseEvent',{type:'mousePressed',x,y,button:'left',clickCount:1});
+   await c('Input.dispatchMouseEvent',{type:'mouseReleased',x,y,button:'left',clickCount:1});
+ };
  await c('Page.enable');await c('Runtime.enable');await c('Log.enable');await c('Emulation.setDeviceMetricsOverride',{width:1920,height:1080,deviceScaleFactor:1,mobile:false});
 
  await c('Page.navigate',{url:'http://127.0.0.1:'+app.port+'/notepad/'+app.viewToken+'?scope='+encodeURIComponent('/projects/demo')+'&route=admission'});
  for(let i=0;i<100;i++){if(await ev('document.querySelectorAll(".admission-card").length===2'))break;await sleep(75)}
  assert.equal(await ev('document.querySelectorAll(".admission-card").length'),2);
 
- const faces = await ev('(()=>[...document.querySelectorAll(".admission-card")].map(card=>{const summary=card.querySelector("summary"),id=summary.querySelector(".admission-short-id"),header=summary.querySelector(".admission-card-header");return {id:id.title,x:id.getBoundingClientRect().left,headerX:header.getBoundingClientRect().left,open:card.open}}))()');
+ const faces = await ev('(()=>[...document.querySelectorAll(".admission-card")].map(card=>{const summary=card.querySelector("[data-slot=collapsible-trigger]"),id=summary.querySelector(".admission-short-id"),header=summary.querySelector(".admission-card-header");return {id:id.title,x:id.getBoundingClientRect().left,headerX:header.getBoundingClientRect().left,open:summary.getAttribute("aria-expanded")==="true"}}))()');
  assert(faces.every(face=>face.id.length===36&&face.x>face.headerX&&!face.open));
- await click('.admission-card > summary');
- await click('.admission-card .admission-actions button');
- for(let i=0;i<100&&await ev('document.querySelectorAll(".admission-card").length')!==1;i++)await sleep(50);
- assert.equal(await ev('document.querySelectorAll(".admission-card").length'),1);
- await ev('(()=>{const f=document.getElementById("admission-filter");f.value="history";f.dispatchEvent(new Event("change"));})()');
- await click('.admission-card > summary');
+ assert.equal(await ev('document.querySelectorAll(".admission-card[data-slot=card]").length'),2);
+ assert.equal(await ev('document.querySelectorAll(".admission-card .admission-state[data-slot=badge]").length'),2);
+ assert(await ev('Boolean(document.querySelector("#admission-page [data-slot=select-trigger]"))'));
+ assert(await ev('Boolean(document.querySelector("#admission-search[data-slot=input]"))'));
+ const filterLayout=await ev(`(()=>{const label=document.getElementById("hr-settings-admission-filter-label");const button=document.querySelector("#admission-page [data-slot=select-trigger]");const range=document.createRange();range.selectNodeContents(label);return {labelRight:range.getBoundingClientRect().right,buttonLeft:button.getBoundingClientRect().left}})()`);
+ assert(filterLayout.labelRight+4<=filterLayout.buttonLeft,"Show label must not overlap the filter");
+ await click('.admission-card [data-slot=collapsible-trigger]');
+ await click('.admission-card .admission-feedback [data-slot=collapsible-trigger]');
+ await click('.admission-card .admission-feedback textarea');
+ await c('Input.insertText',{text:'Retain this draft'});
+ const firstId=await ev('document.querySelector(".admission-short-id").title');
+ const added=await fetch('http://127.0.0.1:'+app.port+'/api/notepad?scope='+encodeURIComponent('/projects/demo'),{method:'POST',headers:{'x-human-review-token':app.token,'content-type':'application/json'},body:JSON.stringify({text:'Third submission'})});
+ assert.equal(added.status,202);
+ await ev('window.hrAdmission.refresh()');
+ for(let i=0;i<100;i++){if(await ev('document.querySelectorAll(".admission-card").length===3'))break;await sleep(50)}
+ assert.equal(await ev('document.querySelectorAll(".admission-card").length'),3);
+ assert.equal(await ev('document.activeElement.value'),'Retain this draft');
+ assert.equal(await ev('document.activeElement.closest(".admission-card").querySelector(".admission-short-id").title'),firstId);
+
+ await ev('(()=>{const s=document.getElementById("admission-search");s.value="no-match-xyz";s.dispatchEvent(new Event("input",{bubbles:true}));})()');
+ for(let i=0;i<100;i++){if(await ev('!document.querySelector(".admission-card")'))break;await sleep(30)}
+ assert.equal(await ev('document.querySelectorAll(".admission-card").length'),0);
+ await ev('(()=>{const s=document.getElementById("admission-search");s.value='+JSON.stringify(firstId.toUpperCase())+';s.dispatchEvent(new Event("input",{bubbles:true}));})()');
+ for(let i=0;i<100;i++){if(await ev('document.querySelector(".admission-feedback textarea")?.value==="Retain this draft"'))break;await sleep(30)}
+ assert.equal(await ev('document.querySelector(".admission-card [data-slot=collapsible-trigger]").getAttribute("aria-expanded")'),'true');
+ assert.equal(await ev('document.querySelector(".admission-feedback textarea").value'),'Retain this draft');
+ assert(await ev('Boolean(document.querySelector(".admission-criteria [data-slot=badge]"))'));
+ assert.equal(await ev('getComputedStyle(document.querySelector(".admission-criteria [data-slot=badge]")).fontSize'),'12px');
+ await ev('Object.defineProperty(navigator,"clipboard",{configurable:true,value:{writeText:async value=>{window.copiedSubmission=value}}})');
+ await click('.admission-card .note-copy-id');
+ assert.equal(await ev('window.copiedSubmission'),firstId);
+ await click('.admission-card .note-copy-reference');
+ assert.equal(await ev('window.copiedSubmission'),'Human Review submission: '+firstId+'\nProject: /projects/demo');
+ await click('.admission-card .note-copy-content');
+ assert.match(await ev('window.copiedSubmission'),/AI review: uncertain/);
+ await ev('Object.defineProperty(navigator,"clipboard",{configurable:true,value:{writeText:async()=>{throw new Error("Denied")}}})');
+ await click('.admission-card .note-copy-id');
+ for(let i=0;i<100;i++){if(await ev('document.activeElement.classList.contains("admission-copy-fallback")'))break;await sleep(30)}
+ assert.equal(await ev('document.activeElement.value'),firstId);
+ assert.equal(await ev('document.activeElement.selectionEnd-document.activeElement.selectionStart'),firstId.length);
+ if(process.env.HR_P04_SCREENSHOT) {
+  const capture=await c('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});
+  await writeFile(process.env.HR_P04_SCREENSHOT,Buffer.from(capture.data,'base64'));
+ }
+
+ await click('.admission-card [data-decision-action=approve]');
+ for(let i=0;i<100&&await ev('document.querySelectorAll(".admission-card").length')!==0;i++)await sleep(50);
+ assert.equal(await ev('document.querySelectorAll(".admission-card").length'),0);
+ await ev('(()=>{const s=document.getElementById("admission-search");s.value="";s.dispatchEvent(new Event("input",{bubbles:true}));})()');
+ for(let i=0;i<100&&await ev('document.querySelectorAll(".admission-card").length')!==2;i++)await sleep(50);
+ assert.equal(await ev('document.querySelectorAll(".admission-card").length'),2);
+ await click('#admission-page [data-slot=select-trigger]');
+ await sleep(150);
+ await click('[role=option][data-value=history]');
+ await click('.admission-card [data-slot=collapsible-trigger]');
  await click('[data-history-action="regenerate"]');
  assert.match(await ev('document.getElementById("admission-history-warning").textContent'),/unchanged until/);
  await click('#admission-history-cancel');
@@ -68,6 +127,54 @@ try{
  await click('#admission-history-confirm');
  for(let i=0;i<100&&(await notes()).some(n=>n.id===id);i++)await sleep(50);
  assert(!(await notes()).some(n=>n.id===id));
+ for(let i=0;i<100;i++){if(await ev('!document.getElementById("admission-history-dialog").open && !document.querySelector(".admission-card")'))break;await sleep(30)}
+ assert.equal(await ev('document.getElementById("admission-history-dialog").open'),false);
+ await click('#admission-page [data-slot=select-trigger]');
+ await sleep(150);
+ await click('[role=option][data-value=deleted]');
+ assert.equal(await ev('document.getElementById("admission-filter").value'),'deleted');
+ const deletedCard='.admission-card:has([data-history-action=restore])';
+ if(await ev('document.querySelector('+JSON.stringify(deletedCard+' [data-slot=collapsible-trigger]')+')?.getAttribute("aria-expanded")')!=='true') await click(deletedCard+' [data-slot=collapsible-trigger]');
+ await click('[data-history-action=restore]');
+ assert.equal(await ev('document.getElementById("admission-history-dialog").open'),true,"Restore opens confirmation");
+ assert.match(await ev('document.getElementById("admission-history-title").textContent'),/Restore/);
+ await click('#admission-history-confirm');
+ for(let i=0;i<100;i++){if(await ev('!document.querySelector(".admission-card")'))break;await sleep(30)}
+ assert.equal(await ev('document.querySelectorAll(".admission-card").length'),0);
+ assert(!(await notes()).some(n=>n.id===id));
+ await click('[data-route=settings]');
+ await click('[data-settings-view=appearance]');
+ await click('#settings-appearance [data-slot=select-trigger]');
+ await sleep(150);
+ await click('[role=option][data-value=dark]');
+ for(let i=0;i<100;i++){if(await ev('document.documentElement.dataset.theme==="dark"'))break;await sleep(50)}
+ assert.equal(await ev('document.documentElement.dataset.theme'),'dark');
+ await click('[data-route=admission]');
+ await click('#admission-page [data-slot=select-trigger]');
+ await sleep(150);
+ await click('[role=option][data-value=pending]');
+ assert.equal(await ev('document.getElementById("admission-filter").value'),'pending');
+ await click('.admission-card [data-slot=collapsible-trigger]');
+ await click('.admission-card .admission-feedback [data-slot=collapsible-trigger]');
+ await click('.admission-card .admission-feedback textarea');
+ await c('Input.insertText',{text:'Clarify this request'});
+ const revisionId=await ev('document.querySelector(".admission-short-id").title');
+ const submissions=async()=> (await (await fetch('http://127.0.0.1:'+app.port+'/api/notepad/admission',{headers:{'x-human-review-token':app.token}})).json()).submissions;
+ if(process.env.HR_P04_SCREENSHOT) {
+   const capture=await c('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});
+   await writeFile(process.env.HR_P04_SCREENSHOT.replace(/\.png$/,'-dark.png'),Buffer.from(capture.data,'base64'));
+ }
+ await click('.admission-card [data-decision-action=regenerate]');
+ for(let i=0;i<100;i++){if((await submissions()).some(item=>item.id===revisionId&&item.state==='revising'))break;await sleep(30)}
+ const revising=(await submissions()).find(item=>item.id===revisionId);
+ assert.equal(revising.state,'revising');assert.equal(revising.feedback,'Clarify this request');assert(revising.handoffId);
+ const revisionCard='.admission-card:has(.admission-short-id[title="'+revisionId+'"])';
+ const revisingCard=revisionCard+':has([data-history-action=cancel-revision])';
+ await click(revisingCard+' [data-slot=collapsible-trigger]');
+ await click(revisingCard+' [data-history-action=cancel-revision]');
+ await click('#admission-history-confirm');
+ for(let i=0;i<100;i++){if((await submissions()).some(item=>item.id===revisionId&&item.state!=='revising'))break;await sleep(30)}
+ assert.notEqual((await submissions()).find(item=>item.id===revisionId).state,'revising');
  assert.deepEqual(errors,[]);
- console.log('1920x1080 UIAble AlertDialog: label, safe initial focus, Escape cancel, confirmed deletion PASS');
+ console.log('1920x1080 UIAble Submission Review: cards, badges, search, filter, refresh focus, draft, copy fallback, approval and history confirmation PASS');
 }finally{ws?.close();chrome.kill();app.dispose();app.server.close();await rm(temp,{recursive:true,force:true}).catch(()=>{})}

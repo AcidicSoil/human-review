@@ -1,0 +1,91 @@
+import React, { useState } from "react";
+import { createRoot } from "react-dom/client";
+import { flushSync } from "react-dom";
+import { Card, CardContent } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Collapsible, CollapsibleTrigger, CollapsibleContent } from "@/components/ui/collapsible";
+import { Input } from "@/components/ui/input";
+import { CopyControls, SubmissionActions } from "./submission-controls.jsx";
+import { createControl } from "./settings-controls.jsx";
+
+const labels = { "awaiting-human": "Needs decision", queued: "Reviewing", revising: "Revision requested", published: "Approved", declined: "Declined" };
+const kinds = { note: "Note", edit: "Edit", report: "Issue report", message: "Agent message" };
+const variants = { "awaiting-human": "amber", queued: "blue", revising: "purple", published: "emerald", declined: "rose" };
+
+function Review({ review }) {
+  const score = Math.round(review.confidence * 100) + "%";
+  const verdict = { approve: "Recommend approval", reject: "Recommend decline", uncertain: "Needs confirmation" }[review.verdict];
+  return <section className="admission-review">
+    <p className="admission-verdict" data-verdict={review.verdict}>{verdict}{review.verdict === "uncertain" && review.judgments ? "" : " · " + score + (review.judgments ? " decision score" : " confidence")}</p>
+    <p className="admission-review-summary">{review.summary}</p>
+    {review.checks && <ul className="admission-criteria">
+      {Object.entries({ ...review.checks, ...(review.policyCheck ? { policy: review.policyCheck } : {}) }).map(([key, result]) =>
+        <Badge key={key} render={<li />} variant={({ pass: "emerald", fail: "rose", unknown: "amber" })[result] || "outline"}
+          data-result={result} className="border-solid">{key}: {result}</Badge>)}
+    </ul>}
+    {review.decisionModel && <p className="admission-kind">Model: {review.decisionModel.split(/[/\\]/).at(-1)}</p>}
+    {review.provenance === "unverified" && <p className="admission-review-summary">Human confirmation required for user authorization.</p>}
+  </section>;
+}
+
+function Identifiers({ item }) {
+  const fields = [["Submission ID", item.id], ["Note ID", item.noteId], ["Source ID", item.sourceId], ["Handoff ID", item.handoffId],
+    ["Thread ID", item.message?.threadId], ["Request ID", item.message?.requestId]];
+  return <div>{fields.filter(([name, id]) => id && !(name === "Note ID" && id === item.id)).map(([name, id]) =>
+    <small key={name} className="record-identifier">{name}: <code>{id}</code></small>)}</div>;
+}
+
+function SubmissionCard({ item, state, handlers }) {
+  const key = JSON.stringify([item.id, item.revision, item.state]);
+  const [open, setOpen] = useState(state.openSubmissions.has(key));
+  const lines = item.text.trim().split("\n");
+  const title = lines[0].replace(/^#{1,6}\s+/, "").trim();
+  const body = (item.message?.title && item.message.title !== title ? lines : lines.slice(1)).join("\n").trim();
+  const kind = kinds[item.kind || "note"] || item.kind;
+  return <Card className="admission-card mb-0 border-solid" data-expansion-key={key}>
+    <Collapsible open={open} onOpenChange={next => {
+      setOpen(next);
+      if (next) state.openSubmissions.add(key); else state.openSubmissions.delete(key);
+    }}>
+      <CollapsibleTrigger type="button" className="admission-card-summary w-full text-left">
+        <span className="admission-card-header">
+          <span className="admission-meta">
+            <strong className="admission-project" title={item.scope}>{item.scope.split(/[\\/]/).filter(Boolean).at(-1) || item.scope}</strong>
+            <Badge variant={variants[item.state] || "outline"} className="admission-state border-solid" data-state={item.state}>{labels[item.state] || item.state.replaceAll("-", " ")}</Badge>
+          </span>
+          <span className="admission-title">{item.message?.title || title}</span>
+          <small className="admission-kind">{kind} · Revision {item.revision}</small>
+        </span>
+        <span className="note-short-id admission-short-id" title={item.id}>#{item.id.slice(0, 8)}</span>
+      </CollapsibleTrigger>
+      <CollapsibleContent keepMounted>
+        <CardContent className="admission-card-content p-0">
+          <Identifiers item={item} />
+          <CopyControls item={item} copyText={handlers.copyText(item)} />
+          {body && <p className="admission-text">{body}</p>}
+          {item.reviewSkipped && <p className="admission-review-summary">AI reviewer disabled — manual decision required.</p>}
+          {item.review && <Review review={item.review} />}
+          {item.state !== "queued" && <SubmissionActions item={item} state={state} handlers={handlers} />}
+        </CardContent>
+      </CollapsibleContent>
+    </Collapsible>
+  </Card>;
+}
+
+const list = document.getElementById("admission-list");
+const search = document.getElementById("admission-search");
+const filter = document.getElementById("admission-filter");
+if (list && search && filter && !document.body.hasAttribute("data-widget")) {
+  const root = createRoot(list);
+  const searchRoot = createRoot(search.parentElement);
+  const initial = search.value;
+  flushSync(() => searchRoot.render(<Input id="admission-search" type="search" defaultValue={initial}
+    aria-label="Search submissions" placeholder="Search submissions or IDs…" className="border-solid text-sm" />));
+  createControl(filter);
+  window.hrSubmissionReview = {
+    render(items, state, handlers) {
+      root.render(items.length ? items.map(item => <SubmissionCard key={JSON.stringify([item.id, item.revision, item.state])}
+        item={item} state={state} handlers={handlers} />) : <p className="empty">No matching submissions.</p>);
+    },
+  };
+}
