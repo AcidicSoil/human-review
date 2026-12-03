@@ -82,11 +82,24 @@ async function runProvider(prompt, schema, signal, config, instructions = policy
   } finally { signal.removeEventListener("abort", abort); }
 }
 
+async function reviewWithCleanup(config, signal, context, run) {
+  return withLocalRuntime(config, signal, async () => {
+    const session = { unloadAfterTest: true };
+    try {
+      await prepareModelTest(config, session, signal);
+      session.started = true;
+      return await withReviewRetry(() => run(session), config, signal, context);
+    } finally {
+      await finishModelTest(config, session, context);
+    }
+  });
+}
+
 export async function runReview(prompt, configuration = defaultReviewer, signal = AbortSignal.timeout(REVIEW_TIMEOUT_MS)) {
   const config = normalizeReviewer(configuration);
   const bounded = AbortSignal.any([signal, AbortSignal.timeout(REVIEW_TIMEOUT_MS)]);
-  const result = await withReviewRetry(async () => validateReview(await withLocalRuntime(config, bounded, () => runProvider(prompt, reviewSchema, bounded, config))), config, bounded,
-    { operation: "review", diagnosticId: randomUUID() });
+  const result = await reviewWithCleanup(config, bounded, { operation: "review", diagnosticId: randomUUID() },
+    async session => validateReview(await runProvider(prompt, reviewSchema, bounded, config, policy, "", session)));
   return result.value;
 }
 
@@ -171,8 +184,9 @@ export function createReviewer(queue, { run = runProvider } = {}) {
           const instructions = policy + "\nUser policy:\n" + custom +
             "\nReturn a structured verdict. If context is truncated, uniqueness is unknown.";
           const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(REVIEW_TIMEOUT_MS)]);
-          const { value } = await withReviewRetry(async () => validateReview(await withLocalRuntime(config, signal, () => run(JSON.stringify(data), reviewSchema,
-            signal, config, instructions, custom))), config, signal, { operation: "submission-review", diagnosticId: randomUUID(), submissionId: item.id, revision: item.revision });
+          const { value } = await reviewWithCleanup(config, signal,
+            { operation: "submission-review", diagnosticId: randomUUID(), submissionId: item.id, revision: item.revision },
+            async session => validateReview(await run(JSON.stringify(data), reviewSchema, signal, config, instructions, custom, session)));
           if (data.contextTruncated && value.checks.unique !== "fail") {
             value.checks.unique = "unknown";
             if (value.verdict === "approve") { value.verdict = "uncertain"; value.confidence = 0; }

@@ -308,6 +308,42 @@ test("Ollama connection tests unload a cold model even when structured output fa
   assert.equal(retained.cleanup.status,"disabled");
   assert.equal(loaded,true);
   assert.equal(unloads,2);
+  // Ordinary reviews must clean up even when the connection-test switch is off.
+  loaded=false;
+  assert.deepEqual(await runReview("Ordinary review",config),verdict);
+  assert.equal(loaded,false);
+  assert.equal(unloads,3);
+  invalid=true;
+  await assert.rejects(runReview("Failed ordinary review",config));
+  assert.equal(loaded,false);
+  assert.equal(unloads,4);
+  invalid=false;loaded=true;
+  assert.deepEqual(await runReview("Warm ordinary review",config),verdict);
+  assert.equal(loaded,true);
+  assert.equal(unloads,4);
+  loaded=false;
+  const {createReviewer}=await import("../src/notepad/admission/reviewer.js");
+  const reviewState=fs.mkdtempSync(path.join(os.tmpdir(),"hr-ordinary-review-"));
+  process.env.HUMAN_REVIEW_STATE_DIR=reviewState;
+  try {
+    const queue=new AdmissionQueue(new NotepadStore());
+    queue.configure({reviewer:config,reviewerEnabled:true,automatic:false,unloadAfterTest:false});
+    const item=queue.submit("/ordinary-cleanup", {text:"Actual queued review cleanup"});
+    const reviewer=createReviewer(queue);
+    reviewer.kick();
+    try {
+      for(let i=0;i<200&&reviewer.busy();i++)await new Promise(resolve=>setTimeout(resolve,10));
+      assert.equal(queue.get(item.id,item.revision).state,"awaiting-human");
+      assert.deepEqual(queue.get(item.id,item.revision).review,verdict);
+      assert.equal(loaded,false);
+      const diagnostics=fs.readFileSync(path.join(reviewState,"reviewer-diagnostics.jsonl"),"utf8").trim().split("\n").map(JSON.parse);
+      assert(diagnostics.some(event=>event.submissionId===item.id&&event.stage==="model-cleanup"&&event.status==="unloaded"));
+    }finally{reviewer.close();}
+  } finally {
+    process.env.HUMAN_REVIEW_STATE_DIR=state;
+    fs.rmSync(reviewState,{recursive:true,force:true});
+  }
+
 });
 
 test("LM Studio test owns a distinct cold instance and preserves preloaded instances", async () => {
@@ -334,7 +370,7 @@ test("LM Studio test owns a distinct cold instance and preserves preloaded insta
 });
 
 test("Ollama abort still attempts cleanup with a fresh deadline", async t => {
-  const controller = new AbortController();
+  let controller = new AbortController();
   let loaded = false;
   const server = http.createServer(async (req, res) => {
     res.setHeader("content-type", "application/json");
@@ -359,6 +395,9 @@ test("Ollama abort still attempts cleanup with a fresh deadline", async t => {
   assert.equal(result.ok, false);
   assert.equal(result.structuredOutput.code, "TIMEOUT");
   assert.equal(result.cleanup.status, "unloaded");
+  assert.equal(loaded, false);
+  controller = new AbortController();
+  await assert.rejects(runReview("Cancelled ordinary review", { provider: "ollama", model: "test", baseUrl: "http://127.0.0.1:" + server.address().port }, controller.signal), { code: "TIMEOUT" });
   assert.equal(loaded, false);
 });
 
