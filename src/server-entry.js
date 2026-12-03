@@ -1,16 +1,31 @@
 import { start } from "./server.js";
+import { idleShutdownMs, logServerLifecycle } from "./server-lifecycle.js";
+
+function errorDetails(error) {
+  const safe = value => typeof value === "string" && /^[A-Za-z0-9_]+$/.test(value) ? value : undefined;
+  return { errorName: safe(error?.name), errorCode: safe(error?.code) };
+}
+
+process.on("uncaughtExceptionMonitor", (error, origin) => {
+  logServerLifecycle("crash", { origin, ...errorDetails(error) });
+});
+process.on("exit", code => logServerLifecycle("exit", { code }));
+for (const signal of ["SIGTERM", "SIGINT"]) {
+  process.on(signal, () => {
+    logServerLifecycle("signal", { signal });
+    process.exit(0);
+  });
+}
+
+if (process.platform !== "win32") process.on("SIGHUP", () => logServerLifecycle("signal", { signal: "SIGHUP", action: "ignored" }));
 
 const port = Number(process.env.HUMAN_REVIEW_PORT || 0);
 try {
-  await start(port);
+  const app = await start(port);
+  logServerLifecycle("started", { port: app.port, idleShutdownMs: idleShutdownMs() });
 } catch (err) {
-  // Another server already owns this state directory: the CLI that spawned
-  // us finds it through server.json, so leaving quietly is the right answer.
-  if (err && err.code === "EALREADY") process.exit(0);
-  // start() already reported any other cause (e.g. HUMAN_REVIEW_PORT in use).
+  // Another server already owns this state directory.
+  if (err?.code === "EALREADY") process.exit(0);
+  logServerLifecycle("startup-failed", errorDetails(err));
   process.exit(1);
 }
-
-// The detached server exits on its own once idle (see IDLE_SHUTDOWN_MS).
-process.on("SIGTERM", () => process.exit(0));
-process.on("SIGINT", () => process.exit(0));

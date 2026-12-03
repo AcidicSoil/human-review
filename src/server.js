@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { atomicWrite, Store, resolveAsset } from "./state.js";
 import { handleArtifacts } from "./notepad/artifacts.js";
 import { createNotepadRoute } from "./notepad/routes.js";
+import { idleShutdownMs, logServerLifecycle } from "./server-lifecycle.js";
 import { injectSdk, stripSdk } from "./html-transform.js";
 import { isMarkdown, renderMarkdownPage } from "./markdown.js";
 import { canonicalTarget, ensureStateDir, localUrl, SERVER_PROTOCOL, serverPath, stateDir, targetKey } from "./paths.js";
@@ -42,7 +43,7 @@ const MIME = {
 const MAX_BODY = 24 * 1024 * 1024;
 const POLL_HEARTBEAT_MS = 15000;
 const WATCH_INTERVAL_MS = 400;
-const IDLE_SHUTDOWN_MS = Number(process.env.HUMAN_REVIEW_IDLE_MS || 45 * 60 * 1000);
+const IDLE_SHUTDOWN_MS = idleShutdownMs();
 /** A window with no live connection this long is treated as closed for good. */
 const SESSION_TTL_MS = 30 * 60 * 1000;
 /** After a tab says it is going away, how long a reload has to come back. */
@@ -1525,7 +1526,10 @@ export function createServer({ reviewRunner } = {}) {
     const busy = [...sessions.values()].some((s) => s.clients.size > 0)
       || [...pollers.values()].some((s) => s.size > 0)
       || notepadRoute.hasOpenWindows();
-    if (!busy && now - lastActivity > IDLE_SHUTDOWN_MS) process.exit(0);
+    if (IDLE_SHUTDOWN_MS > 0 && !busy && now - lastActivity > IDLE_SHUTDOWN_MS) {
+      logServerLifecycle("idle-shutdown", { idleMs: now - lastActivity });
+      process.exit(0);
+    }
   }, 60000);
   sweep.unref();
 

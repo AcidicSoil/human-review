@@ -112,3 +112,56 @@ test("two CLIs replacing an older server converge on one replacement", async t =
   replacement=await awaitRecord(record,value=>value.protocol===SERVER_PROTOCOL);
   assert.notEqual(replacement.pid,outdated.pid);
 });
+
+test("the detached server stays available after 46 idle minutes and records its shutdown", async t => {
+  const directory=fs.mkdtempSync(path.join(os.tmpdir(),"hr-idle-persistence-"));
+  const stateDir=path.join(directory,"state");
+  const env={...process.env,HUMAN_REVIEW_STATE_DIR:stateDir};
+  delete env.HUMAN_REVIEW_IDLE_MS;
+  delete env.HUMAN_REVIEW_PORT;
+  // Run the actual server entrypoint with accelerated housekeeping and clock.
+  const prelude="const interval=globalThis.setInterval;const now=Date.now;let offset=0;Date.now=()=>now()+offset;globalThis.setInterval=(fn,ms,...args)=>ms===60000?interval(()=>{offset=46*60000;fn(...args)},20):interval(fn,ms,...args)";
+  const child=spawn(process.execPath,["--import","data:text/javascript,"+encodeURIComponent(prelude),"src/server-entry.js"],{cwd:root,env,stdio:"ignore"});
+  const exited=new Promise(resolve=>child.once("exit",(code,signal)=>resolve({code,signal})));
+  t.after(async()=>{
+    if(child.exitCode===null&&child.signalCode===null)child.kill("SIGTERM");
+    await exited;
+    fs.rmSync(directory,{recursive:true,force:true});
+  });
+  const record=await awaitRecord(path.join(stateDir,"server.json"),value=>value.pid===child.pid);
+  await new Promise(resolve=>setTimeout(resolve,200));
+  assert.equal(child.exitCode,null,"Default idle housekeeping must not terminate the server");
+  assert.equal((await fetch("http://127.0.0.1:"+record.port+"/health")).status,200);
+  if(process.platform!=="win32"){
+    child.kill("SIGHUP");
+    await new Promise(resolve=>setTimeout(resolve,100));
+    assert.equal(child.exitCode,null,"Detached server must survive terminal hangup");
+    assert.equal((await fetch("http://127.0.0.1:"+record.port+"/health")).status,200);
+  }
+  child.kill("SIGTERM");
+  assert.deepEqual(await exited,{code:0,signal:null});
+  const events=fs.readFileSync(path.join(stateDir,"server-lifecycle.jsonl"),"utf8").trim().split("\n").map(JSON.parse);
+  assert(events.some(event=>event.event==="started"&&event.pid===record.pid));
+  assert(events.some(event=>event.event==="signal"&&event.signal==="SIGTERM"));
+  if(process.platform!=="win32")assert(events.some(event=>event.event==="signal"&&event.signal==="SIGHUP"&&event.action==="ignored"));
+  assert(events.some(event=>event.event==="exit"&&event.code===0));
+  assert(!JSON.stringify(events).includes(record.token));
+});
+
+test("explicit idle shutdown remains available and is recorded", async t => {
+  const directory=fs.mkdtempSync(path.join(os.tmpdir(),"hr-idle-opt-in-"));
+  const env={...process.env,HUMAN_REVIEW_STATE_DIR:directory,HUMAN_REVIEW_IDLE_MS:"1",HUMAN_REVIEW_PORT:"0"};
+  const prelude="const interval=globalThis.setInterval;globalThis.setInterval=(fn,ms,...args)=>interval(fn,ms===60000?30:ms,...args)";
+  const child=spawn(process.execPath,["--import","data:text/javascript,"+encodeURIComponent(prelude),"src/server-entry.js"],{cwd:root,env,stdio:"ignore"});
+  const exited=new Promise(resolve=>child.once("exit",(code,signal)=>resolve({code,signal})));
+  t.after(async()=>{
+    if(child.exitCode===null&&child.signalCode===null)child.kill("SIGTERM");
+    await exited;
+    fs.rmSync(directory,{recursive:true,force:true});
+  });
+  const result=await Promise.race([exited,new Promise(resolve=>setTimeout(()=>resolve(null),2500).unref())]);
+  assert.deepEqual(result,{code:0,signal:null});
+  const events=fs.readFileSync(path.join(directory,"server-lifecycle.jsonl"),"utf8").trim().split("\n").map(JSON.parse);
+  assert(events.some(event=>event.event==="idle-shutdown"&&event.idleMs>1));
+  assert(events.some(event=>event.event==="exit"&&event.code===0));
+});
