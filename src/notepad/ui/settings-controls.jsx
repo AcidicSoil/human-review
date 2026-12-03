@@ -8,12 +8,12 @@ const settings = document.getElementById("settings-page");
 const controls = [];
 const fieldKey = field => field.dataset.pref || field.name || field.id;
 
-function SettingsControl({ id, labelId, checked, disabled, value, items, update }) {
+function SettingsControl({ id, labelId, ariaLabel, checked, disabled, value, items, update }) {
   if (!items) return <Switch id={id} nativeButton render={<button type="button" aria-labelledby={labelId} />}
     aria-labelledby={labelId} checked={checked} disabled={disabled} onCheckedChange={update}
     className="border-solid motion-reduce:transition-none" />;
   return <Select value={value} items={items} disabled={disabled} onValueChange={update}>
-    <SelectTrigger id={id} type="button" aria-labelledby={labelId} className="w-full min-w-0 border-solid py-1.5 text-sm">
+    <SelectTrigger id={id} type="button" aria-labelledby={ariaLabel ? undefined : labelId} aria-label={ariaLabel} className="w-full min-w-0 border-solid py-1.5 text-sm">
       <SelectValue />
     </SelectTrigger>
     <SelectContent align="start" alignItemWithTrigger={false} className="hr-settings-popup border border-solid border-border">
@@ -26,21 +26,31 @@ function SettingsControl({ id, labelId, checked, disabled, value, items, update 
 export function createControl(field) {
   const key = fieldKey(field);
   const id = "hr-settings-" + key;
-  const label = field.closest("label");
-  if (!label || !key) return;
+  if (!key || field.dataset.hrSource !== undefined) return;
+  const ariaLabel = field.getAttribute("aria-label") || undefined;
+  const originalLabel = field.closest("label");
+  if (!originalLabel && !ariaLabel) return;
+  const label = originalLabel || document.createElement("label");
+  if (!originalLabel) {
+    label.textContent = ariaLabel;
+    label.className = "sr-only";
+  }
   const wrapper = document.createElement("div");
-  wrapper.className = label.className || "hr-settings-inline";
+  wrapper.className = originalLabel?.className || "hr-settings-inline";
+  wrapper.dataset.hrControl = key;
   if (label.id) wrapper.id = label.id;
   wrapper.hidden = label.hidden;
   label.hidden = false;
-  label.className = "";
+  label.className = originalLabel && label.textContent.trim() ? "" : "sr-only";
   label.id = id + "-label";
   label.htmlFor = id;
   const host = document.createElement("div");
   host.dataset.hrField = key;
   host.className = field.type === "checkbox" ? "hr-settings-switch" : "hr-settings-select";
-  label.replaceWith(wrapper);
+  if (originalLabel) originalLabel.replaceWith(wrapper);
+  else field.replaceWith(wrapper);
   wrapper.append(label, field, host);
+  if (!originalLabel || !label.textContent.trim()) label.className = "sr-only";
   field.hidden = true;
   field.dataset.hrSource = "";
   const root = createRoot(host);
@@ -53,7 +63,7 @@ export function createControl(field) {
     const signature = JSON.stringify(state);
     if (signature === previous) return;
     previous = signature;
-    root.render(<SettingsControl id={id} labelId={label.id} {...state} update={update} />);
+    root.render(<SettingsControl id={id} labelId={label.id} ariaLabel={ariaLabel} {...state} update={update} />);
   }
   function update(value) {
     if (field.disabled) return;

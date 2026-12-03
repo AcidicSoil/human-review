@@ -1009,3 +1009,19 @@ body[data-widget] {
 
 #notes-page .note-disclosure[data-hr-record-ui="card"] { border: 1px solid var(--border); background: var(--card); border-radius: var(--radius); }
 #notes-page .note.is-selected .note-disclosure[data-hr-record-ui="card"] { border-color: var(--workspace-accent); background: var(--pn-selection); }
+
+/* UIAble selects share the native workspace's filter and selection state. */
+[data-hr-control] > [data-hr-source] { display: none !important; }
+[data-hr-control][hidden] { display: none !important; }
+.workspace-aggregate-filters > [data-hr-control] { flex: 0 1 auto; flex-wrap: nowrap; min-width: 0; }
+.workspace-aggregate-filters > [data-hr-control] > label:not(.sr-only) { flex: none; white-space: nowrap; }
+.workspace-aggregate-filters > [data-hr-control] .hr-settings-select { flex: 1 1 auto; }
+.project-bulk-tools > [data-hr-control] { flex: 0 1 260px; min-width: 0; }
+.project-bulk-tools > [data-hr-control] .hr-settings-select { flex: 1; max-width: 100%; }
+[data-hr-control] [data-slot="select-trigger"] { box-sizing: border-box; min-width: 0; }
+[data-hr-control] [data-slot="select-value"] { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.workspace-sidebar .workspace-link[data-hr-record-ui] { justify-content: flex-start; }
+.sidebar-collapsed .workspace-sidebar .workspace-link[data-hr-record-ui] { justify-content: center; }
+#workspace-scopes .workspace-scope-check input { accent-color: var(--primary); }
+.pane-resizer { border-radius: 2px; }
+.pane-resizer::after { border-radius: 2px; }

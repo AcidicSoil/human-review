@@ -8,9 +8,10 @@ import { buttonVariants } from "@/components/ui/button";
 import { cardClasses } from "@/components/ui/card";
 import { badgeVariants } from "@/components/ui/badge";
 import { cn } from "cn";
+import { createControl } from "./settings-controls.jsx";
 
 const checks = new Map();
-const scopes = ["notes-page", "workspace-page", "capture", "workspace-note-form", "workspace-report-form", "workspace-group-form", "workspace-delete-form"];
+const scopes = ["notes-page", "workspace-page", "workspace-sidebar", "reviews-page", "review-open-form", "workspace-batch-form", "workspace-project-delete-form", "capture", "workspace-note-form", "workspace-report-form", "workspace-group-form", "workspace-delete-form"];
 
 function classes(element, slot, value) {
   if (element.dataset.hrRecordUi && element.classList.contains("border-solid")) return;
@@ -68,13 +69,13 @@ function enhance(container) {
     classes(field, field.tagName === "TEXTAREA" ? "textarea" : "input",
       cn(field.tagName === "TEXTAREA" ? textareaClasses : inputClasses, "border-solid text-sm"));
   }
-  for (const button of container.querySelectorAll("button.status,button.primary,button.note-copy,button.workspace-record,button.detail-close,button.filter,button.notebook-view")) {
+  for (const button of container.querySelectorAll("button.status,button.primary,button.note-copy,button.workspace-record,button.detail-close,button.filter,button.notebook-view,button.workspace-link,button.project-list-heading,button.record-band,button.workspace-scope-only,#workspace-scope-summary")) {
     const variant = button.classList.contains("delete") ? "destructive" : button.classList.contains("primary") ? "default"
-      : button.matches(".workspace-record,.detail-close,.filter,.notebook-view") ? "ghost" : "outline";
+      : button.matches(".workspace-record,.detail-close,.filter,.notebook-view,.workspace-link,.project-list-heading,.record-band,.workspace-scope-only,#workspace-scope-summary") ? "ghost" : "outline";
     classes(button, "button", cn(buttonVariants({ variant, size: button.matches(".note-copy,.detail-close") ? "xs" : "sm" }),
       "border-solid", button.matches(".workspace-record") ? "min-w-0" : "min-h-7"));
   }
-  for (const badge of container.querySelectorAll(".note-badge,.note-tag,.record-status")) {
+  for (const badge of container.querySelectorAll(".note-badge,.note-tag,.record-status,.nav-count")) {
     const variant = badge.matches(".badge-done,.done") ? "emerald" : badge.matches(".badge-delivery,.sent") ? "blue"
       : badge.matches(".badge-pending,.pending") ? "amber" : "outline";
     classes(badge, "badge", cn(badgeVariants({ variant }), "border-solid"));
@@ -89,7 +90,7 @@ function sync() {
     const container = document.getElementById(id);
     if (container) enhance(container);
   }
-  for (const field of document.querySelectorAll(".note-choice, [data-workspace-select], #notes-select-filtered, #workspace-select-filtered")) {
+  for (const field of document.querySelectorAll(".note-choice, [data-workspace-select], #notes-select-filtered, #workspace-select-filtered, #workspace-select-project")) {
     if (!checks.has(field)) bindCheckbox(field);
     checks.get(field).sync();
   }
@@ -98,5 +99,10 @@ function sync() {
 if (document.getElementById("notes-page")) {
   mountSearch("workspace-query");
   mountSearch("notes-query");
+  mountSearch("review-query");
+  for (const id of ["workspace-status", "workspace-note-grouping", "workspace-report-view", "workspace-bulk-project", "review-filter"]) {
+    const field = document.getElementById(id);
+    if (field) createControl(field);
+  }
   window.hrRecordControls = { sync };
 }

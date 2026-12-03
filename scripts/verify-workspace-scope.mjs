@@ -81,7 +81,7 @@ try{
    await run('T4 hidden record selection and filters survive',async()=>{
      await reset();await click('#workspace-query');await c('Input.insertText',{text:'Review'});
      const k=await ev('[...document.querySelectorAll("[data-workspace-select]")].find(e=>JSON.parse(e.dataset.workspaceSelect)[0]==="/projects/abpt").dataset.workspaceSelect');
-     await click('[data-workspace-select='+JSON.stringify(k)+']');await click('[data-workspace-record='+JSON.stringify(k)+']');const before=await state();assert.equal(before.inspected,k);assert.match(before.ledger,/1 selected/);
+     await click('[data-workspace-select='+JSON.stringify(k)+'] + .hr-record-checkbox [role=checkbox]');await click('[data-workspace-record='+JSON.stringify(k)+']');const before=await state();assert.equal(before.inspected,k);assert.match(before.ledger,/1 selected/);
      await open();await c('Input.insertText',{text:'/work/human-review'});await click(sel('only','/work/human-review'));const hidden=await state();assert.match(hidden.ledger,/1 hidden/);assert.deepEqual(hidden.filter,before.filter);assert.equal(hidden.owner,before.owner);await reset();const after=await state();assert.match(after.ledger,/1 selected/);assert.equal(await ev('document.querySelector('+JSON.stringify('[data-workspace-select='+JSON.stringify(k)+']')+').checked'),true);assert.deepEqual(after.filter,before.filter);assert.equal(after.owner,before.owner);r.observations.context={before,hidden,after,originalInspectionRestored:after.inspected===k};assert.equal(after.inspected,k,'committed scope round trip restores inspection');
    });
    await run('T5 revise membership and inspect continuity',async()=>{
@@ -102,7 +102,7 @@ try{
      await sleep(120);const metrics=await ev('window.__e5');r.observations.latency=metrics;assert(metrics.events.length>=15);assert(metrics.events.every(x=>x<400));r.observations.repeatedActions=20;
    });
    await run('T8 outside action and native dialog focus',async()=>{
-     await open();await click('#workspace-capture');assert.equal(await shown(),false);assert(await ev('document.querySelector("#workspace-note-dialog").open'));assert(await ev('document.querySelector("#workspace-note-dialog").contains(document.activeElement)'));await key('Escape',27);assert.equal(await ev('document.querySelector("#workspace-note-dialog").open'),false);assert.equal(await active(),'workspace-capture');
+     await open();await click('#workspace-capture');assert.equal(await shown(),false);assert(await ev('document.querySelector("#workspace-note-dialog").open'));assert(await ev('document.querySelector("[data-slot=dialog-content]").contains(document.activeElement)'));await key('Escape',27);assert.equal(await ev('document.querySelector("#workspace-note-dialog").open'),false);assert.equal(await active(),'workspace-capture');
    });
    await run('T10 owner capture draft and explicit inspector override',async()=>{
       await reset();await click('#workspace-capture');

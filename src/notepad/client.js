@@ -360,6 +360,7 @@ function renderProjectRoster() {
   if (filterable) roster.replaceChildren(all, ...buttons);
   else roster.replaceChildren(...buttons);
   document.getElementById("workspace-scope-path").textContent = workspaceSelectedScopes === null ? "All projects" : [...workspaceSelectedScopes].map(notebookName).join(", ");
+  window.hrRecordControls?.sync();
 }
 
 function visibleNotebookRecords() {
@@ -1315,7 +1316,7 @@ function renderWorkspace() {
   workspace.dataset.route = route;
   document.getElementById("workspace-title").textContent = routeTitles[route] || "Activity";
   const reportView = document.getElementById("workspace-report-view");
-  reportView.closest("label").hidden = !["inbox", "reports"].includes(route);
+  (reportView.closest("[data-hr-control]") || reportView.closest("label")).hidden = !["inbox", "reports"].includes(route);
   reportView.value = route === "reports" ? "reports" : "inbox";
   document.getElementById("workspace-capture").hidden = !["workspace", "notepad", "tasks"].includes(route);
   for (const id of ["workspace-note-group-tools", "workspace-assign-group"]) document.getElementById(id).hidden = !["workspace","notepad","tasks"].includes(route);
@@ -1614,6 +1615,7 @@ function renderScopeRows() {
   warning.textContent = workspaceLoading ? "Refreshing project roster. Your selection is retained." : "Could not load projects. Your selection is retained.";
   projectScopeById("workspace-scope-retry").hidden = !workspaceReadFailed;
   if (focused && focused !== "workspace-scope-search" && projectScopeById(focused) && !projectScopeById(focused).disabled && projectScopePanel.contains(projectScopeById(focused))) projectScopeById(focused).focus();
+  window.hrRecordControls?.sync();
   projectScopePosition();
 }
 function renderAggregateScopes() {
@@ -2377,6 +2379,8 @@ function renderProjectBulkSelection() {
   select.disabled = blocked || !workspaceProjects.length;
   const tools = select.closest(".project-bulk-tools");
   tools.hidden = !["workspace", "notepad", "tasks", "reports"].includes(route);
+  window.hrSettingsControls?.sync();
+  window.hrRecordControls?.sync();
 }
 
 document.getElementById("workspace-bulk-project").addEventListener("change", () => {
@@ -2937,6 +2941,7 @@ function renderReviewInspector(review) {
   footer.append(aggregateElement("span", reviewStatusLabels[review.status] || review.status),
     aggregateElement("span", undefined, "toolbar-spacer"), reviewAction(review));
   pane.append(header, body, footer);
+  window.hrRecordControls?.sync();
 }
 function renderReviewRows() {
   const list = document.getElementById("review-list");
@@ -2982,6 +2987,8 @@ function renderReviewRows() {
   if (!visible.length) list.append(aggregateElement("p", "No matching reviews."));
   document.getElementById("review-count").textContent = visible.length + " records";
   renderReviewInspector(visible.find(review => review.key === inspectedReview));
+  window.hrSettingsControls?.sync();
+  window.hrRecordControls?.sync();
 }
 async function refreshReviews() {
   if (reviewsLoading) return;
