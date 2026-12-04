@@ -69,7 +69,7 @@ curl -fsSG http://127.0.0.1:6006/v1/projects/human-review-development/spans \
 - Synthetic fixture metadata trace `b4161c4e575787d9880863b94e55ba24` and diagnostic trace `4d3d79412532aec53053d7b0fdb997d9`: three spans each, failed attempt followed by success, actual fixture token count 30.
 - Outage and privacy regression uses actual local HTTP OTLP export and actual reviewer requests, not a mock of the tracing function.
 
-Independent human-label calibration, full cross-provider real-model coverage, bounded synthetic content capture, and first production trace acceptance remain open.
+Independent human-label calibration, full cross-provider real-model coverage, bounded synthetic content capture, and ordinary production submission trace acceptance remain open.
 
 
 ### Daily server activation, 2026-12-03
@@ -79,3 +79,7 @@ The workstation's existing `~/.local/bin/human-review` launcher now defaults to 
 The approved restart kept the existing port, preserved both state files byte-for-byte, retained all 101 submissions and left automatic admission disabled. The replacement process was healthy and the Notepad HUD reconnected. The new process environment matches the documented production tracing configuration.
 
 The production project is created lazily on its first exported span. There were no queued submissions at activation and no new production spans yet. Verify the next ordinary submission review, or use the existing reviewer Test Connection control in the Notepad settings. Do not create dummy production submissions or bypass the human-only test control. Check the corresponding diagnostic trace ID against Phoenix's `/v1/projects/human-review/spans` endpoint.
+
+### First production trace, 2026-12-03
+
+The user exercised Test Connection in the normal running HUD. Phoenix returned trace `a981fbc77f24661e6f87b6d36752034e` in the `human-review` project: three correctly linked OK spans (connection-test, review-attempt, system-one-judgment). The native System One reviewer validated structured output on attempt one in 3382 ms, evaluated six decision questions with 336 reported prompt tokens and zero completion tokens, and verified unload in 2860 ms. Metadata mode excluded raw inputs, outputs, model names, criteria and judgment probabilities. Connectivity was not separately probed; inference succeeded. This verifies actual production-process instrumentation, not model accuracy or ordinary queued submission acceptance.

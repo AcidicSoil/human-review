@@ -9,7 +9,7 @@ Source obligations: The pending Notepad obligations for Phoenix tracing and Syst
 | P00 | Reconcile notes and repository state | No outstanding obligation lost | Verified baseline |
 | P01 | Publish router recovery and gateway | Commit, remote ref, native checks | Verified e8d44d1; generated-bundle Deslop debt remains |
 | P02 | Freeze evaluation baseline | Reproducible dataset, runtime, model and policy identities | Pending |
-| P03 | Local Phoenix instrumentation | Real exported review traces and correlation | Production launcher enabled and HUD restored; first production trace pending |
+| P03 | Local Phoenix instrumentation | Real exported review traces and correlation | Verified production connection-test trace; ordinary queued review acceptance pending |
 | P04 | Privacy and resilience | Fail closed on unsafe config; bounded export; outage/cancellation do not change review behavior | Metadata/diagnostic baseline verified; bounded synthetic content and wider stress pending |
 | P05 | Independent labels | Complete labels and disjoint splits | Pending human labels |
 | P06 | Compare decision question designs | Matched evaluation across six profiles | Pending |
@@ -44,6 +44,6 @@ Run the smallest affected checks first, then project-native gates. Keep syntheti
 
 ## Evidence checkpoint
 
-See [local reviewer tracing](../reviewer-tracing.md) for the real Phoenix traces and repeatable smoke commands. The reviewer configuration was preserved. The daily server was restarted with metadata-only tracing on 2026-12-03; its health, HUD connection, process environment and unchanged state files were verified. No submissions were queued at activation, so a production review trace is still pending. Continue with production trace acceptance, evaluation baseline, independent labels and the remaining privacy work.
+See [local reviewer tracing](../reviewer-tracing.md) for the real Phoenix traces and repeatable smoke commands. The reviewer configuration was preserved. The daily server was restarted with metadata-only tracing on 2026-12-03; its health, HUD connection, process environment and unchanged state files were verified. The first production connection-test trace was verified after the user exercised Test Connection: all three linked spans succeeded, validation passed on attempt one, and the test-owned model unloaded. Ordinary queued submission acceptance remains open. Continue with the evaluation baseline, independent labels and remaining privacy work.
 
 Project gate: 398/398 tests, zero lint errors, build passed. The targeted test and both collector smoke modes passed after the smoke script was moved into the existing test-support directory; Deslop reported zero violations.
