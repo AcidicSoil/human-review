@@ -428,3 +428,73 @@ case failed with HTTP 500. No admission verdicts were scored (0/6);
 identity matching has not been relaxed. The test-owned runtime was stopped.
 The router checkout contains pre-existing changes and its fix remains
 in that working tree.
+
+### Revised-policy follow-up (2026-12-03)
+
+The staged Clef runtime's original HTTP 500 was reproduced in its
+llama.cpp log: 623 input tokens exceeded its 512-token physical batch.
+The managed router now forwards declared logical and physical batch
+sizes to llama.cpp, and the Clef profile has a 1024-token context and
+1024-token logical and physical batches. A 2048-token trial successfully
+returned the control, but total GPU usage subsequently reached 15454 MiB,
+so the 14336 MiB resource guard stopped the admission run. The reduced
+configuration subsequently completed all six admission cases, matched
+five expected verdicts, and unloaded without leaving a staged file. Other profile settings,
+selected reviewer, and memory cap are unchanged.
+
+A second SIGTERM arriving during the staged shell's EXIT cleanup could
+interrupt deletion of its temporary GGUF. The runner now ignores further
+TERM/INT during cleanup. The repeated-signal test failed before the fix
+and passed after it; the post-fix real Clef run stopped without leaving
+its staged file. The earlier test-owned orphan was removed only after
+checking no process referenced it. Router source and generated CLI are
+updated locally; its pre-existing mixed working tree was not committed.
+
+The evaluator accepts `--startup-timeout-ms` (1–300000 ms) for its initial
+control, retaining 120000 ms for each admission case and retaining the
+production review deadline. Cold staging sometimes exceeds 120 seconds.
+Example, after capacity is available:
+
+```sh
+node scripts/evaluate-admission-system-one.mjs --startup-timeout-ms 300000 --vram-mib 9216 --ram-mib 10240 clef
+node scripts/evaluate-admission-system-one.mjs --startup-timeout-ms 300000 --vram-mib 10240 --ram-mib 4096 intern
+```
+
+Matched six-case synthetic diagnostics, question pack v2:
+
+| Profile | Completed | Old policy replay matches | Revised matches | Revised abstentions |
+| --- | ---: | ---: | ---: | ---: |
+| Laya | 6/6 | 4 | 2 | 4 |
+| Julia | 6/6 | 3 | 3 | 0 |
+| Kev | 6/6 | 4 | 3 | 5 |
+| StartLux | 6/6 | 5 | 5 | 3 |
+| Clef | 6/6 | 5 | 5 | 3 |
+| Intern | 6/6 | 6 | 5 | 3 |
+
+The old policy was replayed over the same raw probabilities, not a fresh
+model run. None of the six completed profiles falsely approved a synthetic
+negative/unknown case under either policy. Laya and Kev became more
+conservative, at a cost in expected-verdict agreement. Julia, StartLux and Clef
+did not change. Intern abstained on a duplicate it previously rejected. Laya's positive control was 0.3958, Julia's 0.5085, and
+Kev's 0.9710. Native response validity is not semantic correctness.
+Intern's cold resource check declined to load: 9711 MiB used plus 10752 MiB
+required (including headroom) exceeded the configured budget. A later retry completed six cases, matched
+five, and unloaded. The positive/negative control probabilities were
+0.9787 and 0.0631. Clef's controls were 0.9626 and 0.0390. Both new
+runs used the same question pack and revised policy. No automatic
+decisions, model substitutions, or threshold tuning were performed.
+
+A private frozen template of 25 current pending cases was exported to
+`~/.human-review/calibration/labels-20261203.json` (mode 0600). Labels
+and splits are deliberately unset. An independent human must assign the
+train/dev/test splits and label each criterion before calibration can run.
+The export excludes model verdicts and human actions. The real notes and
+template are not included in Git. Do not mistake synthetic expected
+verdicts, historical agreement, or agent-generated labels for independent
+human ground truth.
+
+Verification: 397 Human Review tests passed, lint had 575 warnings and
+zero errors, build passed, Deslop clean. Router staged identity/batch,
+repeated-signal, staging interruption, bootstrap and managed lifecycle
+checks passed. Router's two pre-existing generated-bundle Deslop findings
+remain. No unrelated working-tree changes were committed.

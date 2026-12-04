@@ -32,10 +32,10 @@ function memoryAllowance(value, name) {
 export function parseEvaluationArgs(args) {
   const {values, positionals} = parseArgs({args, allowPositionals:true, options:{
     history:{type:"boolean"}, "vram-mib":{type:"string"}, "ram-mib":{type:"string",default:"0"},
-    pack:{type:"string"}, dataset:{type:"string"}, split:{type:"string"}, "prepare-labels":{type:"string"},
+    pack:{type:"string"}, "startup-timeout-ms":{type:"string"}, dataset:{type:"string"}, split:{type:"string"}, "prepare-labels":{type:"string"},
   }});
   if (values["prepare-labels"]) {
-    if (positionals.length || values.history || values.dataset || values.split || values.pack || values["vram-mib"])
+    if (positionals.length || values.history || values.dataset || values.split || values.pack || values["startup-timeout-ms"] || values["vram-mib"])
       throw new TypeError("Prepare labels is a separate, read-only export command.");
     return {mode:"prepare",file:values["prepare-labels"]};
   }
@@ -43,13 +43,16 @@ export function parseEvaluationArgs(args) {
   if (values.dataset && (values.history || !["train","dev","test"].includes(values.split)))
     throw new TypeError("A labeled dataset requires an explicit train, dev, or test split, without --history.");
   if (!values.dataset && values.split) throw new TypeError("--split requires --dataset.");
+  const startupTimeoutMs = values["startup-timeout-ms"] === undefined ? undefined : Number(values["startup-timeout-ms"]);
+  if (startupTimeoutMs !== undefined && (!Number.isSafeInteger(startupTimeoutMs) || startupTimeoutMs < 1 || startupTimeoutMs > 300000))
+    throw new TypeError("--startup-timeout-ms must be between 1 and 300000.");
   const profiles = [...new Set(positionals)];
   if (!profiles.length) throw new TypeError("Specify one or more configured System One profiles.");
   for (const model of profiles) normalizeReviewer({provider:"system-one",model});
   return {profiles,mode:values.dataset?"labeled":values.history?"history":"synthetic",estimate:{
     vramMiB:memoryAllowance(values["vram-mib"],"vram-mib"),
     ramMiB:memoryAllowance(values["ram-mib"],"ram-mib"),
-  },...(values.pack?{questionPack:values.pack}:{}),...(values.dataset?{file:values.dataset,split:values.split}:{})};
+  },...(startupTimeoutMs === undefined ? {} : {startupTimeoutMs}),...(values.pack?{questionPack:values.pack}:{}),...(values.dataset?{file:values.dataset,split:values.split}:{})};
 }
 
 function humanOutcome(item) {
@@ -114,12 +117,12 @@ async function evaluateCase(profile, entry, runtime, mode, model) {
   return row;
 }
 
-async function evaluateProfile(profile,cases,{mode,estimate,questionPack="v2",split}) {
+async function evaluateProfile(profile,cases,{mode,estimate,questionPack="v2",split,startupTimeoutMs=120000}) {
   const config={provider:"system-one",model:profile},session={},rows=[];
   const runtime={testSession:session,questionPack,beforeLaunch:(_profile,signal)=>checkLocalCapacity(config,signal,estimate)};
   let model;
   try {
-    const signal=AbortSignal.timeout(120000);
+    const signal=AbortSignal.timeout(startupTimeoutMs);
     await checkLocalCapacity(config,signal);
     const probe=await requestLocalSystemOne(profile,"The apple is red.",truthControl,signal,runtime);
     model=probe.model;

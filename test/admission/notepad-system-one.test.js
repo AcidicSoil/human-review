@@ -394,3 +394,11 @@ test("managed System One profiles without a catalog use the configured identity 
   await assert.rejects(invoke(),/404/);
   assert.equal(calls,3);
 });
+
+test("evaluation startup deadline can accommodate a staged cold load without changing review deadlines", async () => {
+  const { parseEvaluationArgs } = await import("../../scripts/evaluate-admission-system-one.mjs");
+  assert.equal(parseEvaluationArgs(["--vram-mib","9216","--startup-timeout-ms","300000","clef"]).startupTimeoutMs,300000);
+  assert.throws(()=>parseEvaluationArgs(["--vram-mib","9216","--startup-timeout-ms","300001","clef"]),/startup-timeout-ms/);
+  assert.throws(()=>parseEvaluationArgs(["--vram-mib","9216","--startup-timeout-ms","0","clef"]),/startup-timeout-ms/);
+  assert.equal(parseEvaluationArgs(["--vram-mib","2048","kev"]).startupTimeoutMs,undefined);
+});
