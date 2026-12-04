@@ -12,6 +12,7 @@ import { runSystemOne } from "../src/notepad/admission/system-one.js";
 import { cleanupSystemOneTest, discoverLocalProfiles, requestLocalSystemOne } from "../src/notepad/admission/local-system-one.js";
 import { checkLocalCapacity } from "../src/notepad/admission/resource-guard.js";
 import { reviewFailure } from "../src/notepad/admission/diagnostics.js";
+import { withReviewSpan, recordTraceReviewResult, flushReviewTracing } from "../src/notepad/admission/tracing.js";
 
 const diagnosticCases = [
    {id:"eligible",expected:"approve",submission:'Fix parser\nRequested: "Fix the parser" (synthetic conversation).\nRemaining: malformed input still crashes.\nNext: repair parser and rerun regression.\nEvidence: parser regression exited 1.'},
@@ -108,8 +109,13 @@ async function evaluateCase(profile, entry, runtime, mode, model) {
   const config={provider:"system-one",model:profile};
   await checkLocalCapacity(config,signal);
   const started=performance.now();
-  const review=await runSystemOne(JSON.stringify(entry.data),config,signal,entry.policy||"",runtime);
-  if (review.decisionModel!==model) throw new Error("System One response model changed between judgments");
+  const review=await withReviewSpan("review-evaluation",config,{evaluationMode:mode,caseId:entry.id,
+    questionPack:runtime.questionPack,expected:entry.expected},signal,async()=>{
+    const result=await runSystemOne(JSON.stringify(entry.data),config,signal,entry.policy||"",runtime);
+    if (result.decisionModel!==model) throw new Error("System One response model changed between judgments");
+    recordTraceReviewResult(result);
+    return result;
+  });
   if (mode==="labeled") return {labels:entry.labels,checks:{...review.checks,...(review.policyCheck?{policy:review.policyCheck}:{})},judgments:review.judgments};
   const row={expected:entry.expected,actual:mode==="history"?replayVerdict(review.checks):review.verdict};
   if (mode==="synthetic") console.log(JSON.stringify({profile,id:entry.id,...row,checks:review.checks,
@@ -174,4 +180,6 @@ async function main() {
   }
 }
 
-if (process.argv[1] && import.meta.url===pathToFileURL(path.resolve(process.argv[1])).href) await main();
+if (process.argv[1] && import.meta.url===pathToFileURL(path.resolve(process.argv[1])).href) {
+  try { await main(); } finally { await flushReviewTracing(); }
+}

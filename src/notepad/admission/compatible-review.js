@@ -1,4 +1,5 @@
 import { ReviewerError, httpFailure } from "./diagnostics.js";
+import { recordTraceUsage } from "./tracing.js";
 
 async function requestJson(url, options) {
   const response = await fetch(url, { ...options, redirect: "error" });
@@ -34,6 +35,7 @@ export async function runCompatibleReview(prompt, schema, signal, config, key, i
       response_format: { type: "json_schema", json_schema: { name: "review_verdict", strict: true, schema } },
     }),
   });
+  recordTraceUsage(data.usage?.prompt_tokens, data.usage?.completion_tokens, data.usage?.total_tokens);
   const choice = data.choices?.[0];
   const content = choice?.message?.content;
   if (choice?.finish_reason === "length") throw new ReviewerError("INCOMPLETE_JSON");

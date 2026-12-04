@@ -11,6 +11,8 @@ import { probeLmStudio, runLmStudioReview } from "./lmstudio.js";
 import { probeReviewer, runCompatibleReview } from "./compatible-review.js";
 import { REVIEW_TIMEOUT_MS, reviewFailure, logReview, withReviewRetry } from "./diagnostics.js";
 
+import { withReviewSpan, recordTraceOutcome, recordTraceReviewResult, recordTraceDisposition, recordTraceUsage, recordTraceStage, recordTraceFailure } from "./tracing.js";
+
 const checks = ["intent", "unfinished", "actionable", "unique"];
 const reviewSchema = JSON.parse(await fs.readFile(new URL("./agent/verdict.schema.json", import.meta.url), "utf8"));
 const policy = await fs.readFile(new URL("./agent/SKILL.md", import.meta.url), "utf8");
@@ -20,12 +22,14 @@ function validateReview(value) {
       !Number.isFinite(value.confidence) || value.confidence < 0 || value.confidence > 1 ||
       typeof value.summary !== "string" || value.summary.length > 4000 ||
       !checks.every(key => ["pass", "fail", "unknown"].includes(value.checks?.[key]))) {
+    recordTraceStage({ stage: "validation", status: "failed", code: "INVALID_OUTPUT" });
     throw new Error("Invalid structured reviewer output");
   }
   const evaluated = [...checks.map(key => value.checks[key]), ...(value.policyCheck ? [value.policyCheck] : [])];
   const expected = evaluated.includes("fail") ? "reject"
     : evaluated.every(check => check === "pass") ? "approve" : "uncertain";
   const consistent = value.verdict === expected;
+  recordTraceStage({ stage: "validation", status: consistent ? "passed" : "failed", ...(!consistent ? { code: "INVALID_OUTPUT" } : {}) });
   return { verdict: consistent ? value.verdict : "uncertain", confidence: consistent ? value.confidence : 0,
     summary: consistent ? value.summary : "Inconsistent reviewer verdict. " + value.summary,
     checks: Object.fromEntries(checks.map(key => [key, value.checks[key]])),
@@ -80,6 +84,7 @@ async function runProvider(prompt, schema, signal, config, instructions = policy
   if (signal.aborted) abort(); else signal.addEventListener("abort", abort, { once: true });
   try {
     return await chat({ adapter, threadId: randomUUID(), systemPrompts: [instructions], messages: [{ role: "user", content: prompt }], outputSchema: schema, stream: false, abortController,
+      middleware: [{ name: "human-review-tracing", onFinish: (_ctx, info) => recordTraceUsage(info.usage?.promptTokens, info.usage?.completionTokens, info.usage?.totalTokens) }],
       ...(config.provider === "openai" ? { modelOptions: { store: false } } : {}),
       ...(config.provider === "ollama" && testSession?.ollamaWasLoaded === false ? { modelOptions: { keep_alive: 0 } } : {}),
       ...(config.reasoning !== "default" ? { reasoning: config.reasoning } : {}) });
@@ -102,9 +107,13 @@ async function reviewWithCleanup(config, signal, context, run) {
 export async function runReview(prompt, configuration = defaultReviewer, signal = AbortSignal.timeout(REVIEW_TIMEOUT_MS), { capacity = checkLocalCapacity } = {}) {
   const config = normalizeReviewer(configuration);
   const bounded = AbortSignal.any([signal, AbortSignal.timeout(REVIEW_TIMEOUT_MS)]);
-  const result = await reviewWithCleanup(config, bounded, { operation: "review", diagnosticId: randomUUID() },
-    async session => validateReview(await runProvider(prompt, reviewSchema, bounded, config, policy, "", session, capacity)));
-  return result.value;
+  const context = { operation: "review", diagnosticId: randomUUID() };
+  return withReviewSpan("review", config, context, bounded, async () => {
+    const result = await reviewWithCleanup(config, bounded, context,
+      async session => validateReview(await runProvider(prompt, reviewSchema, bounded, config, policy, "", session, capacity)));
+    recordTraceReviewResult(result.value);
+    return result.value;
+  });
 }
 
 export async function checkReviewerConnection(configuration, cancellation, { unloadAfterTest = true, capacity = checkLocalCapacity } = {}) {
@@ -114,19 +123,23 @@ export async function checkReviewerConnection(configuration, cancellation, { unl
   const signal = cancellation ? AbortSignal.any([cancellation, deadline]) : deadline;
   const diagnosticId = randomUUID();
   const context = { operation: "connection-test", diagnosticId };
-  try {
-    return await withLocalRuntime(config, signal, async () => {
-      const session = { unloadAfterTest };
-      let result, cleanup;
-      try { result = await testReviewer(config, signal, context, session, capacity); }
-      finally { cleanup = await finishModelTest(config, session, context); }
-      return { ...result, cleanup };
-    });
-  } catch (error) {
-    const failure = reviewFailure(error, signal);
-    return { ok: false, connectivity: { status: "failed", code: failure.code, detail: failure.message },
-      structuredOutput: { status: "skipped" }, error: failure.message, diagnosticId };
-  }
+  return withReviewSpan("connection-test", config, context, signal, async () => {
+    try {
+      return await withLocalRuntime(config, signal, async () => {
+        const session = { unloadAfterTest };
+        let result, cleanup;
+        try { result = await testReviewer(config, signal, context, session, capacity); }
+        finally { cleanup = await finishModelTest(config, session, context); }
+        if (!result.ok) recordTraceFailure({ code: result.structuredOutput?.code ?? result.connectivity?.code }, signal);
+        return { ...result, cleanup };
+      });
+    } catch (error) {
+      const failure = reviewFailure(error, signal);
+      recordTraceFailure(failure, signal);
+      return { ok: false, connectivity: { status: "failed", code: failure.code, detail: failure.message },
+        structuredOutput: { status: "skipped" }, error: failure.message, diagnosticId };
+    }
+  });
 }
 
 async function testReviewer(config, signal, context, session, capacity) {
@@ -202,30 +215,47 @@ export function createReviewer(queue, { run = runProvider, retryMs = 10000, capa
         controller = new AbortController();
         const { policyVersion, policy: custom, reviewer: config, reviewerVersion } = queue.settings;
         activeReviewerVersion = reviewerVersion;
-        try {
-          const data = JSON.parse(buildReviewContext(queue, item));
-          const instructions = policy + "\nUser policy:\n" + custom +
-            "\nReturn a structured verdict. If context is truncated, uniqueness is unknown.";
-          const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(REVIEW_TIMEOUT_MS)]);
-          const { value } = await reviewWithCleanup(config, signal,
-            { operation: "submission-review", diagnosticId: randomUUID(), submissionId: item.id, revision: item.revision },
-            async session => validateReview(await run(JSON.stringify(data), reviewSchema, signal, config, instructions, custom, session, capacity)));
-          if (data.contextTruncated && value.checks.unique !== "fail") {
-            value.checks.unique = "unknown";
-            if (value.verdict === "approve") { value.verdict = "uncertain"; value.confidence = 0; }
+        const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(REVIEW_TIMEOUT_MS)]);
+        const context = { operation: "submission-review", diagnosticId: randomUUID(), submissionId: item.id,
+          revision: item.revision, reviewRound: item.reviewRound ?? 0, policyVersion, reviewerVersion };
+        const shouldContinue = await withReviewSpan("submission-review", config, context, signal, async () => {
+          try {
+            const data = JSON.parse(buildReviewContext(queue, item));
+            const instructions = policy + "\nUser policy:\n" + custom +
+              "\nReturn a structured verdict. If context is truncated, uniqueness is unknown.";
+            const { value } = await reviewWithCleanup(config, signal, context,
+              async session => validateReview(await run(JSON.stringify(data), reviewSchema, signal, config, instructions, custom, session, capacity)));
+            if (data.contextTruncated && value.checks.unique !== "fail") {
+              value.checks.unique = "unknown";
+              if (value.verdict === "approve") { value.verdict = "uncertain"; value.confidence = 0; }
+            }
+            if (!closed && queue.settings.policyVersion === policyVersion && queue.settings.reviewerVersion === reviewerVersion) {
+              const recorded = queue.recordReview(item.id, item.revision, value);
+              recordTraceReviewResult(recorded.review ?? value);
+              recordTraceDisposition(recorded.state);
+            } else recordTraceOutcome("discarded");
+            return true;
+          } catch (error) {
+            const failure = reviewFailure(error);
+            recordTraceFailure(failure, signal);
+            if (closed) return false;
+            if (queue.settings.reviewerVersion !== reviewerVersion || queue.settings.policyVersion !== policyVersion) {
+              recordTraceOutcome("discarded");
+              return true;
+            }
+            if (failure.code === "RESOURCE_BUSY" && isLocalReviewer(config)) {
+              deferForResources(item, config, failure);
+              recordTraceDisposition("queued");
+              return false;
+            }
+            const recorded = queue.recordReview(item.id, item.revision, { verdict: "uncertain", confidence: 0,
+              summary: failure.message + " No automatic decision was made.", failureCode: failure.code });
+            recordTraceReviewResult(recorded.review);
+            recordTraceDisposition(recorded.state);
+            return true;
           }
-          if (!closed && queue.settings.policyVersion === policyVersion && queue.settings.reviewerVersion === reviewerVersion) queue.recordReview(item.id, item.revision, value);
-        } catch (error) {
-          if (closed) break;
-          if (queue.settings.reviewerVersion !== reviewerVersion || queue.settings.policyVersion !== policyVersion) continue;
-          const failure = reviewFailure(error);
-          if (failure.code === "RESOURCE_BUSY" && isLocalReviewer(config)) {
-            deferForResources(item, config, failure);
-            break;
-          }
-          queue.recordReview(item.id, item.revision, { verdict: "uncertain", confidence: 0,
-            summary: failure.message + " No automatic decision was made.", failureCode: failure.code });
-        }
+        });
+        if (!shouldContinue) break;
       }
     } finally { active = false; }
   }

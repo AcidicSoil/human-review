@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { atomicWrite, Store, resolveAsset } from "./state.js";
 import { handleArtifacts } from "./notepad/artifacts.js";
 import { createNotepadRoute } from "./notepad/routes.js";
+import { flushReviewTracing } from "./notepad/admission/tracing.js";
 import { idleShutdownMs, logServerLifecycle } from "./server-lifecycle.js";
 import { injectSdk, stripSdk } from "./review-shared/html-transform.js";
 import { isMarkdown, renderMarkdownPage } from "./review-shared/markdown.js";
@@ -1530,7 +1531,7 @@ export function createServer({ reviewRunner } = {}) {
       || notepadRoute.hasOpenWindows();
     if (IDLE_SHUTDOWN_MS > 0 && !busy && now - lastActivity > IDLE_SHUTDOWN_MS) {
       logServerLifecycle("idle-shutdown", { idleMs: now - lastActivity });
-      process.exit(0);
+      void flushReviewTracing().finally(() => process.exit(0));
     }
   }, 60000);
   sweep.unref();

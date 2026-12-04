@@ -2,6 +2,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { ResourceBusyError } from "./resource-guard.js";
 import { stateDir } from "../../paths.js";
+import { activeReviewTraceId, recordTraceStage, recordTraceReviewResult, withReviewSpan } from "./tracing.js";
 
 export const REVIEW_TIMEOUT_MS = 120000;
 const LOG_LIMIT = 1024 * 1024;
@@ -50,7 +51,9 @@ export function reviewFailure(error, signal) {
 
 let writes = Promise.resolve();
 export function logReview(config, event) {
-  const record = { at: new Date().toISOString(), provider: config.provider, model: config.model, ...event };
+  recordTraceStage(event);
+  const traceId = activeReviewTraceId();
+  const record = { at: new Date().toISOString(), provider: config.provider, model: config.model, ...event, ...(traceId ? { traceId } : {}) };
   const file = path.join(stateDir(), "reviewer-diagnostics.jsonl");
   const write = writes.then(async () => {
     await fs.mkdir(path.dirname(file), { recursive: true, mode: 0o700 });
@@ -71,8 +74,12 @@ export async function withReviewRetry(operation, config, signal, context) {
     const started = Date.now();
     try {
       signal.throwIfAborted();
-      const value = await operation();
-      signal.throwIfAborted();
+      const value = await withReviewSpan("review-attempt", config, { ...context, attempt }, signal, async () => {
+        const result = await operation();
+        signal.throwIfAborted();
+        recordTraceReviewResult(result);
+        return result;
+      });
       await logReview(config, { ...context, stage: "structured-output", attempt, status: "passed", durationMs: Date.now() - started });
       return { value, attempts: attempt };
     } catch (error) {

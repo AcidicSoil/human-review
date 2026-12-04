@@ -1,4 +1,5 @@
 import { start } from "./server.js";
+import { flushReviewTracing } from "./notepad/admission/tracing.js";
 import { idleShutdownMs, logServerLifecycle } from "./server-lifecycle.js";
 
 function errorDetails(error) {
@@ -10,9 +11,13 @@ process.on("uncaughtExceptionMonitor", (error, origin) => {
   logServerLifecycle("crash", { origin, ...errorDetails(error) });
 });
 process.on("exit", code => logServerLifecycle("exit", { code }));
+let exiting = false;
 for (const signal of ["SIGTERM", "SIGINT"]) {
-  process.on(signal, () => {
+  process.on(signal, async () => {
+    if (exiting) return;
+    exiting = true;
     logServerLifecycle("signal", { signal });
+    await flushReviewTracing();
     process.exit(0);
   });
 }

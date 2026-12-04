@@ -1,4 +1,5 @@
 import { requestLocalSystemOne } from "./local-system-one.js";
+import { withReviewSpan, recordTraceJudgments, recordTraceUsage } from "./tracing.js";
 
 // Question wording and policy are separate. Probabilities are model evidence,
 // not authorization or a calibrated probability of the composed verdict.
@@ -121,15 +122,20 @@ function eligibilityStages(data, custom, questions, scoped) {
 async function collectJudgments(stages, config, signal, runtime) {
   const answers = {};
   let model;
-  for (const stage of stages) {
+  for (const [stageIndex, stage] of stages.entries()) {
     signal.throwIfAborted();
-    const result = await requestLocalSystemOne(config.model, stage.state, stage.questions, signal, runtime);
-    if (model !== undefined && result.model !== model) throw new Error("System One response model changed between judgments");
-    model = result.model;
-    for (const key of Object.keys(stage.questions)) {
-      validateAnswer(result.answers?.[key]);
-      answers[key] = result.answers[key];
-    }
+    await withReviewSpan("system-one-judgment", config, { stageIndex, questionCount: Object.keys(stage.questions).length }, signal, async () => {
+      const result = await requestLocalSystemOne(config.model, stage.state, stage.questions, signal, runtime);
+      if (model !== undefined && result.model !== model) throw new Error("System One response model changed between judgments");
+      model = result.model;
+      const probabilities = {};
+      for (const key of Object.keys(stage.questions)) {
+        probabilities[key] = validateAnswer(result.answers?.[key]);
+        answers[key] = result.answers[key];
+      }
+      recordTraceJudgments(probabilities, model);
+      recordTraceUsage(result.usage?.input_tokens, result.usage?.output_tokens, result.usage?.total_tokens);
+    });
   }
   return { answers, model };
 }

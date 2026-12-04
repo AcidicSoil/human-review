@@ -1,3 +1,4 @@
+import { recordTraceUsage } from "./tracing.js";
 import { randomUUID } from "node:crypto";
 import { LMStudioClient } from "@lmstudio/sdk";
 import { checkLocalCapacity, ResourceBusyError } from "./resource-guard.js";
@@ -125,6 +126,7 @@ export function runLmStudioReview(prompt, schema, signal, config, instructions, 
       structured: { type: "json", jsonSchema: schema }, maxTokens: 8192, signal: operationSignal,
     }));
     signal.throwIfAborted();
+    recordTraceUsage(result.stats.promptTokensCount, result.stats.predictedTokensCount, result.stats.totalTokensCount);
     if (["maxPredictedTokensReached", "contextLengthReached"].includes(result.stats.stopReason)) throw new ReviewerError("INCOMPLETE_JSON");
     if (!["eosFound", "stopStringFound"].includes(result.stats.stopReason)) throw new ReviewerError("INVALID_OUTPUT");
     const content = result.nonReasoningContent;
