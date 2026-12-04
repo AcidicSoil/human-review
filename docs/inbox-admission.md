@@ -318,11 +318,7 @@ node scripts/evaluate-admission-system-one.mjs --dataset ~/.human-review/calibra
 
 Use the same frozen labeled dataset and split with `--pack v3` for a fair
 comparison. Supply the appropriate memory allowance for the selected profiles.
-Only aggregate criterion confusion matrices, TPR/TNR, and per-direction Brier
-scores with sample counts are reported for labeled data. Unknown predictions
-count as misses against definite human pass/fail labels; human unknown labels
-remain in the confusion matrix but are excluded from binary Brier scoring.
-Unasked probabilities are not invented. The command rejects missing labels,
+Aggregate criterion confusion matrices and TPR/TNR are reported for independently labeled data. Native Brier scores require separate, explicit `questionLabels` booleans; criterion pass/fail is not a proxy for both native questions. Unknown predictions count as misses against definite criterion labels; null or unasked question targets are excluded from binary Brier scoring. New templates also include `familyId`; assign related obligations to one split before any tuning. See [System One investigation](system-one-investigation.md). The command rejects missing labels,
 duplicate IDs, split leakage through identical text, and model-identity
 changes. A small or partially completed evaluation is not calibration.
 Independent human labels and held-out performance remain prerequisites for

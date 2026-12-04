@@ -300,8 +300,8 @@ test("calibration evaluates independently labeled criteria and retains abstentio
   assert.throws(()=>loadLabeledCases({...dataset,cases:[{...dataset.cases[0],labels:{...labels,intent:null}}]},"dev"),/label/i);
   assert.throws(()=>loadLabeledCases({...dataset,cases:[dataset.cases[0],{...dataset.cases[1],data}]},"test"),/duplicate/i);
   const metrics=calibrationMetrics([
-    {labels,checks:{intent:"pass",unfinished:"unknown",actionable:"fail",unique:"pass"},judgments:{intent_yes:.8,intent_no:.1,unfinished_yes:.4,unfinished_no:.6}},
-    {labels:{...labels,intent:"fail"},checks:{intent:"pass",unfinished:"fail",actionable:"unknown",unique:"unknown"},judgments:{intent_yes:.9,intent_no:.2}},
+    {labels,questionLabels:{intent_yes:true,intent_no:false,unfinished_yes:false,unfinished_no:true},checks:{intent:"pass",unfinished:"unknown",actionable:"fail",unique:"pass"},judgments:{intent_yes:.8,intent_no:.1,unfinished_yes:.4,unfinished_no:.6}},
+    {labels:{...labels,intent:"fail"},questionLabels:{intent_yes:false,intent_no:true},checks:{intent:"pass",unfinished:"fail",actionable:"unknown",unique:"unknown"},judgments:{intent_yes:.9,intent_no:.2}},
   ]);
   assert.equal(metrics.intent.tpr,1);
   assert.equal(metrics.intent.tnr,0);

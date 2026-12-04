@@ -12,7 +12,8 @@ import { runSystemOne } from "../src/notepad/admission/system-one.js";
 import { cleanupSystemOneTest, discoverLocalProfiles, requestLocalSystemOne } from "../src/notepad/admission/local-system-one.js";
 import { checkLocalCapacity } from "../src/notepad/admission/resource-guard.js";
 import { reviewFailure } from "../src/notepad/admission/diagnostics.js";
-import { withReviewSpan, recordTraceReviewResult, flushReviewTracing } from "../src/notepad/admission/tracing.js";
+import { createSyntheticCapture, perturbationCases } from "./test-support/system-one-investigation.mjs";
+import { withReviewSpan, recordTraceReviewResult, flushReviewTracing, activeReviewTraceId } from "../src/notepad/admission/tracing.js";
 
 const diagnosticCases = [
    {id:"eligible",expected:"approve",submission:'Fix parser\nRequested: "Fix the parser" (synthetic conversation).\nRemaining: malformed input still crashes.\nNext: repair parser and rerun regression.\nEvidence: parser regression exited 1.'},
@@ -33,8 +34,10 @@ function memoryAllowance(value, name) {
 export function parseEvaluationArgs(args) {
   const {values, positionals} = parseArgs({args, allowPositionals:true, options:{
     history:{type:"boolean"}, "vram-mib":{type:"string"}, "ram-mib":{type:"string",default:"0"},
-    pack:{type:"string"}, "startup-timeout-ms":{type:"string"}, dataset:{type:"string"}, split:{type:"string"}, "prepare-labels":{type:"string"},
+    pack:{type:"string"}, "startup-timeout-ms":{type:"string"}, dataset:{type:"string"}, split:{type:"string"}, "prepare-labels":{type:"string"}, "evidence-file":{type:"string"}, perturbations:{type:"boolean"},
   }});
+  if ((values["evidence-file"] || values.perturbations) && (values.history || values.dataset || values["prepare-labels"]))
+    throw new TypeError("Evidence capture and perturbations require synthetic mode.");
   if (values["prepare-labels"]) {
     if (positionals.length || values.history || values.dataset || values.split || values.pack || values["startup-timeout-ms"] || values["vram-mib"])
       throw new TypeError("Prepare labels is a separate, read-only export command.");
@@ -53,7 +56,7 @@ export function parseEvaluationArgs(args) {
   return {profiles,mode:values.dataset?"labeled":values.history?"history":"synthetic",estimate:{
     vramMiB:memoryAllowance(values["vram-mib"],"vram-mib"),
     ramMiB:memoryAllowance(values["ram-mib"],"ram-mib"),
-  },...(startupTimeoutMs === undefined ? {} : {startupTimeoutMs}),...(values.pack?{questionPack:values.pack}:{}),...(values.dataset?{file:values.dataset,split:values.split}:{})};
+  },...(startupTimeoutMs === undefined ? {} : {startupTimeoutMs}),...(values.pack?{questionPack:values.pack}:{}),...(values.dataset?{file:values.dataset,split:values.split}:{}),...(values["evidence-file"]?{evidenceFile:values["evidence-file"]}:{}),...(values.perturbations?{perturbations:true}:{})};
 }
 
 function humanOutcome(item) {
@@ -91,14 +94,14 @@ const truthControl = {
   negative:{type:"noul",instructions:"Is the apple blue?",criteria:{true:"The apple is blue",false:"The apple is not blue"}},
 };
 
-function syntheticCases() {
+export function syntheticCases() {
   return diagnosticCases.map(({id,expected,...data})=>({id,expected,data:{
     scope:"synthetic",kind:"note",existing:[],proposals:[],conversations:[],contextTruncated:false,...data,
   }}));
 }
 
 async function loadCases(options) {
-  if (options.mode === "synthetic") return syntheticCases();
+  if (options.mode === "synthetic") return options.perturbations ? perturbationCases(syntheticCases()) : syntheticCases();
   if (options.mode === "labeled") return loadLabeledCases(JSON.parse(await fs.readFile(options.file,"utf8")),options.split);
   const snapshot=JSON.parse(await fs.readFile(path.join(stateDir(),"notepad.json"),"utf8"));
   return historicalCases(snapshot);
@@ -109,17 +112,19 @@ async function evaluateCase(profile, entry, runtime, mode, model) {
   const config={provider:"system-one",model:profile};
   await checkLocalCapacity(config,signal);
   const started=performance.now();
+  let traceId;
   const review=await withReviewSpan("review-evaluation",config,{evaluationMode:mode,caseId:entry.id,
     questionPack:runtime.questionPack,expected:entry.expected},signal,async()=>{
+    traceId=activeReviewTraceId();
     const result=await runSystemOne(JSON.stringify(entry.data),config,signal,entry.policy||"",runtime);
     if (result.decisionModel!==model) throw new Error("System One response model changed between judgments");
     recordTraceReviewResult(result);
     return result;
   });
-  if (mode==="labeled") return {labels:entry.labels,checks:{...review.checks,...(review.policyCheck?{policy:review.policyCheck}:{})},judgments:review.judgments};
+  if (mode==="labeled") return {labels:entry.labels,questionLabels:entry.questionLabels,checks:{...review.checks,...(review.policyCheck?{policy:review.policyCheck}:{})},judgments:review.judgments};
   const row={expected:entry.expected,actual:mode==="history"?replayVerdict(review.checks):review.verdict};
   if (mode==="synthetic") console.log(JSON.stringify({profile,id:entry.id,...row,checks:review.checks,
-    judgments:review.judgments,model:review.decisionModel,version:review.judgmentVersion,policyVersion:review.judgmentPolicyVersion,ms:Math.round(performance.now()-started)}));
+    judgments:review.judgments,confidence:review.confidence,provenance:review.provenance,traceId:traceId??null,model:review.decisionModel,version:review.judgmentVersion,policyVersion:review.judgmentPolicyVersion,ms:Math.round(performance.now()-started)}));
   return row;
 }
 
@@ -172,11 +177,19 @@ async function main() {
   if (!cases.length) throw new Error("No eligible evaluation cases.");
   console.log("dataset",JSON.stringify({mode:options.mode,cases:cases.length,...(options.mode==="labeled"?{split:options.split}:{
     approve:cases.filter(c=>c.expected==="approve").length,reject:cases.filter(c=>c.expected==="reject").length})}));
-  for (const name of options.profiles) {
-    if (!inventory.some(profile=>profile.name===name && profile.modelPresent!==false)) {
-      console.log("error",JSON.stringify({profile:name,code:"PROFILE_UNAVAILABLE"}));process.exitCode=1;continue;
+  const originalFetch=globalThis.fetch;
+  const capture=options.evidenceFile ? await createSyntheticCapture(options.evidenceFile) : null;
+  if (capture) globalThis.fetch=capture.fetch;
+  try {
+    for (const name of options.profiles) {
+      if (!inventory.some(profile=>profile.name===name && profile.modelPresent!==false)) {
+        console.log("error",JSON.stringify({profile:name,code:"PROFILE_UNAVAILABLE"}));process.exitCode=1;continue;
+      }
+      await evaluateProfile(name,cases,options);
     }
-    await evaluateProfile(name,cases,options);
+  } finally {
+    globalThis.fetch=originalFetch;
+    await capture?.close();
   }
 }
 
