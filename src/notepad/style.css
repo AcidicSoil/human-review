@@ -967,7 +967,7 @@ body[data-widget] {
 .admission-card [data-slot="collapsible-content"][hidden] { display: none; }
 .admission-card button.admission-card-summary { width: 100%; border: 0; background: transparent; text-align: start; color: var(--pn-text); }
 .admission-card [data-slot="collapsible-trigger"][aria-expanded="true"].admission-card-summary::before { content: "⌄"; }
-.admission-card .hr-feedback-trigger { border: 0; background: transparent; padding: 4px 0; color: var(--pn-text); font-size: var(--pn-type-meta); text-align: start; }
+.admission-card .hr-feedback-trigger { inline-size: 100%; min-block-size: 44px; border: 0; background: transparent; padding: 4px 0; color: var(--pn-text); font-size: var(--pn-type-meta); text-align: start; }
 .admission-card .hr-feedback-trigger::before { content: "›"; margin-inline-end: 6px; }
 .admission-card .hr-feedback-trigger[aria-expanded="true"]::before { content: "⌄"; }
 .admission-card [data-slot="button"] { font-size: 13px; }
@@ -1126,8 +1126,13 @@ body[data-widget] .admission-card-content-actions { min-inline-size: 0; }
 .admission-card-summary-row .admission-card-summary { flex: 1; min-inline-size: 0; }
 .review-selection-check { display: inline-flex; align-items: center; justify-content: center; flex: none; min-inline-size: 44px; min-block-size: 44px; cursor: pointer; }
 .review-selection-check input, .review-destination-choice input { flex: none; inline-size: 16px; block-size: 16px; accent-color: var(--primary); cursor: pointer; }
-.review-group-heading-row { display: flex; align-items: center; gap: 8px; padding-inline-end: 8px; border-radius: 8px; background: var(--band); }
-.review-group-heading-row .admission-group-heading { flex: 1; min-inline-size: 0; margin: 0; padding: 8px 0; }
+.review-group-heading-row { display: flex; align-items: stretch; border-radius: 8px; background: var(--band); }
+.review-group-heading-row .admission-group-heading { flex: 1; min-inline-size: 0; margin: 0; padding: 0; }
+.review-group-face { display: flex; align-items: center; gap: 8px; inline-size: 100%; min-block-size: 44px; block-size: 100%; border: 0; border-radius: 8px; padding: 8px 12px 8px 0; background: transparent; color: inherit; text-align: start; }
+.review-group-face::before { content: "›"; flex: none; color: var(--pn-quiet); }
+.review-group-face[aria-expanded="true"]::before { content: "⌄"; }
+.review-group-face:hover { background: var(--pn-muted); }
+.review-group-name { flex: 1; min-inline-size: 0; overflow-wrap: anywhere; }
 .review-group-heading-row small { color: var(--pn-quiet); white-space: nowrap; }
 .review-batch-dialog { inline-size: min(680px, 92vw); max-inline-size: min(680px,92vw); max-block-size: 85dvh; overflow: auto; }
 .review-batch-dialog label { display: grid; gap: 6px; }

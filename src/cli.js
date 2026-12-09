@@ -32,14 +32,14 @@ const HELP = `human-review ${pkg.version}
       --attention <type>           Flag approval, question, or decision
       --group <id>                 Assign the new note to an existing group
   human-review notes groups           List groups for the selected project
-  human-review notes group-create <name>   Create a named group
+  human-review notes group-create <name> [<note-id> ...]   Create a named group
   human-review notes group-rename <id> <name> Rename a group
   human-review notes group-remove <id>     Remove group, preserve notes
   human-review notes group-assign <group-id|none> <note-id> [<note-id> ...]
   human-review notes review-groups    List cross-project Review groups
   human-review notes review-group-submit <name> <text> --project <scope> [--project <scope> ...] --operation-id <uuid>
-  human-review notes review-group-create <name> <submission-id> [<submission-id> ...]
-  human-review notes review-group-assign <group-id|none> <submission-id> [<submission-id> ...]
+  human-review notes review-group-create <name> <note-or-submission-id> [<id> ...]
+  human-review notes review-group-assign <group-id|none> <note-or-submission-id> [<id> ...]
   human-review notes review-group-rename <id> <name>
   human-review notes review-group-remove <id>
   human-review notes review-group-withdraw <submission-id> <revision> --operation-id <uuid> --scope <project>
@@ -386,7 +386,8 @@ function parseNotesArgs(args) {
       (action === "review-group-withdraw" && (values.length !== 2 || !operationId || !explicitScope || !/^[1-4]$/.test(values[1])))) {
     throw new Error("Invalid Review group arguments. See human-review --help.");
   }
-  if ((["group-create","group-remove"].includes(action) && values.length !== 1) ||
+  if ((action === "group-create" && values.length < 1) ||
+      (action === "group-remove" && values.length !== 1) ||
       (action === "group-rename" && values.length !== 2) ||
       (action === "group-assign" && values.length < 2)) {
     throw new Error("Invalid group arguments. See human-review --help.");
@@ -505,7 +506,10 @@ async function notesCommand(args) {
     route = "/api/notepad/groups" + query;
     const operation = action.slice(6);
     body = { action: operation };
-    if (operation === "create") body.name = value;
+    if (operation === "create") {
+      body.name = value;
+      if (values.length > 1) { body.action = "assign"; body.noteIds = values.slice(1); }
+    }
     else {
       body.groupId = operation === "assign" && value === "none" ? null : value;
       if (operation === "rename") body.name = editText;

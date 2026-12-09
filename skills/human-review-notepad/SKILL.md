@@ -157,15 +157,18 @@ shared group ID. Approval and dispatch remain human-controlled.
 ```sh
 human-review notes review-groups
 human-review notes review-group-submit "Shared migration" "<eligible note text>" --project /repo/a --project /repo/b --operation-id <uuid>
-human-review notes review-group-create "Shared migration" <submission-id> <submission-id>
-human-review notes review-group-assign <group-id|none> <submission-id> [<submission-id> ...]
+human-review notes review-group-create "Shared migration" <note-or-submission-id> <note-or-submission-id>
+human-review notes review-group-assign <group-id|none> <note-or-submission-id> [<id> ...]
 human-review notes review-group-rename <group-id> "New name"
 human-review notes review-group-remove <group-id>
 human-review notes review-group-withdraw <submission-id> <revision> --operation-id <uuid> --scope /repo/a
 ```
 
-Use full IDs. Agents can organize pending submissions, not change human-managed
-groups or approved records. Withdrawal requires the originating batch operation
+Use full IDs. Agents can group queued, awaiting-human, and revising proposals and saved notes across
+projects without republishing or changing note ownership, status, or content. Saved
+notes without submission history appear as references under All/History, not as
+approved submissions; send those through the regular Notepad delivery workflow.
+Agents cannot change human-managed groups. Withdrawal requires the originating batch operation
 ID and exact scope/revision; it only applies to newly created pending proposals,
 never reused or published notes. It retains submission history. Removing a group
 preserves its submissions. Never confuse Review groups with notebook groups.
@@ -185,7 +188,7 @@ handoff snapshots and task status stay unchanged.
 
 ```sh
 human-review notes groups --scope /actual/repository
-human-review notes group-create "Release preparation" --scope /actual/repository
+human-review notes group-create "Release preparation" [<note-id> ...] --scope /actual/repository
 human-review notes add "<eligible unfinished obligation>" --group <group-id> --scope /actual/repository
 human-review notes group-assign <group-id> <note-id> [<note-id> ...] --scope /actual/repository
 human-review notes group-assign none <note-id> --scope /actual/repository

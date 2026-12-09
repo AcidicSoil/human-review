@@ -99,8 +99,14 @@ test("action tree renders explicit phases, nested parents and search-revealed an
     assert.equal(doc.querySelectorAll("[data-outline-action]").length, 5);
     assert.equal(doc.querySelectorAll("[data-outline-phase]").length, 2);
     assert.equal(doc.querySelector('[data-outline-action="architecture"]').closest('[data-outline-children]').dataset.outlineChildren, "technical");
-    doc.querySelector('[data-outline-toggle="scope"]').click();
+    const face = () => doc.querySelector('[data-outline-action="scope"]');
+    assert.equal(face().getAttribute("aria-expanded"), "true");
+    face().querySelector(".hr-loa-outline-summary").click();
     assert.equal(doc.querySelector('[data-outline-action="architecture"]'), null);
+    assert.equal(face().getAttribute("aria-expanded"), "false");
+    face().click();
+    assert.ok(doc.querySelector('[data-outline-action="architecture"]'));
+    face().click();
     const search = doc.querySelector("#hr-loa-action-search");
     search.value = "Architecture design";
     search.dispatchEvent(new dom.window.Event("input", { bubbles: true }));

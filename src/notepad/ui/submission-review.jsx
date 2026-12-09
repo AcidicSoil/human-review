@@ -10,8 +10,8 @@ import { CopyControls, SubmissionActions } from "./submission-controls.jsx";
 import { createControl } from "./settings-controls.jsx";
 import { SelectionCheckbox, ReviewGroupHeading, ReviewReceipts, ReviewSelectionToolbar } from "./review-group-controls.jsx";
 
-const labels = { "awaiting-human": "Needs decision", queued: "Reviewing", revising: "Revision requested", published: "Approved", declined: "Declined", withdrawn: "Withdrawn" };
-const kinds = { note: "Note", edit: "Edit", report: "Issue report", message: "Agent message" };
+const labels = { "awaiting-human": "Needs decision", queued: "Reviewing", revising: "Revision requested", published: "Approved", declined: "Declined", withdrawn: "Withdrawn", "saved-note": "Saved note" };
+const kinds = { note: "Note", edit: "Edit", report: "Issue report", message: "Agent message", "existing-note": "Existing note" };
 const variants = { "awaiting-human": "amber", queued: "blue", revising: "purple", published: "emerald", declined: "rose" };
 
 const probability = value => Number.isFinite(value) && value >= 0 && value <= 1 ? Math.round(value * 100) + "%" : "—";
@@ -67,6 +67,7 @@ function SubmissionCard({ item, state, handlers }) {
           <CopyControls item={item} copyText={handlers.copyText(item)} />
           {body && <p className="admission-text">{body}</p>}
           {item.resourceWait && <p className="admission-review-summary" role="status">{item.resourceWait.reason} Retrying automatically when resources become available.</p>}
+          {item.noteUnavailable && <p className="admission-review-summary">Original note is unavailable.</p>}
           {item.reviewSkipped && <p className="admission-review-summary">AI reviewer disabled — manual decision required.</p>}
           {item.review && <Review review={item.review} failed={item.reviewFailed || Boolean(item.review.failureCode)} pending={item.state === "awaiting-human"} />}
           {!widget && state.dispatches && <ReviewReceipts item={item} dispatches={state.dispatches} />}
@@ -138,10 +139,10 @@ if (list && (widget || (search && filter))) {
       const cards = items.flatMap((item, index) => {
         const heading = handlers.groupLabel(item);
         const reviewGroup = state.groupMode === "review" ? handlers.reviewGroupFor(item) : null;
-        const groupId = reviewGroup?.id || "";
+        const groupId = state.groupMode === "review" ? reviewGroup?.id || "" : JSON.stringify([state.groupMode, heading]);
         const groupKey = row => state.groupMode === "review" ? handlers.reviewGroupFor(row)?.id || "" : handlers.groupLabel(row);
         const first = heading && (index === 0 || groupKey(items[index - 1]) !== groupKey(item));
-        const collapsed = state.groupMode === "review" && state.collapsedGroups?.has(groupId);
+        const collapsed = heading && state.selectedIds && state.collapsedGroups?.has(groupId);
         const card = collapsed ? null : <SubmissionCard key={JSON.stringify([item.id, item.revision, item.state])}
           item={item} state={state} handlers={handlers} />;
         const header = first ? state.selectedIds

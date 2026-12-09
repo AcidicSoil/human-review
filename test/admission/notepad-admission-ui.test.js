@@ -587,7 +587,7 @@ test("submission pages bound the rendered cards and retain full-history search a
   assert.equal(doc.getElementById("admission-page-range").textContent, "1–20 of 45");
   assert.deepEqual(await allIds(), oldest);
   await set(group, "project");
-  const headings = () => [...doc.querySelectorAll(".admission-group-heading")].map(node => node.textContent);
+  const headings = () => [...doc.querySelectorAll(".admission-group-heading")].map(node => node.querySelector(".review-group-name")?.textContent || node.textContent);
   assert.deepEqual(headings(), ["/pagination/a/demo"]);
   const grouped = await allIds();
   assert.equal(new Set(grouped).size, 45);
@@ -745,6 +745,17 @@ test("review groups support mixed selection, independent decisions, and per-note
   const header=doc.querySelector("[data-review-group-heading]");
   const groupCheck=header.querySelector("input[type=checkbox]");
   assert.equal(groupCheck.checked,true);
+  const face = header.querySelector(".admission-group-heading");
+  face.querySelector("button span").click(); await settle();
+  assert.equal(card(first.id), undefined);
+  assert.equal(header.querySelector("button[aria-expanded]").getAttribute("aria-expanded"), "false");
+  groupCheck.click(); await settle();
+  assert.equal(card(first.id), undefined, "selection must not expand the group");
+  groupCheck.click(); await settle();
+  header.querySelector("button[aria-expanded]").click(); await settle();
+  assert.ok(card(first.id) && card(second.id));
+  assert.equal(header.querySelector("button[aria-expanded]").getAttribute("aria-expanded"), "true");
+  assert.equal(header.querySelector("button[aria-expanded]").contains(face.querySelector("small")), true);
   select(first.id).click(); await settle();
   assert.equal(groupCheck.indeterminate,true);
   groupCheck.click(); await settle();

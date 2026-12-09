@@ -338,8 +338,13 @@ Agents can submit identical eligible note text for registered projects with
 One atomic save creates a shared Review group with individual project-owned
 proposals. Retry with the same UUID and payload to obtain the existing receipt.
 `review-groups`, `review-group-create`, `review-group-assign`,
-`review-group-rename`, and `review-group-remove` manage pending agent groups.
-Human-managed groups and approved records cannot be changed by these commands.
+`review-group-rename`, and `review-group-remove` manage agent groups. Create and assign accept existing note or submission IDs,
+including queued, awaiting-human, and revising submissions without changing
+their review status, revision, or review history.
+Existing saved notes without admission history appear as saved-note references
+under All/History, never as new approvals. Original content, ownership, status
+and history are unchanged; use ordinary Notepad delivery for saved-note references.
+Human-managed group membership remains protected.
 `review-group-withdraw <submission-id> <revision> --operation-id <uuid> --scope /repo/a`
 withdraws only pending proposals newly created by that batch, preserving history.
 The local API credential is shared; the operation ID is a batch reference, not

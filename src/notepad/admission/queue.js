@@ -46,7 +46,11 @@ export class AdmissionQueue {
   }
 
   historyList() {
-    return this.list().map(item => ({ ...item, publishedNote: this.publishedNote(item), reviewFailed: reviewFailed(item.review) }));
+    return this.list().map(item => {
+      const saved = item.state === "saved-note" && this.store.findNote(item.noteId);
+      return { ...item, ...(saved ? { text: saved.note.text, scope: saved.owner } : {}),
+        ...(item.state === "saved-note" ? { noteUnavailable: !saved } : {}), publishedNote: this.publishedNote(item), reviewFailed: reviewFailed(item.review) };
+    });
   }
 
   historyAction(id, { revision, expectedState, expectedUpdatedAt, expectedNote, action, feedback = "" }) {
@@ -55,7 +59,7 @@ export class AdmissionQueue {
     if (action === "cancel-revision" && item.state === "revising") return this.save({
       ...item, state: "declined", revision: revision + 1, updatedAt: now(), history: [...item.history, { revision, action, actor: "human", at: now() }]
     });
-    if (!["published", "declined", "withdrawn"].includes(item.state)) throw new TypeError("Only completed submissions have history actions.");
+    if (!["published", "declined", "withdrawn", "saved-note"].includes(item.state)) throw new TypeError("Only completed submissions have history actions.");
     if (action === "restore" && item.historyDeletedAt) return this.save({ ...item, historyDeletedAt: null, updatedAt: now(), history: [...item.history, { revision, action: "restore", actor: "human", at: now() }] });
     if (item.historyDeletedAt) throw new TypeError("Restore this history entry first.");
     if (!["delete", "reopen", "regenerate"].includes(action) || typeof feedback !== "string" || feedback.length > 4000) throw new TypeError("Invalid history action");
@@ -64,7 +68,7 @@ export class AdmissionQueue {
       throw new TypeError("Approved note changed. Confirm its current state.");
     }
     if (action === "delete") return this.deleteHistory(item, note);
-    if (item.state === "withdrawn") throw new TypeError("Withdrawn submissions cannot be reopened or regenerated.");
+    if (["withdrawn", "saved-note"].includes(item.state)) throw new TypeError("Withdrawn submissions and saved note references cannot be reopened or regenerated.");
     if (item.state === "published") {
       if (action !== "regenerate" || !note) throw new TypeError("Only published notes with an existing target can be regenerated.");
       return this.regeneratePublished(item, note, feedback);

@@ -19,6 +19,7 @@ export const LOA_CLIENT_SOURCE = String.raw`(() => {
   state = { ...state, catalog: Array.isArray(state.catalog) ? state.catalog : [], loa: { ...state.loa, actions: state.loa.actions.map((action) => ({ ...action, snapIns: Array.isArray(action.snapIns) ? action.snapIns : [] })) } };
   let selectedActionId = state.loa.actions[0]?.id || null;
   let editingActionId = null;
+  let collapsedActionId = null;
   let railQuery = "";
   let outlineQuery = "";
   const sources = () => Array.isArray(state.resourceSources) ? state.resourceSources : [];
@@ -227,8 +228,8 @@ export const LOA_CLIENT_SOURCE = String.raw`(() => {
       const hasChildren = sub.some((child) => phaseMatches || hasMatch(child));
       const current = action.id === selectedActionId;
       return "<div class=\"hr-loa-tree-node\" data-outline-node=\"" + esc(action.id) + "\" data-depth=\"" + depth + "\"><div class=\"hr-loa-tree-row\">" +
-        (hasChildren ? "<button type=\"button\" class=\"hr-loa-tree-toggle\" data-outline-toggle=\"" + esc(action.id) + "\" aria-label=\"" + (opened ? "Collapse" : "Expand") + " children of " + esc(action.id) + "\" aria-expanded=\"" + opened + "\">" + (opened ? "▾" : "▸") + "</button>" : "<span class=\"hr-loa-tree-indent\" aria-hidden=\"true\"></span>") +
-        "<button type=\"button\" role=\"treeitem\" class=\"hr-loa-outline-item\" data-outline-action=\"" + esc(action.id) + "\" aria-level=\"" + (depth + 2) + "\" aria-current=\"" + (current ? "step" : "false") + "\"><span class=\"hr-loa-outline-index\">" + String(index + 1).padStart(2, "0") + "</span><span class=\"hr-loa-outline-summary\"><span>" + esc(action.content || "Untitled action") + "</span><small>" + esc(action.id) + "</small></span>" + ((action.snapIns || []).length ? "<span class=\"hr-loa-outline-pins\">" + action.snapIns.length + "</span>" : "") + "</button></div>" +
+        "<button type=\"button\" role=\"treeitem\" class=\"hr-loa-outline-item\" data-outline-action=\"" + esc(action.id) + "\" aria-level=\"" + (depth + 2) + "\"" +
+        (hasChildren ? " aria-expanded=\"" + opened + "\"" : "") + " aria-current=\"" + (current ? "step" : "false") + "\"><span class=\"hr-loa-tree-marker\" aria-hidden=\"true\">" + (hasChildren ? opened ? "▾" : "▸" : "") + "</span><span class=\"hr-loa-outline-index\">" + String(index + 1).padStart(2, "0") + "</span><span class=\"hr-loa-outline-summary\"><span>" + esc(action.content || "Untitled action") + "</span><small>" + esc(action.id) + "</small></span>" + ((action.snapIns || []).length ? "<span class=\"hr-loa-outline-pins\">" + action.snapIns.length + "</span>" : "") + "</button></div>" +
         (hasChildren && opened ? "<div role=\"group\" data-outline-children=\"" + esc(action.id) + "\" class=\"hr-loa-tree-children\">" + sub.map((child) => renderNode(child, state.loa.actions.indexOf(child), depth + 1, phaseMatches)).join("") + "</div>" : "") + "</div>";
     };
     const countSubtree = (action) => 1 + (children.get(action.id) || []).reduce((total, child) => total + countSubtree(child), 0);
@@ -256,7 +257,7 @@ export const LOA_CLIENT_SOURCE = String.raw`(() => {
     const components = componentMap();
     const cards = state.loa.actions.map((action, index) => {
       const selected = action.id === selectedActionId ? "true" : "false";
-      const expanded = selected === "true";
+      const expanded = selected === "true" && collapsedActionId !== action.id;
       const editing = action.id === editingActionId;
       const content = editing
         ? "<label class=\"hr-loa-edit-label\">Action content<textarea class=\"hr-loa-edit\" data-edit-input>" + esc(action.content) + "</textarea></label><div class=\"hr-loa-edit-actions\"><button data-edit-save>Save</button><button data-edit-cancel>Cancel</button></div>"
@@ -324,11 +325,6 @@ export const LOA_CLIENT_SOURCE = String.raw`(() => {
       if (collapsedOutlinePhases.has(phase)) collapsedOutlinePhases.delete(phase);
       else collapsedOutlinePhases.add(phase);
       renderOutline();
-    } else if (target?.dataset.outlineToggle !== undefined) {
-      const id = target.dataset.outlineToggle;
-      if (collapsedOutlineNodes.has(id)) collapsedOutlineNodes.delete(id);
-      else collapsedOutlineNodes.add(id);
-      renderOutline();
     } else if (target?.dataset.resourceGroupToggle !== undefined) {
       const key = target.dataset.resourceGroupToggle;
       if (collapsedResourceGroups.has(key)) collapsedResourceGroups.delete(key);
@@ -336,9 +332,14 @@ export const LOA_CLIENT_SOURCE = String.raw`(() => {
       renderRail();
     } else if (target?.dataset.outlineAction) {
       selectedActionId = target.dataset.outlineAction;
+      collapsedActionId = null;
       editingActionId = null;
+      if (target.hasAttribute("aria-expanded") && !outlineQuery.trim()) {
+        if (collapsedOutlineNodes.has(selectedActionId)) collapsedOutlineNodes.delete(selectedActionId);
+        else collapsedOutlineNodes.add(selectedActionId);
+      }
       renderActions();
-      focusAction(selectedActionId);
+      [...document.querySelectorAll("[data-outline-action]")].find(node => node.dataset.outlineAction === selectedActionId)?.focus();
     } else if (target?.dataset.pluginToggle) {
       event.preventDefault();
       const ref = target.dataset.pluginToggle;
@@ -358,6 +359,7 @@ export const LOA_CLIENT_SOURCE = String.raw`(() => {
     } else if (target?.dataset.actionEdit !== undefined) {
       event.stopPropagation();
       editingActionId = card?.dataset.actionId || null;
+      collapsedActionId = null;
       renderActions();
       document.querySelector("[data-edit-input]")?.focus();
     } else if (target?.dataset.editSave !== undefined) {
@@ -416,8 +418,12 @@ export const LOA_CLIENT_SOURCE = String.raw`(() => {
     } else if (target?.id === "hr-loa-save-json") {
       saveLoaJson();
     } else if (card && !target && !event.target.closest("input,textarea,select")) {
-      selectedActionId = card.dataset.actionId;
+      const id = card.dataset.actionId;
+      if (selectedActionId === id && collapsedActionId !== id && !event.target.closest(".hr-loa-action-head")) return;
+      collapsedActionId = selectedActionId === id && collapsedActionId !== id ? id : null;
+      selectedActionId = id;
       renderActions();
+      focusAction(id);
     }
   });
   root.addEventListener("change", (event) => {
@@ -482,9 +488,7 @@ export const LOA_CLIENT_SOURCE = String.raw`(() => {
       else if (event.key === "Home") focusId = nodes[0]?.dataset.outlineAction;
       else if (event.key === "End") focusId = nodes[nodes.length - 1]?.dataset.outlineAction;
       else if (event.key === "Enter" || event.key === " ") {
-        selectedActionId = id;
-        renderActions();
-        focusAction(id);
+        treeItem.click();
         event.preventDefault();
         return;
       }
@@ -498,8 +502,11 @@ export const LOA_CLIENT_SOURCE = String.raw`(() => {
     if (!card || event.target !== card) return;
     if (event.key === "Enter" || event.key === " ") {
       event.preventDefault();
-      selectedActionId = card.dataset.actionId;
+      const id = card.dataset.actionId;
+      collapsedActionId = selectedActionId === id && collapsedActionId !== id ? id : null;
+      selectedActionId = id;
       renderActions();
+      focusAction(id);
     } else if (event.key === "ArrowUp") {
       event.preventDefault();
       moveAction(card.dataset.actionId, -1);

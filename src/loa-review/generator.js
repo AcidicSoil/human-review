@@ -76,8 +76,7 @@ button:disabled:hover { background: var(--muted); border-color: var(--hr-loa-bor
 .hr-loa-tree-node { min-width: 0; }
 .hr-loa-tree-row { display: flex; align-items: flex-start; gap: 2px; min-width: 0; }
 .hr-loa-tree-row .hr-loa-outline-item { min-width: 0; flex: 1; padding: 8px 4px; }
-.hr-loa-tree-toggle, .hr-loa-tree-indent { width: 24px; min-width: 24px; height: 30px; flex: none; }
-.hr-loa-tree-toggle { padding: 4px; background: transparent; border: 0; color: var(--hr-loa-accent); }
+.hr-loa-tree-marker { flex: none; inline-size: 12px; color: var(--hr-loa-accent); }
 .hr-loa-tree-children { margin-left: 11px; border-left: 1px solid var(--border); padding-left: 4px; }
 .hr-loa-tree-children .hr-loa-outline-index { color: var(--muted-foreground); }
 
@@ -99,7 +98,7 @@ button:disabled:hover { background: var(--muted); border-color: var(--hr-loa-bor
 .hr-loa-action.is-drop-target { border-color: var(--hr-loa-accent); border-style: dashed; }
 .hr-loa-action.is-drop-before { box-shadow: inset 0 3px 0 var(--hr-loa-accent); }
 .hr-loa-action.is-drop-after { box-shadow: inset 0 -3px 0 var(--hr-loa-accent); }
-.hr-loa-action-head { display: flex; align-items: center; gap: 9px; min-width: 0; }
+.hr-loa-action-head { cursor: pointer; display: flex; align-items: center; gap: 9px; min-width: 0; }
 .hr-loa-action-index { flex: none; min-width: 30px; border-radius: 7px; background: var(--muted); color: var(--foreground); font-size: 11px; font-weight: 700; padding: 5px 8px; text-align: center; font-variant-numeric: tabular-nums; }
 .hr-loa-action-head code { font-size: 11px; color: var(--muted-foreground); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hr-loa-action-controls, .hr-loa-edit-actions { margin-left: auto; display: flex; gap: 5px; flex-wrap: wrap; }

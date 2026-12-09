@@ -40,6 +40,11 @@ test("LOA workbench keeps 145 actions navigable and 372 skills collapsed until r
     doc.querySelector('[data-outline-action="task-145"]').click();
     assert.equal(doc.querySelector(".hr-loa-action[aria-selected=true]").dataset.actionId, "task-145");
     assert.match(doc.querySelector(".hr-loa-action[aria-selected=true]").textContent, /Complete action 145/);
+    const face = () => doc.querySelector('[data-action-id="task-145"]');
+    face().querySelector(".hr-loa-action-head code").click();
+    assert.equal(face().dataset.expanded, "false");
+    face().querySelector(".hr-loa-action-head code").click();
+    assert.equal(face().dataset.expanded, "true");
     const search = doc.querySelector("#hr-loa-action-search");
     search.value = "action 124";
     search.dispatchEvent(new dom.window.Event("input", { bubbles: true }));

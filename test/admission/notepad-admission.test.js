@@ -578,3 +578,58 @@ test("agent group submission rolls back atomically and cannot move human-managed
   changeAgentReviewGroup(queue, { action: "remove", groupId: receipt.groupId });
   assert.equal(queue.items[existing.id].state, "queued");
 });
+
+test("agents group existing pending proposals and saved notes across projects without republishing", async () => {
+  const { changeAgentReviewGroup } = await import("../../src/notepad/admission/agent-groups.js");
+  const store = new NotepadStore(), queue = new AdmissionQueue(store);
+  const a = "/existing-group/a", b = "/existing-group/b";
+  const direct = store.add(a, "Existing saved note", "user");
+  const approved = queue.submit(b, { text: "Already approved" });
+  queue.recordReview(approved.id, 1, { verdict: "uncertain", confidence: .5, summary: "Review" });
+  queue.decide(approved.id, 1, "approve");
+  const pending = queue.submit(a, { text: "Pending note" });
+  const before = JSON.stringify([store.list(a), store.list(b)]);
+  const create = { action: "create", name: "Existing work together", submissionIds: [direct.id, approved.id, pending.id] };
+  assert.throws(() => changeAgentReviewGroup(queue, { ...create, submissionIds: [direct.id, "missing"] }), /unknown|existing/i);
+  assert.equal(queue.list().filter(item => item.noteId === direct.id).length, 0);
+  const group = changeAgentReviewGroup(queue, create);
+  assert.equal(group.submissionIds.length, 3);
+  const reference = queue.items[group.submissionIds[0]];
+  assert.equal(reference.noteId, direct.id);
+  assert.equal(reference.state, "saved-note");
+  assert.equal(queue.publishedNote(reference), null);
+  assert.equal(queue.items[approved.id].state, "published");
+  assert.equal(queue.items[pending.id].state, "queued");
+  assert.equal(JSON.stringify([store.list(a), store.list(b)]), before);
+  assert.equal(changeAgentReviewGroup(queue, { action: "rename", groupId: group.id, name: "Renamed existing work" }).name, "Renamed existing work");
+  changeAgentReviewGroup(queue, { action: "remove", groupId: group.id });
+  const again = changeAgentReviewGroup(queue, { ...create, name: "Group again" });
+  assert.equal(again.submissionIds[0], reference.id);
+  assert.equal(queue.list().filter(item => item.noteId === direct.id).length, 1);
+  assert.equal(JSON.stringify([store.list(a), store.list(b)]), before);
+});
+
+test("agents can create and extend groups of submissions throughout active review", async () => {
+  const { changeAgentReviewGroup } = await import("../../src/notepad/admission/agent-groups.js");
+  const store = new NotepadStore(), queue = new AdmissionQueue(store);
+  const owner = "/group-active-review";
+  const queued = queue.submit(owner, { text: "Waiting for review" });
+  const awaiting = queue.submit(owner, { text: "Awaiting decision" });
+  queue.recordReview(awaiting.id, 1, { verdict: "uncertain", confidence: .5, summary: "Needs human decision" });
+  const revising = queue.submit(owner, { text: "Under revision" });
+  queue.recordReview(revising.id, 1, { verdict: "uncertain", confidence: .5, summary: "Review" });
+  queue.decide(revising.id, 1, "regenerate", "Provide evidence");
+  const ids = [queued.id, awaiting.id, revising.id];
+  const before = JSON.stringify(ids.map(id => queue.items[id]));
+  const outbox = JSON.stringify(store.outbox(owner));
+  const group = changeAgentReviewGroup(queue, { action: "create", name: "Active reviews", submissionIds: [queued.id, revising.id] });
+  const extended = changeAgentReviewGroup(queue, { action: "assign", groupId: group.id, submissionIds: [awaiting.id] });
+  assert.deepEqual(new Set(extended.submissionIds), new Set(ids));
+  assert.deepEqual(ids.map(id => queue.items[id].state), ["queued", "awaiting-human", "revising"]);
+  assert.equal(JSON.stringify(ids.map(id => queue.items[id])), before);
+  assert.equal(JSON.stringify(store.outbox(owner)), outbox);
+  assert.deepEqual(store.list(owner), []);
+  const persisted = new NotepadStore();
+  assert.equal(JSON.stringify(ids.map(id => persisted.admission.items[id])), before);
+  assert.deepEqual(new Set(persisted.admission.reviewGroups[group.id].submissionIds), new Set(ids));
+});

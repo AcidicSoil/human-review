@@ -13,8 +13,8 @@
     switch (group?.value) {
       case "review": return reviewGroupFor(item)?.name || "Ungrouped";
       case "project": return item.scope;
-      case "status": return item.resourceWait ? "Waiting for resources" : ({ "awaiting-human": "Needs decision", queued: "Reviewing", revising: "Revision requested", published: "Approved", declined: "Declined", withdrawn: "Withdrawn" })[item.state] || item.state;
-      case "kind": return ({ note: "Note", edit: "Edit", report: "Issue report", message: "Agent message" })[item.kind || "note"] || item.kind;
+      case "status": return item.resourceWait ? "Waiting for resources" : ({ "awaiting-human": "Needs decision", queued: "Reviewing", revising: "Revision requested", published: "Approved", declined: "Declined", withdrawn: "Withdrawn", "saved-note": "Saved note" })[item.state] || item.state;
+      case "kind": return ({ note: "Note", edit: "Edit", report: "Issue report", message: "Agent message", "existing-note": "Existing note" })[item.kind || "note"] || item.kind;
       default: return "";
     }
   }

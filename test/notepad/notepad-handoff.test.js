@@ -270,3 +270,28 @@ test("agent CLI submits and manages a cross-project Review group", async t => {
   assert.equal(withdrawn.code, 0, withdrawn.stderr);
   assert.equal(JSON.parse(withdrawn.stdout).submission.state, "withdrawn");
 });
+
+
+test("CLI creates Review and project-local groups from existing notes", async t => {
+  const server = await start(0);
+  t.after(() => server.dispose());
+  const a = "/existing-cli/a", b = "/existing-cli/b";
+  const add = async (scope, text) => (await request(server, "/api/notepad?scope=" + encodeURIComponent(scope), "POST", { text })).body.note;
+  const first = await add(a, "First existing note");
+  const second = await add(b, "Second existing note");
+  const third = await add(a, "Third existing note");
+  const shared = await runCli("review-group-create", "Shared existing notes", first.id, second.id);
+  assert.equal(shared.code, 0, shared.stderr);
+  const group = JSON.parse(shared.stdout).group;
+  const snapshot = (await request(server, "/api/notepad/admission")).body;
+  assert.deepEqual(snapshot.submissions.filter(item => group.submissionIds.includes(item.id)).map(item => item.noteId), [first.id, second.id]);
+  const invalid = await runCli("group-create", "Invalid existing group", first.id, second.id, "--scope", a);
+  assert.notEqual(invalid.code, 0);
+  assert.deepEqual(JSON.parse((await runCli("groups", "--scope", a)).stdout), []);
+  const local = await runCli("group-create", "Local existing notes", first.id, third.id, "--scope", a);
+  assert.equal(local.code, 0, local.stderr);
+  const localId = JSON.parse(local.stdout).group.id;
+  const notes = JSON.parse((await runCli("list", "--scope", a)).stdout);
+  assert.equal(notes.length, 2);
+  assert.ok(notes.every(note => note.groupId === localId));
+});

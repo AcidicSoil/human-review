@@ -1,24 +1,51 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { planReviewGroups, changeReviewGroups, reviewGroups } from "./review-groups.js";
 
 const pending = item => item && !item.historyDeletedAt && ["queued", "awaiting-human"].includes(item.state);
 const validOperation = value => typeof value === "string" && /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(value);
 
-function assertAssignable(queue, ids) {
-  if (!Array.isArray(ids) || !ids.every(id => pending(queue.items[id]))) throw new TypeError("Select unpublished, pending submissions.");
+function assertAgentMembership(queue, ids) {
   if (reviewGroups(queue.store).some(group => group.createdBy !== "agent" && group.submissionIds.some(id => ids.includes(id))))
     throw new TypeError("Human-managed Review group membership cannot be changed by agents.");
 }
 
+function assertAssignable(queue, ids) {
+  if (!Array.isArray(ids) || !ids.every(id => pending(queue.items[id]))) throw new TypeError("Select unpublished, pending submissions.");
+  assertAgentMembership(queue, ids);
+}
+
+function existingRecord(queue, id) {
+  const item = queue.items[id];
+  if (pending(item) || (item?.state === "revising" && !item.historyDeletedAt)) return item;
+  if (item && (item.historyDeletedAt || !["published", "saved-note"].includes(item.state))) throw new TypeError("Unknown existing note or pending submission: " + id);
+  const noteId = item?.noteId || id;
+  const found = queue.store.findNote(noteId);
+  if (!found || found.inInbox) throw new TypeError("Unknown existing note or pending submission: " + id);
+  const linked = queue.list().filter(row => !row.historyDeletedAt && row.noteId === noteId && ["published", "saved-note"].includes(row.state));
+  const existing = linked.find(row => row.id === id) || linked.find(row => row.kind !== "edit") || linked[0];
+  if (existing) return existing;
+  const { note, owner } = found;
+  return { id: randomUUID(), noteId, scope: owner, kind: "existing-note", state: "saved-note", text: note.text,
+    revision: 1, createdAt: note.createdAt, updatedAt: note.updatedAt, history: [] };
+}
+
 export function changeAgentReviewGroup(queue, body) {
   const { action, groupId, submissionIds } = body;
-  if (action !== "create" && action !== "ungroup") {
-    const group = queue.store.admission.reviewGroups[groupId];
-    if (group?.createdBy !== "agent") throw new TypeError("Select an agent-created Review group.");
-    assertAssignable(queue, group.submissionIds.filter(id => queue.items[id]?.state !== "withdrawn"));
-  }
-  if (["create", "assign", "ungroup"].includes(action)) assertAssignable(queue, submissionIds);
-  return changeReviewGroups(queue, { ...body, createdBy: "agent" });
+  if (action !== "create" && action !== "ungroup" && queue.store.admission.reviewGroups[groupId]?.createdBy !== "agent")
+    throw new TypeError("Select an agent-created Review group.");
+  if (!["create", "assign", "ungroup"].includes(action)) return changeReviewGroups(queue, { ...body, createdBy: "agent" });
+  if (!Array.isArray(submissionIds) || !submissionIds.length || submissionIds.length > 100 || new Set(submissionIds).size !== submissionIds.length ||
+      submissionIds.some(id => typeof id !== "string" || !id)) throw new TypeError("Select 1–100 distinct existing note or submission IDs.");
+  const items = submissionIds.map(id => existingRecord(queue, id));
+  if (action === "ungroup" && items.some(item => !Object.hasOwn(queue.items, item.id))) throw new TypeError("Select existing grouped records.");
+  const ids = items.map(item => item.id);
+  assertAgentMembership(queue, ids);
+  const { store } = queue;
+  const previous = store.admission.items;
+  // Existing notes without admission history are references, never approvals.
+  store.admission.items = Object.assign(Object.create(null), previous, Object.fromEntries(items.map(item => [item.id, item])));
+  try { return changeReviewGroups(queue, { ...body, submissionIds: ids, createdBy: "agent" }); }
+  catch (error) { store.admission.items = previous; throw error; }
 }
 
 export function submitAgentGroup(queue, { operationId, name, scopes, text }) {

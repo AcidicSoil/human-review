@@ -18,16 +18,18 @@ export function SelectionCheckbox({ label, checked, mixed = false, onChange, ...
 export function ReviewGroupHeading({ name, group, members, state, handlers }) {
   const selectable = members.filter(item => !item.historyDeletedAt);
   const count = selectable.filter(item => state.selectedIds.has(item.id)).length;
-  const collapsed = state.groupMode === "review" && state.collapsedGroups.has(group?.id || "");
+  const groupKey = state.groupMode === "review" ? group?.id || "" : JSON.stringify([state.groupMode, name]);
+  const collapsed = state.collapsedGroups.has(groupKey);
   return <div className="review-group-heading-row" data-review-group-heading={group?.id || undefined}>
     <SelectionCheckbox label={"Select " + selectable.length + " matching submissions in " + name}
       checked={selectable.length > 0 && count === selectable.length} mixed={count > 0 && count < selectable.length}
       disabled={!selectable.length || state.batchRunning} onChange={checked => handlers.select(selectable, checked)} />
-    <h2 className="admission-group-heading">{name}</h2>
-    <small>{count}/{selectable.length} selected</small>
-    {state.groupMode === "review" && <Button type="button" size="xs" variant="ghost"
-      aria-expanded={!collapsed} aria-label={(collapsed ? "Expand " : "Collapse ") + name}
-      onClick={() => handlers.toggleGroup(group?.id || "")}>{collapsed ? "Expand" : "Collapse"}</Button>}
+    <h2 className="admission-group-heading">
+      <button type="button" className="review-group-face" aria-expanded={!collapsed} onClick={() => handlers.toggleGroup(groupKey)}>
+        <span className="review-group-name">{name}</span>
+        <small>{count}/{selectable.length} selected</small>
+      </button>
+    </h2>
   </div>;
 }
 
