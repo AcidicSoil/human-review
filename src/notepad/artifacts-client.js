@@ -257,6 +257,25 @@
       if(changes.comment)$("comment").value="";
     }catch(error){if(serial===state.viewSerial)$("detail-status").textContent=error.message;}
   }
+  function confirmDelete() {
+    if(!state.selected)return;
+    $("delete-name").textContent=state.selected.name;
+    $("delete-status").textContent="";
+    $("delete").showModal();
+  }
+  async function deleteSelected(event) {
+    event.preventDefault();
+    const row=state.selected;
+    if(!row||$("delete-confirm").disabled)return;
+    $("delete-confirm").disabled=$("delete-cancel").disabled=true;
+    try {
+      await hooks.request("DELETE",endpoint(row));
+      state.dirty=true;
+      $("delete").close();
+      closeDetail();
+    }catch(error){$("delete-status").textContent=error.message;}
+    finally{$("delete-confirm").disabled=$("delete-cancel").disabled=false;}
+  }
   async function download(event) {
     event.preventDefault();const row=state.selected;
     try {
@@ -310,13 +329,17 @@
     $("back").onclick=$("close").onclick=closeDetail;
     $("detail").addEventListener("close",()=>{
       ++state.viewSerial;state.selected=null;clearPreview();full(false);
-      if(state.dirty){state.dirty=false;const scroll=$("results").scrollTop;const id=restoreFocus?.dataset.artifactId;void refresh().then(()=>{$("results").scrollTop=scroll;document.querySelector('[data-artifact-id="'+id+'"]')?.focus();});}
+      if(state.dirty){state.dirty=false;const scroll=$("results").scrollTop;const id=restoreFocus?.dataset.artifactId;void refresh().then(()=>{$("results").scrollTop=scroll;(document.querySelector('[data-artifact-id="'+id+'"]') || $("search"))?.focus();});}
       else restoreFocus?.focus();
     });
     for(const [key,delta] of [["prev",-1],["next",1]])$(key).onclick=()=>{const index=state.siblings.findIndex(row=>row.id===state.selected?.id);if(state.siblings[index+delta])void openArtifact(state.siblings[index+delta]);};
     $("side").onclick=()=>full(false);$("full").onclick=()=>full(true);
     $("pin-detail").onclick=()=>void patch({pinned:!state.selected.pinned});$("archive-detail").onclick=()=>void patch({archived:!state.selected.archived});
     $("comment-form").onsubmit=e=>{e.preventDefault();const text=$("comment").value.trim();if(text)void patch({comment:text});};
+    $("delete-detail").addEventListener("click",confirmDelete);
+    $("delete-cancel").addEventListener("click",()=>$("delete").close());
+    $("delete").addEventListener("cancel",event=>{if($("delete-confirm").disabled)event.preventDefault();});
+    $("delete-form").addEventListener("submit",deleteSelected);
     $("download").onclick=download;$("native").onclick=native;
     $("add").onclick=()=>attach(state.scopes?.[0]||hooks.scope());
     $("register-cancel").onclick=()=>closeDialog($("register"));$("register-form").onsubmit=register;

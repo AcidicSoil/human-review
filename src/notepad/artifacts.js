@@ -56,7 +56,7 @@ function rows(data,pages) {
     const review = reviewByFile.get(identity(row.owner,row.file));
     return review ? {...row,reviewKey:review.reviewKey} : row;
   });
-  return [...reviews.filter(row => !row.file || !attachedFiles.has(identity(row.owner,row.file))),...explicit].map(row=>{
+  return [...reviews.filter(row => !(data.deletedReviews || []).includes(row.id) && (!row.file || !attachedFiles.has(identity(row.owner,row.file)))),...explicit].map(row=>{
     const context=sourceContext(row.owner,row.source,pages,notes);
     const [kind,mediaType]=row.file?classify(row.file):["Pages","text/html"];
     const pref=data.preferences[row.id] || {};
@@ -130,6 +130,16 @@ function update(row,body,data) {
   }
   data.preferences[row.id]=pref;persist(data);
 }
+function deleteArtifact(row,data) {
+  data.files=data.files.filter(item=>item.id!==row.id);
+  delete data.preferences[row.id];
+  if(row.reviewKey){
+    const id="review-"+row.reviewKey;
+    data.deletedReviews=[...new Set([...(data.deletedReviews || []),id])];
+    delete data.preferences[id];
+  }
+  persist(data);
+}
 function readFile(row,max) {
   if(!row.file) throw new TypeError("This is a live page; open its native editor.");
   if(fs.realpathSync(row.file)!==row.file) throw new TypeError("Artifact path changed; register the replacement explicitly.");
@@ -148,7 +158,7 @@ function previewHtml(row) {
   const html=row.mediaType==="text/markdown"?renderMarkdownPage(raw,row.name):raw;
   return sanitizeHtml(html,{allowedTags:[...sanitizeHtml.defaults.allowedTags,"img","style","main","section","article","header","footer","button"],allowedAttributes:{'*':['class','id','style','title'],img:['src','alt','width','height']},allowedSchemes:['data'],allowedSchemesByTag:{img:['data']},allowProtocolRelative:false,allowVulnerableTags:true,disallowedTagsMode:"discard",nonTextTags:["title","script","textarea","option","noscript","iframe","object","embed"]});
 }
-export async function handleArtifacts({req,res,url,json,readBody,pages}) {
+export async function handleArtifacts({req,res,url,json,readBody,pages,humanToken}) {
   if(url.pathname!==api&&!url.pathname.startsWith(api+"/")) return false;
   try{
     const body = ["POST","PATCH"].includes(req.method) ? await readBody(req) : null;
@@ -159,6 +169,10 @@ export async function handleArtifacts({req,res,url,json,readBody,pages}) {
       const match=url.pathname.match(/^\/api\/notepad\/artifacts\/([\w-]+)(?:\/(content|preview|siblings))?$/);
       const row=match&&all.find(item=>item.id===match[1]);
       if(!row) json(res,404,{error:"Unknown artifact."});
+      else if(req.method==="DELETE"&&!match[2]) {
+        if(!humanToken||req.headers["x-human-review-decision"]!==humanToken) json(res,403,{error:"Human review credential required."});
+        else {deleteArtifact(row,data);json(res,200,{deleted:row.id});}
+      }
       else if(req.method==="GET"&&!match[2]) json(res,200,{artifact:publicRow(row)});
       else if(req.method==="PATCH"&&!match[2]) {update(row,body,data);json(res,200,{artifact:publicRow(rows(data,pages).find(item=>item.id===row.id))});}
       else if(req.method==="GET"&&match[2]==="siblings") json(res,200,{artifacts:all.filter(item=>item.owner===row.owner&&item.source.type===row.source.type&&item.source.id===row.source.id).sort(compare).map(publicRow)});

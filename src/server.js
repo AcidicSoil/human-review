@@ -905,7 +905,7 @@ export function createServer({ reviewRunner } = {}) {
       if (STATIC[route]) return serveFile(res, path.join(here, STATIC[route][0]), STATIC[route][1] || undefined);
 
       // Notepad runs independently of review feedback and long-poll state.
-      if (await handleArtifacts({req,res,url,json,readBody,pages:store.data.pages})) return;
+      if (await handleArtifacts({req,res,url,json,readBody,pages:store.data.pages,humanToken:notepadRoute.humanToken})) return;
       if (await notepadRoute.handle({ req, res, url, json, readBody })) return;
 
       // Read registered review metadata without creating sessions or touching artifacts.

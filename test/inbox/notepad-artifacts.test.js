@@ -10,6 +10,16 @@ process.on("exit", () => fs.rmSync(directory, {recursive:true,force:true}));
 const {start} = await import("../../src/server.js");
 const {NotepadStore} = await import("../../src/notepad/store.js");
 
+async function wait(predicate) {
+  for(let i=0;i<100;i++) {
+    if(predicate())return;
+    // Poll sequentially until the DOM reflects the real HTTP response.
+    // eslint-disable-next-line no-await-in-loop
+    await new Promise(resolve=>setTimeout(resolve,10));
+  }
+  assert.fail("Artifact UI did not settle");
+}
+
 test("registered artifacts page, filter, preserve source and safely serve content", async t => {
   const owner = path.join(directory,"alpha"), other = path.join(directory,"beta");
   fs.mkdirSync(owner); fs.mkdirSync(other);
@@ -83,4 +93,67 @@ test("registered artifacts page, filter, preserve source and safely serve conten
   assert.equal(new NotepadStore().list(owner)[0].status,"pending");
   fs.unlinkSync(md);fs.symlinkSync(html,md);
   assert.equal((await call(api+"/"+first.id+"/content")).status,409);
+});
+
+test("human deletion removes artifact registrations and derived review tiles without deleting originals", async t => {
+  const owner = path.join(directory,"delete-owner"), other = path.join(directory,"delete-other");
+  fs.mkdirSync(owner); fs.mkdirSync(other);
+  const file = path.join(owner,"delete.md"), page = path.join(owner,"review.html");
+  fs.writeFileSync(file,"# Keep original"); fs.writeFileSync(page,"<h1>Keep review</h1>");
+  const app = await start(0); t.after(()=>app.dispose());
+  const base = "http://127.0.0.1:"+app.port, api = "/api/notepad/artifacts";
+  const call = (method,route,body,human=true)=>fetch(base+route,{method,headers:{"x-human-review-token":app.token,...(human?{"x-human-review-decision":app.humanToken}:{}),...(body?{"content-type":"application/json"}:{})},...(body?{body:JSON.stringify(body)}:{})});
+  const register=async scope=>(await (await call("POST",api,{owner:scope,file})).json()).artifact;
+  const first=await register(owner), second=await register(other);
+  await call("POST","/api/session",{target:file,reviewOwner:owner});
+  await call("POST","/api/session",{target:page,reviewOwner:owner});
+  const list=async()=>(await (await call("GET",api+"?archived=1&scope="+encodeURIComponent(owner))).json()).artifacts;
+  const review=(await list()).find(row=>row.name==="review.html");
+  assert.ok(review.reviewKey);
+  assert.equal((await call("DELETE",api+"/"+first.id,undefined,false)).status,403);
+  assert.equal((await call("PATCH",api+"/"+first.id,{pinned:true,comment:"Local comment"})).status,200);
+  assert.equal((await call("DELETE",api+"/"+first.id)).status,200);
+  assert.equal((await call("GET",api+"/"+first.id+"/content")).status,404);
+  assert.equal((await list()).some(row=>row.name==="delete.md"),false,"derived review must not reappear");
+  assert.equal((await call("GET",api+"/"+second.id)).status,200,"other project attachment survives");
+  assert.equal((await call("DELETE",api+"/"+review.id)).status,200);
+  assert.deepEqual(await list(),[]);
+  assert.equal((await call("GET","/api/notepad/reviews")).status,200);
+  assert.equal(fs.readFileSync(file,"utf8"),"# Keep original");
+  assert.equal(fs.readFileSync(page,"utf8"),"<h1>Keep review</h1>");
+  const again=await register(owner);
+  assert.equal(again.id,first.id); assert.equal(again.pinned,false); assert.deepEqual(again.comments,[]);
+  assert.equal((await list()).length,1);
+  const dom = new JSDOM(fs.readFileSync(new URL("../../src/notepad/index.html",import.meta.url),"utf8"),{url:base,runScripts:"outside-only"});
+  t.after(()=>dom.window.close());
+  const win=dom.window, doc=win.document, get=id=>doc.getElementById("artifact-"+id);
+  for(const dialog of doc.querySelectorAll("dialog")){
+    dialog.showModal=function(){this.open=true;};
+    dialog.close=function(){this.open=false;this.dispatchEvent(new win.Event("close"));};
+  }
+  win.eval(fs.readFileSync(new URL("../../src/notepad/copy-content.js",import.meta.url),"utf8"));
+  win.eval(fs.readFileSync(new URL("../../src/notepad/artifacts-client.js",import.meta.url),"utf8"));
+  let human=false;
+  win.hrArtifacts.init({name:path.basename,owners:()=>[owner],roster:()=>{},request:async(method,route,body)=>{
+    const response=await call(method,route,body,human), result=await response.json();
+    if(!response.ok)throw new Error(result.error);
+    return result;
+  }});
+  await win.hrArtifacts.openById(again.id);
+  get("delete-detail").click();
+  assert.equal(get("delete").open,true);
+  assert.equal(get("delete-name").textContent,"delete.md");
+  get("delete-cancel").click();
+  assert.equal(get("delete").open,false);
+  assert.equal((await list()).length,1);
+  const confirm=()=>get("delete-form").dispatchEvent(new win.Event("submit",{bubbles:true,cancelable:true}));
+  get("delete-detail").click(); confirm();
+  await wait(()=>get("delete-status").textContent.includes("credential"));
+  assert.equal(get("delete").open,true);
+  assert.equal(get("delete-confirm").disabled,false);
+  human=true; confirm();
+  await wait(()=>!get("detail").open&&!get("delete").open);
+  await wait(()=>get("count").textContent.endsWith(" artifacts"));
+  assert.deepEqual(await list(),[]);
+  assert.equal(fs.readFileSync(file,"utf8"),"# Keep original");
 });

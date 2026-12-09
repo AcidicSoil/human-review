@@ -207,7 +207,11 @@ human-review notes attach ./verification.png --note <note-id> --scope /actual/re
 
 Use `--report <id>` or `--handoff <id>` for those source records instead.
 Artifacts reference current local files, not immutable copies. Pins, archive
-preferences and gallery comments persist separately from task status.
+preferences and gallery comments persist separately from task status. Use Delete
+in the artifact viewer to remove its gallery registration and comments after
+confirmation. Original files and review sessions are preserved; existing
+attachment links may become unavailable. Automatically listed review targets
+stay removed from the gallery; local files can be explicitly registered again.
 Gallery comments are local only; use the native editor to annotate and
 explicitly send review feedback. HTML previews are inert and cannot execute
 scripts or load remote resources. Localhost pages open in their native

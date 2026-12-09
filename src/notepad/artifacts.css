@@ -144,3 +144,5 @@
 #artifact-register-form label { display: grid; gap: 6px; margin-block: 12px; }
 #artifact-register-owner { min-width: 0; width: 100%; box-sizing: border-box; }
 #artifact-detail [data-hr-record-ui="button"]:focus-visible, #artifacts-page [data-hr-record-ui="button"]:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+
+#artifact-detail #artifact-delete-detail, #artifact-delete .delete { color: var(--destructive); }
