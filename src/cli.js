@@ -36,6 +36,13 @@ const HELP = `human-review ${pkg.version}
   human-review notes group-rename <id> <name> Rename a group
   human-review notes group-remove <id>     Remove group, preserve notes
   human-review notes group-assign <group-id|none> <note-id> [<note-id> ...]
+  human-review notes review-groups    List cross-project Review groups
+  human-review notes review-group-submit <name> <text> --project <scope> [--project <scope> ...] --operation-id <uuid>
+  human-review notes review-group-create <name> <submission-id> [<submission-id> ...]
+  human-review notes review-group-assign <group-id|none> <submission-id> [<submission-id> ...]
+  human-review notes review-group-rename <id> <name>
+  human-review notes review-group-remove <id>
+  human-review notes review-group-withdraw <submission-id> <revision> --operation-id <uuid> --scope <project>
   human-review notes attention <id> <type|none>  Update the Needs you flag
   human-review notes attach <file>    Register a project artifact
       --note <id> | --report <id> | --handoff <id>  Attach to an existing record
@@ -328,6 +335,8 @@ function parseNotesArgs(args) {
   let attention;
   let artifactSource;
   let groupId;
+  let operationId;
+  const projects = [];
   const report = {};
   const reportOptions = {
     "--to": "destination", "--expected": "expected", "--actual": "actual", "--steps": "steps",
@@ -338,6 +347,10 @@ function parseNotesArgs(args) {
       const value = args[++index];
       if (!value || value.startsWith("--")) throw new Error("--scope requires a value.");
       explicitScope = value;
+    } else if (arg === "--project" || arg === "--operation-id") {
+      const value = args[++index];
+      if (!value || value.startsWith("--") || (arg === "--project" ? action !== "review-group-submit" : !["review-group-submit", "review-group-withdraw"].includes(action) || operationId)) throw new Error("Invalid " + arg + " for Review grouping.");
+      if (arg === "--project") projects.push(value); else operationId = value;
     } else if (arg === "--group") {
       groupId = args[++index];
       if (action !== "add" || !groupId || groupId.startsWith("--")) throw new Error("--group requires an existing group ID with notes add.");
@@ -362,8 +375,16 @@ function parseNotesArgs(args) {
       values.push(arg);
     }
   }
-  if (!["status", "open", "widget", "submissions", "message", "conversations", "revise-message", "revise", "add", "attach", "edit", "attention", "groups", "group-create", "group-rename", "group-remove", "group-assign", "report", "reports", "promote", "list", "done", "reopen", "delete", "inbox", "poll", "ack"].includes(action)) {
+  if (!["status", "open", "widget", "submissions", "message", "conversations", "revise-message", "revise", "add", "attach", "edit", "attention", "groups", "group-create", "group-rename", "group-remove", "group-assign", "review-groups", "review-group-submit", "review-group-create", "review-group-assign", "review-group-rename", "review-group-remove", "review-group-withdraw", "report", "reports", "promote", "list", "done", "reopen", "delete", "inbox", "poll", "ack"].includes(action)) {
     throw new Error("Unknown notes command: " + action);
+  }
+  if ((action === "review-groups" && values.length) ||
+      (action === "review-group-submit" && (values.length !== 2 || !projects.length || !operationId)) ||
+      (["review-group-create", "review-group-assign"].includes(action) && values.length < 2) ||
+      (action === "review-group-rename" && values.length !== 2) ||
+      (action === "review-group-remove" && values.length !== 1) ||
+      (action === "review-group-withdraw" && (values.length !== 2 || !operationId || !explicitScope || !/^[1-4]$/.test(values[1])))) {
+    throw new Error("Invalid Review group arguments. See human-review --help.");
   }
   if ((["group-create","group-remove"].includes(action) && values.length !== 1) ||
       (action === "group-rename" && values.length !== 2) ||
@@ -391,7 +412,7 @@ function parseNotesArgs(args) {
   if (timeoutSecs !== null && (action !== "poll" || !Number.isFinite(timeoutSecs) || timeoutSecs <= 0)) {
     throw new Error("--timeout requires a positive number and is only available with notes poll.");
   }
-  return { action, scope: resolveNotesScope({ explicitScope }), value: values[0], editText: values[1], report, timeoutSecs, attention, artifactSource, groupId, values };
+  return { action, scope: resolveNotesScope({ explicitScope }), value: values[0], editText: values[1], report, timeoutSecs, attention, artifactSource, groupId, values, operationId, projects };
 }
 
 /** The agent opts into listening. No incoming handoff automatically starts a task. */
@@ -426,7 +447,7 @@ async function pollNotes(scope, timeoutSecs) {
 }
 
 async function notesCommand(args) {
-  const { action, scope, value, editText, report, timeoutSecs, attention, artifactSource, groupId, values } = parseNotesArgs(args);
+  const { action, scope, value, editText, report, timeoutSecs, attention, artifactSource, groupId, values, operationId, projects } = parseNotesArgs(args);
   if (action === "status") {
     const server = readServerRecord();
     let state = { open: false, opening: false, scopes: [] };
@@ -460,6 +481,25 @@ async function notesCommand(args) {
     body = JSON.parse(fs.readFileSync(path.resolve(value), "utf8"));
   }
   else if (action === "groups") route = "/api/notepad/groups" + query;
+  else if (action === "review-groups") route = "/api/notepad/admission/agent-groups";
+  else if (action.startsWith("review-group-")) {
+    route = "/api/notepad/admission/agent-groups";
+    const operation = action.slice(13);
+    if (operation === "submit") {
+      method = "POST"; body = { name: value, text: editText, scopes: projects, operationId };
+    } else if (operation === "withdraw") {
+      method = "POST"; route += "/withdraw"; body = { operationId, submissionId: value, revision: Number(editText), scope };
+    } else {
+      method = "PATCH";
+      body = { action: operation === "assign" && value === "none" ? "ungroup" : operation };
+      if (operation === "create") { body.name = value; body.submissionIds = values.slice(1); }
+      else {
+        body.groupId = value;
+        if (operation === "assign") body.submissionIds = values.slice(1);
+        if (operation === "rename") body.name = editText;
+      }
+    }
+  }
   else if (action.startsWith("group-")) {
     method = "POST";
     route = "/api/notepad/groups" + query;
@@ -535,7 +575,8 @@ async function notesCommand(args) {
       : action === "opening" ? "Notepad opening: " : "Notepad: ";
     process.stdout.write(label + url + "\n");
   } else {
-    const output = action === "groups" ? payload.groups
+    const output = ["groups", "review-groups"].includes(action) ? payload.groups
+      : action.startsWith("review-group-") ? payload.receipt || payload
       : action.startsWith("group-") ? payload
       : action === "conversations" ? payload.threads
       : action === "submissions" ? payload.submissions.filter(item => item.scope === scope || item.sourceScope === scope)

@@ -9,7 +9,7 @@ export function reviewGroups(store) {
   return Object.values(store.admission.reviewGroups);
 }
 
-export function changeReviewGroups(queue, { action, name, groupId, submissionIds }) {
+export function planReviewGroups(queue, { action, name, groupId, submissionIds, createdBy }) {
   const { store } = queue;
   const previous = store.admission.reviewGroups;
   const groups = { ...previous };
@@ -31,7 +31,7 @@ export function changeReviewGroups(queue, { action, name, groupId, submissionIds
   }
   let group = null;
   if (action === "create") {
-    group = { id: randomUUID(), name, submissionIds, createdAt: now() };
+    group = { id: randomUUID(), name, submissionIds, createdAt: now(), ...(createdBy === "agent" ? { createdBy } : {}) };
     groups[group.id] = group;
   } else if (action === "assign") {
     group = { ...groups[groupId], submissionIds: [...groups[groupId].submissionIds, ...submissionIds] };
@@ -40,6 +40,13 @@ export function changeReviewGroups(queue, { action, name, groupId, submissionIds
     group = { ...existing, name };
     groups[groupId] = group;
   } else if (action === "remove") delete groups[groupId];
+  return { groups, group };
+}
+
+export function changeReviewGroups(queue, body) {
+  const { store } = queue;
+  const previous = store.admission.reviewGroups;
+  const { groups, group } = planReviewGroups(queue, body);
   store.admission.reviewGroups = groups;
   try { store.save(); } catch (error) { store.admission.reviewGroups = previous; throw error; }
   return group;

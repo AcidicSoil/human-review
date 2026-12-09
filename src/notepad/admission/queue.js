@@ -55,7 +55,7 @@ export class AdmissionQueue {
     if (action === "cancel-revision" && item.state === "revising") return this.save({
       ...item, state: "declined", revision: revision + 1, updatedAt: now(), history: [...item.history, { revision, action, actor: "human", at: now() }]
     });
-    if (!["published", "declined"].includes(item.state)) throw new TypeError("Only completed submissions have history actions.");
+    if (!["published", "declined", "withdrawn"].includes(item.state)) throw new TypeError("Only completed submissions have history actions.");
     if (action === "restore" && item.historyDeletedAt) return this.save({ ...item, historyDeletedAt: null, updatedAt: now(), history: [...item.history, { revision, action: "restore", actor: "human", at: now() }] });
     if (item.historyDeletedAt) throw new TypeError("Restore this history entry first.");
     if (!["delete", "reopen", "regenerate"].includes(action) || typeof feedback !== "string" || feedback.length > 4000) throw new TypeError("Invalid history action");
@@ -64,6 +64,7 @@ export class AdmissionQueue {
       throw new TypeError("Approved note changed. Confirm its current state.");
     }
     if (action === "delete") return this.deleteHistory(item, note);
+    if (item.state === "withdrawn") throw new TypeError("Withdrawn submissions cannot be reopened or regenerated.");
     if (item.state === "published") {
       if (action !== "regenerate" || !note) throw new TypeError("Only published notes with an existing target can be regenerated.");
       return this.regeneratePublished(item, note, feedback);
@@ -186,17 +187,22 @@ export class AdmissionQueue {
     return next;
   }
 
-  submit(scope, { text, attention = null, groupId = null }) {
+  prepareNote(scope, { text, attention = null, groupId = null }) {
     const notes = this.store.list(scope);
     if (typeof text !== "string" || !text.trim() || text.length > 4000) throw new TypeError("Note text is empty or exceeds 4000 characters");
     this.store.validateGroup(scope, groupId);
     if (attention !== null && !["approval", "question", "decision"].includes(attention)) throw new TypeError("Invalid attention");
-    const same = this.list().find(item => !item.historyDeletedAt && item.scope === scope && !item.kind && normalize(item.text) === normalize(text));
+    const same = this.list().find(item => !item.historyDeletedAt && item.state !== "withdrawn" && item.scope === scope && !item.kind && normalize(item.text) === normalize(text));
     if (same) return same;
     const duplicate = [...notes, ...this.store.listReports(scope)].find(note => note.status === "pending" && normalize(note.text) === normalize(text));
     if (duplicate) return { state: "duplicate", noteId: duplicate.id };
-    return this.save({ id: randomUUID(), scope, text: text.trim(), attention, groupId,
-      revision: 1, state: "queued", createdAt: now(), updatedAt: now(), history: [] });
+    return { id: randomUUID(), scope, text: text.trim(), attention, groupId,
+      revision: 1, state: "queued", createdAt: now(), updatedAt: now(), history: [] };
+  }
+
+  submit(scope, body) {
+    const item = this.prepareNote(scope, body);
+    return item.id && !Object.hasOwn(this.items, item.id) ? this.save(item) : item;
   }
 
   submitReport(scope, body) {

@@ -2,6 +2,7 @@ import fs from "node:fs";
 import { randomBytes } from "node:crypto";
 import { AdmissionQueue } from "./admission/queue.js";
 import { reviewGroups, changeReviewGroups, dispatchReviewNotes, listDispatches } from "./admission/review-groups.js";
+import { submitAgentGroup, changeAgentReviewGroup, withdrawAgentSubmission } from "./admission/agent-groups.js";
 import { ConversationInbox, normalizeMessage, messageArtifactIds } from "./conversations.js";
 import { registeredArtifactRefs } from "./artifacts.js";
 import { createReviewer, checkReviewerConnection } from "./admission/reviewer.js";
@@ -236,6 +237,23 @@ export function createNotepadRoute({ token, viewToken, reviewRunner }) {
       kickReview();
       const gate = admission();
       json(res, 200, { submissions: gate.historyList(), settings: gate.settings, resourceWait: reviewer.resourceWait(), reviewGroups: reviewGroups(notepad()), dispatches: listDispatches(notepad()), projects: notepad().listScopes() });
+      return true;
+    }
+    if (route === "/api/notepad/admission/agent-groups/withdraw" && req.method === "POST") {
+      try { json(res, 200, { submission: withdrawAgentSubmission(admission(), await readBody(req)) }); }
+      catch (error) { badInput(error, res, json); }
+      return true;
+    }
+    if (route === "/api/notepad/admission/agent-groups" && ["GET", "POST", "PATCH"].includes(req.method)) {
+      try {
+        if (req.method === "GET") json(res, 200, { groups: reviewGroups(notepad()) });
+        else if (req.method === "PATCH") json(res, 200, { group: changeAgentReviewGroup(admission(), await readBody(req)) });
+        else {
+          const receipt = submitAgentGroup(admission(), await readBody(req));
+          kickReview();
+          json(res, 202, { receipt });
+        }
+      } catch (error) { badInput(error, res, json); }
       return true;
     }
     if (["/api/notepad/admission/groups", "/api/notepad/admission/dispatch"].includes(route) && req.method === "POST") {

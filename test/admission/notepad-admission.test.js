@@ -505,3 +505,76 @@ test("review group membership and fan-out receipts survive rollback and reject c
   assert.equal(store.list(source)[0].text,"Changed after approval");
   assert.throws(()=>store.deleteScope(a),/dispatch receipts/);
 });
+
+test("agents submit one retry-safe Review group across verified project scopes without publishing", async t => {
+  const { start } = await import("../../src/server.js");
+  const { randomUUID } = await import("node:crypto");
+  const server = await start(0, { reviewRunner: async () => ({ verdict: "uncertain", confidence: .5, summary: "Review" }) });
+  t.after(() => server.dispose());
+  const base = "http://127.0.0.1:" + server.port + "/api/notepad";
+  const call = async (method, route, body, human = false) => {
+    const res = await fetch(base + route, { method, headers: { "x-human-review-token": server.token, ...(human ? { "x-human-review-decision": server.humanToken } : {}), "content-type": "application/json" }, ...(body ? { body: JSON.stringify(body) } : {}) });
+    return { status: res.status, body: await res.json() };
+  };
+  const scopes = ["/group-agent/a", "/group-agent/b"];
+  for (const scope of scopes) assert.equal((await call("POST", "?scope=" + encodeURIComponent(scope), { text: "Seed" }, true)).status, 201);
+  const payload = { operationId: randomUUID(), name: "Grouped agent obligations", scopes, text: "Complete approved migration" };
+  const route = "/admission/agent-groups";
+  assert.equal((await call("POST", route, { ...payload, scopes: [...scopes, "/unknown"] })).status, 400);
+  const result = await call("POST", route, payload);
+  assert.equal(result.status, 202);
+  const { receipt } = result.body;
+  assert.equal(receipt.submissions.length, 2);
+  assert.equal(new Set(receipt.submissions.map(row => row.id)).size, 2);
+  assert.deepEqual(receipt.submissions.map(row => row.scope), scopes);
+  assert.deepEqual((await call("POST", route, { ...payload, scopes: [...scopes].reverse() })).body.receipt, receipt);
+  assert.equal((await call("POST", route, { ...payload, text: "Changed" })).status, 400);
+  const store = new NotepadStore();
+  assert.deepEqual(store.admission.reviewGroups[receipt.groupId].submissionIds, receipt.submissions.map(row => row.id));
+  for (const row of receipt.submissions) {
+    assert.equal(store.admission.items[row.id].text, payload.text);
+    assert.equal(store.list(row.scope).length, 1);
+    assert.equal(store.listGroups(row.scope).length, 0);
+  }
+  assert.equal((await call("POST", "/admission/" + receipt.submissions[0].id + "/decision", { revision: 1, action: "approve" })).status, 403);
+  const first = receipt.submissions[0];
+  const withdrawal = { operationId: payload.operationId, submissionId: first.id, scope: first.scope, revision: 1 };
+  assert.equal((await call("POST", route + "/withdraw", { ...withdrawal, operationId: randomUUID() })).status, 400);
+  assert.equal((await call("POST", route + "/withdraw", { ...withdrawal, revision: 2 })).status, 400);
+  assert.equal((await call("POST", route + "/withdraw", withdrawal)).status, 200);
+  assert.equal(new NotepadStore().admission.items[first.id].state, "withdrawn");
+  assert.equal((await call("POST", route + "/withdraw", withdrawal)).status, 200);
+  assert.equal(new NotepadStore().list(first.scope).length, 1);
+});
+
+test("agent group submission rolls back atomically and cannot move human-managed records", async () => {
+  const { randomUUID } = await import("node:crypto");
+  const { submitAgentGroup, changeAgentReviewGroup } = await import("../../src/notepad/admission/agent-groups.js");
+  const { changeReviewGroups } = await import("../../src/notepad/admission/review-groups.js");
+  const store = new NotepadStore(), queue = new AdmissionQueue(store);
+  const scopes = ["/group-rollback/a", "/group-rollback/b"];
+  for (const scope of scopes) store.add(scope, "Seed", "user");
+  const existing = queue.submit(scopes[0], { text: "Group work" });
+  const group = changeReviewGroups(queue, { action: "create", name: "Human group", submissionIds: [existing.id] });
+  const body = { operationId: randomUUID(), name: "Agent group", scopes, text: "Group work" };
+  assert.throws(() => submitAgentGroup(queue, body), /Human-managed/);
+  assert.throws(() => changeAgentReviewGroup(queue, { action: "remove", groupId: group.id }), /agent-created/);
+  changeReviewGroups(queue, { action: "remove", groupId: group.id });
+  const snapshot = JSON.stringify(store.admission);
+  const save = store.save.bind(store);
+  store.save = () => { throw new Error("disk unavailable"); };
+  assert.throws(() => submitAgentGroup(queue, body), /disk unavailable/);
+  assert.equal(JSON.stringify(store.admission), snapshot);
+  assert.equal(JSON.stringify(new NotepadStore().admission), snapshot);
+  store.save = save;
+  const receipt = submitAgentGroup(queue, body);
+  assert.equal(receipt.submissions[0].id, existing.id);
+  assert.deepEqual(submitAgentGroup(new AdmissionQueue(new NotepadStore()), body), receipt);
+  assert.equal(changeAgentReviewGroup(queue, { action: "rename", groupId: receipt.groupId, name: "Renamed" }).name, "Renamed");
+  changeAgentReviewGroup(queue, { action: "ungroup", submissionIds: [existing.id] });
+  assert.equal(store.admission.reviewGroups[receipt.groupId].submissionIds.length, 1);
+  changeAgentReviewGroup(queue, { action: "assign", groupId: receipt.groupId, submissionIds: [existing.id] });
+  assert.equal(store.admission.reviewGroups[receipt.groupId].submissionIds.length, 2);
+  changeAgentReviewGroup(queue, { action: "remove", groupId: receipt.groupId });
+  assert.equal(queue.items[existing.id].state, "queued");
+});

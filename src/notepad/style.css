@@ -767,6 +767,8 @@ footer { border-top: 1px solid var(--pn-line); padding-top: 11px; display: flex;
 .admission-state { font-size: var(--pn-type-meta); color: var(--pn-quiet); font-weight: var(--pn-weight-medium); }
 .admission-state[data-state="awaiting-human"] { color: var(--pn-warning); }
 .admission-title { margin: 2px 0 0; font-size: var(--pn-type-title); line-height: 1.35; font-weight: var(--pn-weight-strong); overflow-wrap: anywhere; }
+.admission-card-footer { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 4px 12px; }
+.admission-timestamps { display: grid; gap: 2px; margin-inline-start: auto; text-align: end; font-size: var(--pn-type-meta); line-height: 1.4; }
 .admission-kind { font-size: var(--pn-type-meta); line-height: 1.4; color: var(--pn-quiet); }
 .admission-text { white-space: pre-wrap; font-size: var(--pn-type-body); line-height: 1.55; max-inline-size: 65ch; }
 .admission-review { display: grid; gap: 8px; padding: 12px; background: var(--pn-muted); border-radius: calc(var(--radius) - 2px); }

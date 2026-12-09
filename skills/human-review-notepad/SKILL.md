@@ -146,6 +146,30 @@ only after the required input is resolved. Clearing attention is not task
 completion, explicit approval, or handoff delivery. Do not flag ordinary
 pending work or create duplicate notes merely to populate the queue.
 
+## Cross-project Review groups
+
+For an explicitly requested obligation shared across projects, use one Review group,
+not a project-local group per repository. Verify each registered owner scope and
+apply the admission gate to each project before submitting. Preserve the operation
+UUID for retries; the returned receipt lists individual submission IDs and the
+shared group ID. Approval and dispatch remain human-controlled.
+
+```sh
+human-review notes review-groups
+human-review notes review-group-submit "Shared migration" "<eligible note text>" --project /repo/a --project /repo/b --operation-id <uuid>
+human-review notes review-group-create "Shared migration" <submission-id> <submission-id>
+human-review notes review-group-assign <group-id|none> <submission-id> [<submission-id> ...]
+human-review notes review-group-rename <group-id> "New name"
+human-review notes review-group-remove <group-id>
+human-review notes review-group-withdraw <submission-id> <revision> --operation-id <uuid> --scope /repo/a
+```
+
+Use full IDs. Agents can organize pending submissions, not change human-managed
+groups or approved records. Withdrawal requires the originating batch operation
+ID and exact scope/revision; it only applies to newly created pending proposals,
+never reused or published notes. It retains submission history. Removing a group
+preserves its submissions. Never confuse Review groups with notebook groups.
+
 ## Groups within projects
 
 Use Groups to organize related eligible notes within the same project, not

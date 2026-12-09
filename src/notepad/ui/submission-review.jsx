@@ -10,7 +10,7 @@ import { CopyControls, SubmissionActions } from "./submission-controls.jsx";
 import { createControl } from "./settings-controls.jsx";
 import { SelectionCheckbox, ReviewGroupHeading, ReviewReceipts, ReviewSelectionToolbar } from "./review-group-controls.jsx";
 
-const labels = { "awaiting-human": "Needs decision", queued: "Reviewing", revising: "Revision requested", published: "Approved", declined: "Declined" };
+const labels = { "awaiting-human": "Needs decision", queued: "Reviewing", revising: "Revision requested", published: "Approved", declined: "Declined", withdrawn: "Withdrawn" };
 const kinds = { note: "Note", edit: "Edit", report: "Issue report", message: "Agent message" };
 const variants = { "awaiting-human": "amber", queued: "blue", revising: "purple", published: "emerald", declined: "rose" };
 
@@ -87,7 +87,11 @@ function SubmissionCard({ item, state, handlers }) {
             <Badge variant={item.resourceWait ? "amber" : variants[item.state] || "outline"} className="admission-state border-solid" data-state={item.state}>{item.resourceWait ? "Waiting for resources" : labels[item.state] || item.state.replaceAll("-", " ")}</Badge>
           </span>
           <span className="admission-title">{item.message?.title || title}</span>
-          <small className="admission-kind">{kind} · Revision {item.revision}{item.reviewRound > 0 && " · Evaluation " + (item.reviewRound + 1)}</small>
+          <span className="admission-card-footer">
+            <small className="admission-kind">{kind} · Revision {item.revision}{item.reviewRound > 0 && " · Evaluation " + (item.reviewRound + 1)}</small>
+            <small className="admission-timestamps">{[["Created", item.createdAt], ["Updated", item.updatedAt]].map(([label, value]) =>
+              value && Number.isFinite(Date.parse(value)) && <time key={label} dateTime={value}>{label}: {new Date(value).toLocaleString(undefined, { year: "numeric", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}</time>)}</small>
+          </span>
         </span>
         <span className="note-short-id admission-short-id" title={item.id}>#{item.id.slice(0, 8)}</span>
       </CollapsibleTrigger>

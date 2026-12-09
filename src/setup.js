@@ -188,7 +188,10 @@ Organize related eligible notes in project-scoped Groups:
 New notes accept \`--group <group-id>\`. Rename with \`notes group-rename\`;
 remove only with authorization using \`notes group-remove <group-id>\`, which
 ungroups notes without deleting them. Use explicit owner scope; membership
-does not change task status, delivery or ownership.
+does not change task status, delivery or ownership. For cross-project Review groups,
+use \`notes review-group-submit <name> <text> --project /repo/a --project /repo/b --operation-id <uuid>\`.
+Reuse the operation ID for retries. Use \`notes review-groups\` and
+\`notes review-group-assign\` for existing proposals; human approval remains required.
 Register relevant evidence in Artifacts with
 \`notes attach <file> --scope /repo\`, optionally with
 \`--note <id>\`, \`--report <id>\` or \`--handoff <id>\`.

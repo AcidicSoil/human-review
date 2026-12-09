@@ -277,7 +277,11 @@ with `notes group-create <name>`, and assign using
 `notes group-remove <group-id>` clears membership without deleting notes.
 Use full IDs and explicit owner scope. Do not infer grouping or change task
 status, handoff history or project ownership. See human-review-notepad for
-the admission gate and complete Groups workflow.
+the admission gate and complete Groups workflow. For one cross-project Review group,
+use `notes review-group-submit <name> <text> --project /repo/a --project /repo/b --operation-id <uuid>`.
+Use `notes review-groups` to inspect shared groups; existing submissions can be
+organized with `notes review-group-create` and `notes review-group-assign`.
+Keep the operation ID for retries. Human approval and dispatch are unchanged.
 Use **Artifacts** to browse registered reviews and explicit file evidence.
 Register with `human-review notes attach <file> --scope /repo`, optionally
 `--note <id>`, `--report <id>` or `--handoff <id>`. Use the exact owner scope.

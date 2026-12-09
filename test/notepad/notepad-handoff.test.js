@@ -246,3 +246,27 @@ test("regenerate reaches the existing agent poll and CLI resubmits for independe
   assert.equal((await request(server, decision, "POST", { revision: 2, action: "approve" })).status, 200);
   assert.equal(JSON.parse((await runCli("list", "--scope", scope)).stdout)[0].text, "Revised by submitting agent");
 });
+
+test("agent CLI submits and manages a cross-project Review group", async t => {
+  const { randomUUID } = await import("node:crypto");
+  const server = await start(0, { reviewRunner: async () => ({ verdict: "uncertain", confidence: .5, summary: "Review" }) });
+  t.after(() => server.dispose());
+  const scopes = ["/group-cli/a", "/group-cli/b"];
+  for (const scope of scopes) assert.equal((await request(server, "/api/notepad?scope=" + encodeURIComponent(scope), "POST", { text: "Seed" })).status, 201);
+  const operation = randomUUID();
+  const args = ["review-group-submit", "Shared CLI migration", "Complete requested migration", "--project", scopes[0], "--project", scopes[1], "--operation-id", operation];
+  const result = await runCli(...args);
+  assert.equal(result.code, 0, result.stderr);
+  const receipt = JSON.parse(result.stdout);
+  assert.equal(receipt.submissions.length, 2);
+  const replay = await runCli(...args);
+  assert.equal(replay.code, 0, replay.stderr);
+  assert.deepEqual(JSON.parse(replay.stdout), receipt);
+  const groups = await runCli("review-groups");
+  assert.equal(groups.code, 0, groups.stderr);
+  assert.ok(JSON.parse(groups.stdout).some(group => group.id === receipt.groupId));
+  const first = receipt.submissions[0];
+  const withdrawn = await runCli("review-group-withdraw", first.id, "1", "--scope", first.scope, "--operation-id", operation);
+  assert.equal(withdrawn.code, 0, withdrawn.stderr);
+  assert.equal(JSON.parse(withdrawn.stdout).submission.state, "withdrawn");
+});

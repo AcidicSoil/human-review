@@ -62,6 +62,12 @@ test("review UI approves real queued data and saves persistent preferences", asy
   assert.equal(card.querySelector(".admission-card-summary .record-identifier"), null);
   assert.equal(card.querySelector(".admission-card-summary .note-short-id")?.title, submission.id);
   assert.equal(card.querySelector(".admission-card-summary .admission-actions"), null);
+  const timestamps = [...card.querySelectorAll(".admission-card-summary time")];
+  assert.equal(timestamps.length, 2);
+  const current = (await (await request("GET", base + "/api/notepad/admission")).json()).submissions.find(item => item.id === submission.id);
+  assert.deepEqual(timestamps.map(time => time.dateTime), [current.createdAt, current.updatedAt]);
+  assert.match(timestamps[0].textContent, /Created/);
+  assert.match(timestamps[1].textContent, /Updated/);
   card.querySelector(".admission-card-summary").click();
   await settle();
   assert.equal(isOpen(card), true);

@@ -53,7 +53,7 @@ export class NotepadStore {
       this.reports = Object.assign(Object.create(null), stored.reports || {});
       this.handoffs = Object.assign(Object.create(null), stored.handoffs || {});
       this.sendIntents = Object.assign(Object.create(null), stored.sendIntents || {});
-      this.admission = { items: Object.assign(Object.create(null), stored.admission?.items || {}), settings: stored.admission?.settings || {}, policyHistory: stored.admission?.policyHistory || {}, reviewGroups: Object.assign(Object.create(null), stored.admission?.reviewGroups || {}), dispatches: Object.assign(Object.create(null), stored.admission?.dispatches || {}) };
+      this.admission = { items: Object.assign(Object.create(null), stored.admission?.items || {}), settings: stored.admission?.settings || {}, policyHistory: stored.admission?.policyHistory || {}, reviewGroups: Object.assign(Object.create(null), stored.admission?.reviewGroups || {}), dispatches: Object.assign(Object.create(null), stored.admission?.dispatches || {}), groupSubmissions: Object.assign(Object.create(null), stored.admission?.groupSubmissions || {}) };
       // Existing reports were stored as ordinary notes. Preserve their IDs
       // and source links while migrating them into their owner's inbox.
       for (const [scope, notes] of Object.entries(this.scopes)) {
@@ -75,7 +75,7 @@ export class NotepadStore {
       this.reports = Object.create(null);
       this.handoffs = Object.create(null);
       this.sendIntents = Object.create(null);
-      this.admission = { items: Object.create(null), settings: {}, policyHistory: {}, reviewGroups: Object.create(null), dispatches: Object.create(null) };
+      this.admission = { items: Object.create(null), settings: {}, policyHistory: {}, reviewGroups: Object.create(null), dispatches: Object.create(null), groupSubmissions: Object.create(null) };
       this.notebooks = new Set();
     }
   }

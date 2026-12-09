@@ -333,6 +333,20 @@ Review groups are independent of project notebook groups; membership does not
 change ownership, note content, revision, reviewer probabilities, or review
 status. A submission belongs to at most one named review group.
 
+Agents can submit identical eligible note text for registered projects with
+`human-review notes review-group-submit <name> <text> --project /repo/a --project /repo/b --operation-id <uuid>`.
+One atomic save creates a shared Review group with individual project-owned
+proposals. Retry with the same UUID and payload to obtain the existing receipt.
+`review-groups`, `review-group-create`, `review-group-assign`,
+`review-group-rename`, and `review-group-remove` manage pending agent groups.
+Human-managed groups and approved records cannot be changed by these commands.
+`review-group-withdraw <submission-id> <revision> --operation-id <uuid> --scope /repo/a`
+withdraws only pending proposals newly created by that batch, preserving history.
+The local API credential is shared; the operation ID is a batch reference, not
+an independently authenticated agent identity. Legacy submissions require human
+reconciliation. Approval, decline and dispatch retain their existing authorization.
+
+
 The Review groups view supports independently collapsible groups and cards.
 The group checkbox selects matching, non-deleted members across all pages of
 the current search and status filter. The selection count includes records
