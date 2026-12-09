@@ -353,8 +353,17 @@ reconciliation. Approval, decline and dispatch retain their existing authorizati
 
 
 The Review groups view supports independently collapsible groups and cards.
-The group checkbox selects matching, non-deleted members across all pages of
-the current search and status filter. The selection count includes records
+Use the Review group filter to show one named group, all grouped submissions,
+or ungrouped submissions. The Project filter lists only projects associated
+with that group selection, using full paths to distinguish matching names.
+Search and status filters still apply; switching group or project clears
+the previous batch selection. A named group stays on one page.
+Pagination targets 20 matching submissions, but never splits a group across
+pages, including groups larger than 20. The group checkbox selects all
+matching, non-deleted members of its group. Removing a project-local notebook
+group clears its pending submission destinations without altering Review group
+membership; legacy missing local groups publish to the original project
+without a notebook group after approval. The selection count includes records
 outside the current page. Changed submissions are removed from selection;
 review their latest state before selecting them again. Batch approval, decline,
 reevaluation, and regeneration are explicit human decisions against individual

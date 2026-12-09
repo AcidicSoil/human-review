@@ -982,6 +982,8 @@ body[data-widget] {
 .admission-card .admission-actions [data-slot="button"] { min-block-size: 32px; }
 .admission-card .note-identifiers [data-slot="button"] { min-block-size: 24px; }
 #admission-page [data-hr-field="admission-filter"] [data-slot="select-trigger"] { min-block-size: 34px; }
+#admission-page [data-hr-field="admission-review-group-filter"], #admission-page [data-hr-field="admission-project-filter"] { flex: 0 1 220px; min-inline-size: 120px; max-inline-size: 220px; }
+#admission-page [data-hr-control="admission-review-group-filter"], #admission-page [data-hr-control="admission-project-filter"] { max-inline-size: 100%; min-inline-size: 0; }
 
 /* Record controls retain native handlers; UIAble owns the shared variants. */
 .hr-record-search { display: block; flex: 1; min-inline-size: 0; max-inline-size: 400px; }

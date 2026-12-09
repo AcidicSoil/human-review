@@ -311,8 +311,10 @@ export class AdmissionQueue {
     const duplicate = [...this.store.list(item.scope), ...this.store.listReports(item.scope)].find(note => note.status === "pending" && normalize(note.text) === normalize(item.text));
     if (duplicate) return this.save({ ...updated, noteId: duplicate.id });
     updated.noteId = id;
+    // A previously valid local notebook group may have been deleted during review.
+    updated.groupId = this.store.listGroups(item.scope).some(group => group.id === item.groupId) ? item.groupId : null;
     this.items[id] = updated;
-    try { this.store.add(item.scope, item.text, "agent", item.attention, item.groupId, id); }
+    try { this.store.add(item.scope, item.text, "agent", item.attention, updated.groupId, id); }
     catch (error) { this.items[id] = item; throw error; }
     return updated;
   }

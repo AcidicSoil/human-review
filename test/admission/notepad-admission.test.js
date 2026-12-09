@@ -633,3 +633,39 @@ test("agents can create and extend groups of submissions throughout active revie
   assert.equal(JSON.stringify(ids.map(id => persisted.admission.items[id])), before);
   assert.deepEqual(new Set(persisted.admission.reviewGroups[group.id].submissionIds), new Set(ids));
 });
+
+test("removed local notebook groups cannot block approval of cross-project review groups", async () => {
+  const { changeReviewGroups } = await import("../../src/notepad/admission/review-groups.js");
+  const store = new NotepadStore(), queue = new AdmissionQueue(store);
+  const a = "/removed-local-group/a", b = "/removed-local-group/b";
+  const groupA = store.changeGroups(a,{action:"create",name:"Local A"}).group;
+  const groupB = store.changeGroups(b,{action:"create",name:"Local B"}).group;
+  const keep = store.changeGroups(a,{action:"create",name:"Keep"}).group;
+  const first = queue.submit(a,{text:"Remove local group before review",groupId:groupA.id});
+  const second = queue.submit(b,{text:"Legacy dangling reference",groupId:groupB.id});
+  const third = queue.submit(a,{text:"Valid local group remains",groupId:keep.id});
+  const group = changeReviewGroups(queue,{action:"create",name:"Independent review group",submissionIds:[first.id,second.id,third.id]});
+  const before = structuredClone(queue.items[first.id]);
+  const save = store.save;
+  store.save = () => { throw new Error("disk unavailable"); };
+  assert.throws(()=>store.changeGroups(a,{action:"remove",groupId:groupA.id}),/disk unavailable/);
+  assert.deepEqual(queue.items[first.id],before);
+  assert.ok(store.listGroups(a).some(g=>g.id===groupA.id));
+  store.save = save;
+  store.changeGroups(a,{action:"remove",groupId:groupA.id});
+  assert.equal(queue.items[first.id].groupId,null);
+  assert.deepEqual(queue.items[first.id],{...before,groupId:null});
+  // Simulate a previously persisted orphan from the older implementation.
+  store.groups[b]=[];
+  store.save();
+  const reloaded = new NotepadStore(), current = new AdmissionQueue(reloaded);
+  for(const item of [first,second,third]){
+    current.deferReview(item.id,1);
+    assert.equal(current.decide(item.id,1,"approve").state,"published");
+  }
+  assert.equal(reloaded.findNote(first.id).note.groupId,undefined);
+  assert.equal(reloaded.findNote(second.id).note.groupId,undefined);
+  assert.equal(current.items[second.id].groupId,null);
+  assert.equal(reloaded.findNote(third.id).note.groupId,keep.id);
+  assert.deepEqual(new NotepadStore().admission.reviewGroups[group.id].submissionIds,[first.id,second.id,third.id]);
+});

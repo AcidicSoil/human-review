@@ -9,6 +9,8 @@
   const search = doc.getElementById("admission-search");
   const sort = doc.getElementById("admission-sort");
   const group = doc.getElementById("admission-group");
+  const groupFilter = doc.getElementById("admission-review-group-filter");
+  const projectFilter = doc.getElementById("admission-project-filter");
   function groupLabel(item) {
     switch (group?.value) {
       case "review": return reviewGroupFor(item)?.name || "Ungrouped";
@@ -47,6 +49,35 @@
   const selection = new Map(), collapsedGroups = new Set();
   let directDispatch = null, batchRunning = false, initialGrouping = true;
   const reviewGroupFor = item => (snapshot?.reviewGroups || []).find(group => group.submissionIds.includes(item.id));
+  function matchesReviewGroup(item) {
+    const chosen = groupFilter?.value;
+    if (!chosen) return true;
+    const membership = reviewGroupFor(item);
+    if (chosen === "grouped") return Boolean(membership);
+    if (chosen === "ungrouped") return !membership;
+    return membership?.id === chosen;
+  }
+  function updateOptions(field, options) {
+    const previous = field.value;
+    const existing = Array.from(field.options, option => [option.value, option.textContent]);
+    if (JSON.stringify(existing) !== JSON.stringify(options)) {
+      field.replaceChildren(...options.map(([value,label]) => new Option(label,value)));
+      field.value = options.some(([value]) => value === previous) ? previous : "";
+    }
+    return field.value !== previous;
+  }
+  function syncGroupFilters() {
+    if (!groupFilter || !projectFilter) return;
+    const groups = [...(snapshot.reviewGroups || [])].toSorted((a,b) => a.name.localeCompare(b.name));
+    const groupChanged = updateOptions(groupFilter, [["","All groups"],["grouped","Grouped submissions"],["ungrouped","Without a group"],
+      ...groups.map(entry => [entry.id,entry.name])]);
+    if (groupChanged) projectFilter.value = "";
+    const scopes = [...new Set(snapshot.submissions.filter(item => matchesReviewGroup(item) &&
+      (filter.value === "deleted" ? item.historyDeletedAt : !item.historyDeletedAt)).map(item => item.scope))].toSorted((a,b) => a.localeCompare(b));
+    const projectChanged = updateOptions(projectFilter, [["","All projects"],...scopes.map(scope => [scope,scope])]);
+    if (groupChanged || projectChanged) { selection.clear(); page = 0; }
+  }
+  function matchesProject(item) { return !projectFilter?.value || item.scope === projectFilter.value; }
   const selectionStamp = item => JSON.stringify([item.revision, item.reviewRound, item.state, item.updatedAt, item.publishedNote, item.historyDeletedAt]);
   function select(items, checked) {
     const next = new Map(selection);
@@ -107,12 +138,33 @@
   const results = doc.getElementById("admission-results");
   const pageRange = doc.getElementById("admission-page-range");
   const pageButtons = ["first", "prev", "next", "last"].map(name => doc.getElementById("admission-" + name + "-page"));
+  function pageBoundaries(items) {
+    if (groupFilter?.value && !["grouped", "ungrouped"].includes(groupFilter.value)) return [0, items.length];
+    const boundaries = [0];
+    const grouped = group?.value && group.value !== "none";
+    let start = 0;
+    for (let index = 0; index < items.length;) {
+      let end = index + 1;
+      if (grouped) {
+        const label = groupLabel(items[index]);
+        while (end < items.length && groupLabel(items[end]) === label) end++;
+      }
+      if (index > start && end - start > pageSize) {
+        boundaries.push(index);
+        start = index;
+      }
+      index = end;
+    }
+    boundaries.push(items.length);
+    return boundaries;
+  }
   function pageItems(items) {
     if (!pageRange) return items;
-    pageCount = Math.max(1, Math.ceil(items.length / pageSize));
+    const boundaries = pageBoundaries(items);
+    pageCount = boundaries.length - 1;
     page = Math.max(0, Math.min(page, pageCount - 1));
-    const start = page * pageSize;
-    const end = Math.min(start + pageSize, items.length);
+    const start = boundaries[page];
+    const end = boundaries[page + 1];
     const range = items.length ? (start + 1) + "–" + end + " of " + items.length : "0 of 0";
     if (pageRange.textContent !== range) pageRange.textContent = range;
     doc.getElementById("admission-page-number").textContent = "Page " + (page + 1) + " of " + pageCount;
@@ -297,19 +349,20 @@
       initialGrouping = false;
       if (snapshot.reviewGroups?.length) group.value = "review";
     }
+    syncGroupFilters();
     window.hrSettingsControls?.sync();
     const records = new Map(snapshot.submissions.map(item => [item.id,item]));
     for (const [id,item] of selection) {
-      if (!records.has(id) || selectionStamp(records.get(id)) !== selectionStamp(item)) selection.delete(id);
+      if (!records.has(id) || selectionStamp(records.get(id)) !== selectionStamp(item) || !matchesReviewGroup(records.get(id)) || !matchesProject(records.get(id))) selection.delete(id);
     }
     const visible = snapshot.submissions.filter(item => widget ? item.state === "awaiting-human" && !item.historyDeletedAt
       : filter.value === "deleted" ? Boolean(item.historyDeletedAt)
       : !item.historyDeletedAt && (filter.value === "all" || (filter.value === "pending" ? pending(item) : !pending(item))));
     const query = search?.value.trim().toLowerCase() || "";
-    const matches = visible.filter(item => !query || [
+    const matches = visible.filter(item => matchesReviewGroup(item) && matchesProject(item) && (!query || [
       item.id, item.noteId, item.sourceId, item.handoffId, item.scope, item.text,
       item.message?.threadId, item.message?.requestId, item.message?.title, reviewGroupFor(item)?.name,
-    ].join(" ").toLowerCase().includes(query));
+    ].join(" ").toLowerCase().includes(query)));
     for (let index = 0; index < matches.length; index++) {
       const item = matches[index];
       if (item.state === "queued" && snapshot.resourceWait?.submissionId === item.id)
@@ -343,6 +396,12 @@
     finally { busy = false; }
   }
   for (const field of [filter, sort, group]) field?.addEventListener("change", () => { signature = null; goToPage(0); });
+  groupFilter?.addEventListener("change", () => {
+    projectFilter.value = "";
+    if (groupFilter.value) group.value = "review";
+    selection.clear(); signature = null; goToPage(0);
+  });
+  projectFilter?.addEventListener("change", () => { selection.clear(); signature = null; goToPage(0); });
   search?.addEventListener("input", () => goToPage(0));
   const destinations = [() => 0, () => page - 1, () => page + 1, () => pageCount - 1];
   pageButtons.forEach((button, index) => button?.addEventListener("click", () => {

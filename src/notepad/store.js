@@ -195,6 +195,7 @@ export class NotepadStore {
       group = { id: crypto.randomUUID(), name: name.trim() };
     }
     const previousGroups = this.groups[scope], previousNotes = this.scopes[scope];
+    const previousItems = this.admission.items;
     const existed = this.notebooks.has(scope);
     const ids = new Set(selected.map(note => note.id));
     if (create) this.groups[scope] = [...groups, group];
@@ -202,7 +203,16 @@ export class NotepadStore {
       group = { ...group, name: name.trim() };
       this.groups[scope] = groups.map(g => g.id === groupId ? group : g);
     }
-    if (action === "remove") this.groups[scope] = groups.filter(g => g.id !== groupId);
+    if (action === "remove") {
+      this.groups[scope] = groups.filter(g => g.id !== groupId);
+      const items = Object.assign(Object.create(null), previousItems);
+      for (const item of Object.values(items)) {
+        if (item.scope === scope && item.groupId === groupId && !item.kind && item.state !== "published") {
+          items[item.id] = { ...item, groupId: null };
+        }
+      }
+      this.admission.items = items;
+    }
     if (action === "assign" || action === "remove") {
       this.scopes[scope] = this.list(scope).map(note => {
         if (!(action === "assign" ? ids.has(note.id) : note.groupId === groupId)) return note;
@@ -215,6 +225,7 @@ export class NotepadStore {
     catch (error) {
       if (previousGroups === undefined) delete this.groups[scope]; else this.groups[scope] = previousGroups;
       if (previousNotes === undefined) delete this.scopes[scope]; else this.scopes[scope] = previousNotes;
+      this.admission.items = previousItems;
       if (!existed) this.notebooks.delete(scope);
       throw error;
     }
