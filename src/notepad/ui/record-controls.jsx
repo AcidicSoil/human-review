@@ -118,7 +118,7 @@ if (document.getElementById("notes-page")) {
   mountSearch("review-query");
   mountSearch("conversation-search");
   mountSearch("artifact-search");
-  for (const id of ["workspace-status", "workspace-note-grouping", "workspace-report-view", "workspace-bulk-project", "workspace-visible-sort", "review-filter", "review-sort", "conversation-project", "conversation-agent", "artifact-owner"]) {
+  for (const id of ["workspace-status", "workspace-review-group-filter", "workspace-note-grouping", "workspace-report-view", "workspace-bulk-project", "workspace-visible-sort", "review-filter", "review-sort", "conversation-project", "conversation-agent", "artifact-owner"]) {
     const field = document.getElementById(id);
     if (field) createControl(field);
   }

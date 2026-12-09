@@ -9,6 +9,19 @@ export function reviewGroups(store) {
   return Object.values(store.admission.reviewGroups);
 }
 
+// Project the shared groups onto existing saved notes, never pending proposals.
+export function savedReviewGroups(store, scopes) {
+  const owners = new Map(scopes.flatMap(owner => store.list(owner).map(note => [note.id, owner])));
+  return reviewGroups(store).flatMap(({ id, name, submissionIds }) => {
+    const noteIds = new Set();
+    for (const submissionId of submissionIds) {
+      const item = store.admission.items[submissionId];
+      if (item && !item.historyDeletedAt && ["published", "saved-note"].includes(item.state) && owners.has(item.noteId)) noteIds.add(item.noteId);
+    }
+    return noteIds.size ? [{ id, name, members: [...noteIds].map(noteId => ({ owner: owners.get(noteId), noteId })) }] : [];
+  });
+}
+
 export function planReviewGroups(queue, { action, name, groupId, submissionIds, createdBy }) {
   const { store } = queue;
   const previous = store.admission.reviewGroups;

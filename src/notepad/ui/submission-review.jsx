@@ -121,7 +121,7 @@ if (list && (widget || (search && filter))) {
     flushSync(() => searchRoot.render(<Input id="admission-search" type="search" defaultValue={initial}
       aria-label="Search submissions" placeholder="Search submissions or IDs…" className="border-solid text-sm" />));
   }
-  for (const field of [filter, document.getElementById("admission-sort"), document.getElementById("admission-group"), document.getElementById("admission-review-group-filter"), document.getElementById("admission-project-filter")]) if (field) createControl(field);
+  for (const field of [filter, document.getElementById("admission-sort"), document.getElementById("admission-group")]) if (field) createControl(field);
   if (widget) {
     for (const id of ["widget-toggle", "widget-open", "widget-minimize"]) {
       const button = document.getElementById(id);

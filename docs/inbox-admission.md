@@ -353,11 +353,14 @@ reconciliation. Approval, decline and dispatch retain their existing authorizati
 
 
 The Review groups view supports independently collapsible groups and cards.
-Use the Review group filter to show one named group, all grouped submissions,
-or ungrouped submissions. The Project filter lists only projects associated
-with that group selection, using full paths to distinguish matching names.
-Search and status filters still apply; switching group or project clears
-the previous batch selection. A named group stays on one page.
+In the saved Notepad view, choose a **Saved group** to filter existing notes by
+shared Review group membership. The project sidebar, scope picker and project
+bulk selection then include only associated projects and their matching notes.
+Pending proposals, deleted notes and review-only records are excluded; saved
+note references and approved notes retain their current owners. Changing the
+saved group resets the project filter and previous batch selection. Whole
+notebook move and delete actions remain unavailable during group filtering.
+
 Pagination targets 20 matching submissions, but never splits a group across
 pages, including groups larger than 20. The group checkbox selects all
 matching, non-deleted members of its group. Removing a project-local notebook

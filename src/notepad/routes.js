@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import { randomBytes } from "node:crypto";
 import { AdmissionQueue } from "./admission/queue.js";
-import { reviewGroups, changeReviewGroups, dispatchReviewNotes, listDispatches } from "./admission/review-groups.js";
+import { reviewGroups, savedReviewGroups, changeReviewGroups, dispatchReviewNotes, listDispatches } from "./admission/review-groups.js";
 import { submitAgentGroup, changeAgentReviewGroup, withdrawAgentSubmission } from "./admission/agent-groups.js";
 import { ConversationInbox, normalizeMessage, messageArtifactIds } from "./conversations.js";
 import { registeredArtifactRefs } from "./artifacts.js";
@@ -130,6 +130,7 @@ export function createNotepadRoute({ token, viewToken, reviewRunner }) {
         const workspaceState = readWorkspaceState();
         json(res, 200, {
           workspaceState: { ...workspaceState, drafts: workspaceState.drafts.filter(draft => scopes.includes(draft.owner)) },
+          savedReviewGroups: savedReviewGroups(store, scopes),
           projects: scopes.map(owner => ({
             scope: owner,
             groups: store.listGroups(owner),

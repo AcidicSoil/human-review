@@ -211,3 +211,28 @@ test("attention is explicit, validated and independent of task completion", asyn
   assert.equal((await request("PATCH", { attention: "decision" }, id)).status, 200);
   assert.equal((await request("PATCH", { status: "done" }, id)).body.note.attention, "decision");
 });
+
+test("workspace exposes only saved note membership in shared review groups", async t => {
+  const { AdmissionQueue } = await import("../../src/notepad/admission/queue.js");
+  const { changeReviewGroups } = await import("../../src/notepad/admission/review-groups.js");
+  const { changeAgentReviewGroup } = await import("../../src/notepad/admission/agent-groups.js");
+  const store=new NotepadStore(),queue=new AdmissionQueue(store);
+  const a="/approved-group/a",b="/approved-group/b",c="/approved-group/c";
+  const first=queue.submit(a,{text:"Approved group member A"}),second=queue.submit(b,{text:"Approved group member B"}),pending=queue.submit(c,{text:"Still awaiting approval"});
+  for(const item of [first,second]) {queue.deferReview(item.id,1);queue.decide(item.id,1,"approve");}
+  const saved=store.add(b,"Existing saved group note"),unrelated=store.add(a,"Unrelated saved note");
+  const group=changeAgentReviewGroup(queue,{action:"create",name:"Approved cross-project group",submissionIds:[first.id,second.id,pending.id,saved.id]});
+  const pendingOnly=changeReviewGroups(queue,{action:"create",name:"Pending-only group",submissionIds:[queue.submit(c,{text:"Another pending note"}).id]});
+  const server=await start(0);t.after(()=>server.dispose());
+  const call=async(scope="")=>{
+    const response=await fetch("http://127.0.0.1:"+server.port+"/api/notepad/workspace"+(scope?"?scope="+encodeURIComponent(scope):""),{headers:{"x-human-review-token":server.token}});
+    assert.ok(response.ok);return response.json();
+  };
+  const all=await call();
+  const membership=all.savedReviewGroups.find(entry=>entry.id===group.id);
+  assert.deepEqual(membership,{id:group.id,name:group.name,members:[{owner:a,noteId:first.id},{owner:b,noteId:second.id},{owner:b,noteId:saved.id}]});
+  assert.ok(!all.savedReviewGroups.some(entry=>entry.id===pendingOnly.id));
+  assert.ok(!membership.members.some(member=>member.noteId===unrelated.id||member.noteId===pending.id));
+  const scoped=await call(b);
+  assert.deepEqual(scoped.savedReviewGroups.find(entry=>entry.id===group.id).members,membership.members.slice(1));
+});

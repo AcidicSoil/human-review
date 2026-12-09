@@ -76,6 +76,7 @@
           <button id="workspace-reset" type="button" class="status">Reset</button>
         </div>
         <div id="workspace-note-group-tools" class="workspace-aggregate-filters">
+          <label>Saved group <select id="workspace-review-group-filter"><option value="">All notes</option><option value="grouped">All grouped notes</option></select></label>
           <label id="workspace-note-group-mode">Group by <select id="workspace-note-grouping"><option value="group">Group</option><option value="project">Project</option><option value="status">Status</option><option value="type">Type</option><option value="none">None</option></select></label>
           <button id="workspace-create-group" type="button" class="status">＋ New group</button>
         </div>
@@ -212,8 +213,6 @@
         <div class="workspace-aggregate-filters"><label><input id="admission-search" type="search" aria-label="Search submissions" placeholder="Search submissions or IDs…"></label>
         <label>Show <select id="admission-filter"><option value="pending">Pending review</option><option value="history">History</option><option value="all">All submissions</option><option value="deleted">Deleted history</option></select></label>
         <label>Sort <select id="admission-sort"><option value="newest">Newest first</option><option value="oldest">Oldest first</option></select></label>
-        <label>Review group <select id="admission-review-group-filter"><option value="">All groups</option><option value="grouped">Grouped submissions</option><option value="ungrouped">Without a group</option></select></label>
-        <label>Project <select id="admission-project-filter"><option value="">All projects</option></select></label>
         <label>Group by <select id="admission-group"><option value="none">None</option><option value="review">Review groups</option><option value="project">Project</option><option value="status">Status</option><option value="kind">Type</option></select></label>
         </div>
         <div id="admission-selection"></div>

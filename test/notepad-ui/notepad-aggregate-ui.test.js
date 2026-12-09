@@ -306,3 +306,48 @@ test("Needs you shows only pending explicit requests and retains project filteri
     assert.equal(doc.getElementById("workspace-delete-project").hidden, true);
   } finally { window.close(); }
 });
+
+const makeSavedGroupNote=(id,text)=>({id,text,status:"pending",author:"agent",createdAt:"2026-12-01T00:00:00Z"});
+const flushSavedGroup=()=>new Promise(resolve=>setImmediate(resolve));
+
+test("saved review group filters exact notes and associated project controls", async () => {
+  const a="/approved/a/demo",b="/approved/b/demo",c="/approved/other";
+  const projects=[{scope:a,notes:[makeSavedGroupNote("a1","Group note A"),makeSavedGroupNote("a2","Unrelated same project")],groups:[],reports:[],handoffs:[]},{scope:b,notes:[makeSavedGroupNote("b1","Group note B")],groups:[],reports:[],handoffs:[]},{scope:c,notes:[makeSavedGroupNote("c1","Unrelated other project")],groups:[],reports:[],handoffs:[]}];
+  const shared={id:"shared",name:"Shared approved notes",members:[{owner:a,noteId:"a1"},{owner:b,noteId:"b1"}]};
+  let savedReviewGroups=[shared];
+  const dom=new JSDOM(fs.readFileSync(new URL("../../src/notepad/index.html",import.meta.url),"utf8"),{url:"http://localhost/notepad/test?scope="+encodeURIComponent(a)+"&route=notepad",runScripts:"outside-only"});
+  const {window}=dom,doc=window.document;
+  try {
+    window.setInterval=()=>0;
+    window.fetch=async url=>({ok:true,json:async()=>String(url).endsWith("/workspace")?{projects,savedReviewGroups}:String(url).endsWith("/scopes")?{scopes:[a,b,c]}:projects[0]});
+    window.eval(notepadClient);await flushSavedGroup();
+    const filter=doc.getElementById("workspace-review-group-filter");
+    assert.ok(filter);
+    const choose=value=>{filter.value=value;filter.dispatchEvent(new window.Event("change"));};
+    const names=()=>[...doc.querySelectorAll("#workspace-results [data-workspace-record]")].map(row=>row.textContent);
+    const roster=()=>[...doc.querySelectorAll("#notebook-project-list button[title]")].map(button=>button.title);
+    choose(shared.id);
+    assert.equal(names().length,2);assert.ok(names().every(name=>name.includes("Group note")));
+    assert.deepEqual(roster(),[a,b]);
+    doc.getElementById("workspace-scope-summary").click();
+    assert.deepEqual([...doc.querySelectorAll("#workspace-scopes input")].map(input=>input.value),[a,b]);
+    doc.getElementById("workspace-scope-close").click();
+    const bulk=doc.getElementById("workspace-bulk-project");
+    assert.deepEqual([...bulk.options].map(option=>option.value),["",a,b]);
+    bulk.value=a;bulk.dispatchEvent(new window.Event("change"));doc.getElementById("workspace-select-project").click();
+    assert.equal(doc.getElementById("workspace-selection-summary").textContent,"1 selected");
+    doc.querySelector('#notebook-project-list button[title="'+a+'"]').click();
+    assert.equal(names().length,1);assert.match(names()[0],/Group note A/);
+    assert.equal(doc.getElementById("workspace-delete-project").hidden,true);
+    choose("");
+    assert.equal(names().length,4);assert.deepEqual(roster(),[a,b,c]);
+    assert.equal(doc.getElementById("workspace-selection-summary").textContent,"0 selected");
+    choose(shared.id);
+    savedReviewGroups=[{...shared,name:"Renamed approved group"}];
+    doc.getElementById("workspace-refresh").click();await flushSavedGroup();
+    assert.equal(filter.value,shared.id);assert.match(filter.selectedOptions[0].textContent,/Renamed approved group/);
+    savedReviewGroups=[];
+    doc.getElementById("workspace-refresh").click();await flushSavedGroup();
+    assert.equal(filter.value,"");assert.equal(names().length,4);
+  } finally {window.close();}
+});

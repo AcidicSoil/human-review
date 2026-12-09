@@ -29,7 +29,7 @@ function projectScopeLabel() {
   if (!model.loaded && model.loading) return "Loading projects…";
   if (!model.loaded && model.failed) return "Projects unavailable";
   const selected = projectScopeCommitted();
-  if (model.scopes === null) return "All projects";
+  if (model.scopes === null) return model.allLabel || "All projects";
   if (!selected.size) return "No projects selected";
   if (selected.size === 1) return aggregateScopeLabel([...selected][0]);
   return selected.size + " projects";
@@ -158,7 +158,7 @@ function projectScopeBuild() {
   top.append(title, projectScopeButton("workspace-scope-close", "Cancel", () => closeWorkspaceScope(true)));
   const help = aggregateElement("p", "Stage a set, then apply. Only and All switch immediately.", "workspace-scope-help");
   const actions = aggregateElement("div", undefined, "workspace-scope-actions");
-  actions.append(projectScopeButton("workspace-all-scopes", "All projects", () => projectScopeCommit(projectScopeRoster(), true)));
+  actions.append(projectScopeButton("workspace-all-scopes", model.allLabel || "All projects", () => projectScopeCommit(projectScopeRoster(), true)));
   actions.append(projectScopeButton("workspace-scope-clear", "Clear selection", projectScopeClear));
   const search = aggregateElement("search", undefined, "workspace-scope-search");
   const searchLabel = aggregateElement("label", "Search projects");
