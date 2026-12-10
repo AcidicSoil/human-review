@@ -534,6 +534,9 @@ export function createNotepadRoute({ token, viewToken, reviewRunner }) {
             return true;
           }
         }
+        if (Object.hasOwn(body, "priority") && ["attention", "text", "status"].some(key => Object.hasOwn(body, key))) {
+          throw new TypeError("Update priority separately from other note changes.");
+        }
         if (Object.hasOwn(body, "attention") && (Object.hasOwn(body, "text") || Object.hasOwn(body, "status"))) {
           throw new TypeError("Update attention separately from note text and completion.");
         }
@@ -543,7 +546,8 @@ export function createNotepadRoute({ token, viewToken, reviewRunner }) {
           json(res, 202, { submission });
           return true;
         }
-        const note = Object.hasOwn(body, "attention") ? store.setAttention(scope, noteRoute[1], body.attention)
+        const note = Object.hasOwn(body, "priority") ? store.setPriority(scope, noteRoute[1], body.priority)
+          : Object.hasOwn(body, "attention") ? store.setAttention(scope, noteRoute[1], body.attention)
           : Object.hasOwn(body, "text") ? store.edit(scope, noteRoute[1], body.text)
           : store.setStatus(scope, noteRoute[1], body.status);
         json(res, note ? 200 : 404, note ? { note: presentNote(note) } : { error: "Unknown note." });

@@ -1,4 +1,4 @@
-import { aggregateElement, notebookName, recordIdentifier, aggregateRecordLabel, aggregateDisplayStatus, showMarkdown, aggregateKey, aggregateNotePath, createCopyButton, noteCopyText } from "./record-ui.js";
+import { aggregateElement, notebookName, recordIdentifier, aggregateRecordLabel, aggregateDisplayStatus, showMarkdown, aggregateKey, aggregateNotePath, createCopyButton, noteCopyText, createPriorityControl } from "./record-ui.js";
 
 export function createInspector({ getProjects, getGroups, request, handlers }) {
 function renderAggregateInspector(record, isOpen) {
@@ -98,6 +98,10 @@ function renderAggregateInspector(record, isOpen) {
     footer.append(send);
   }
   if (record.kind !== "handoffs") {
+    article.append(createPriorityControl(record.item, "workspace-priority", async priority => {
+      await request("PATCH", aggregateNotePath(record), { priority, expectedUpdatedAt: record.item.updatedAt });
+      await handlers.refresh();
+    }));
     renderAttentionControl(article, record);
     renderAggregateNoteActions(actions, record, header, article);
   } else {

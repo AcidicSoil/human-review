@@ -232,6 +232,13 @@ export class NotepadStore {
     return { group, groups: this.listGroups(scope), assigned: selected.length };
   }
 
+  setPriority(scope, id, priority) {
+    if (priority !== null && !["low", "medium", "high", "urgent"].includes(priority)) {
+      throw new TypeError("Invalid note priority.");
+    }
+    return this.updateNote(scope, id, { priority });
+  }
+
   setAttention(scope, id, attention) {
     return this.updateNote(scope, id, { attention: validAttention(attention) });
   }

@@ -1,4 +1,4 @@
-import { notebookName, renderScopeOptions, showMarkdown, recordIdentifier, noteCopyText, previewTitle, createCopyButton } from "./record-ui.js";
+import { notebookName, renderScopeOptions, showMarkdown, recordIdentifier, noteCopyText, previewTitle, createCopyButton, createPriorityBadge, createPriorityControl } from "./record-ui.js";
 
 function noteTagNames(note) {
   const provided = Array.isArray(note.tags) ? note.tags : [];
@@ -463,6 +463,8 @@ function createNoteCard(note, viewedScope, inInbox, inspectedId) {
   const tags = createTagChips(note);
   const badges = document.createElement("span");
   badges.className = "note-summary-badges";
+  const priority = createPriorityBadge(note.priority);
+  if (priority) badges.append(priority);
   if (note.bugReport && preferences.showSource) {
     const source = note.bugReport.sourceScope;
     badges.append(createBadge("source", "From " + notebookName(source), source));
@@ -518,6 +520,19 @@ function createNoteCard(note, viewedScope, inInbox, inspectedId) {
   const actions = document.createElement("div");
   actions.className = "note-actions";
   const notePath = `/api/notepad/${encodeURIComponent(note.id)}?scope=${encodeURIComponent(viewedScope)}`;
+
+  if (editingNoteId !== note.id) {
+    body.append(createPriorityControl(note, "note-priority-" + note.id, async priority => {
+      const result = await request("PATCH", notePath, { priority, expectedUpdatedAt: note.updatedAt });
+      if (scope !== viewedScope) return;
+      const bucket = inInbox ? reports : notes;
+      const updated = bucket.map(item => item.id === note.id ? result.note : item);
+      if (inInbox) reports = updated;
+      else notes = updated;
+      render();
+      message.textContent = "Priority saved";
+    }));
+  }
 
   if (inInbox) {
     actions.append(createStatusButton(note, notePath, viewedScope, true));

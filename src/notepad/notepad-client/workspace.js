@@ -1,6 +1,6 @@
 import { createInspector } from "./inspector-client.js";
 import { createSelectionLedger } from "./selection-ledger.js";
-import { notebookName, renderScopeOptions, recordIdentifier, aggregateElement, compareRecordTimes, createCopyButton, aggregateRecordLabel, aggregateDisplayStatus, aggregateKey, aggregateNotePath } from "./record-ui.js";
+import { notebookName, renderScopeOptions, recordIdentifier, aggregateElement, compareRecordTimes, createCopyButton, aggregateRecordLabel, aggregateDisplayStatus, aggregateKey, aggregateNotePath, createPriorityBadge } from "./record-ui.js";
 import { createNotebook } from "./notebook-client.js";
 import { createScopePicker } from "./scope-picker.js";
 import { createReviews } from "./reviews-client.js";
@@ -578,7 +578,11 @@ function renderAggregateRecords() {
       shortId.title = record.item.id;
       const end = aggregateElement("span", undefined, "record-end");
       end.append(time, shortId);
-      button.append(owner, subject, status, end);
+      const flags = aggregateElement("span", undefined, "record-flags");
+      const priority = record.kind !== "handoffs" && createPriorityBadge(record.item.priority);
+      if (priority) flags.append(priority);
+      flags.append(status);
+      button.append(owner, subject, flags, end);
       button.addEventListener("click", () => {
         workspaceInspected = aggregateKey(record);
         workspaceInspectorOpen = true;

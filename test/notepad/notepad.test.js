@@ -372,3 +372,24 @@ test("an unreadable notebook never prevents the ordinary review server from star
   const failedNotes = await call(server.port, server.token, "GET", "/api/notepad?scope=app");
   assert.equal(failedNotes.status, 500);
 });
+
+test("note priority is optional, validated, scoped and persistent", async t => {
+  const server = await start(0);
+  t.after(() => server.dispose());
+  const route = "/api/notepad?scope=priority-api";
+  const created = await call(server.port, server.token, "POST", route, { text: "Prioritize this" });
+  assert.equal(created.status, 201);
+  const note = created.body.note;
+  assert.equal(note.priority ?? null, null);
+  const endpoint = "/api/notepad/" + note.id + "?scope=priority-api";
+  const saved = await call(server.port, server.token, "PATCH", endpoint, { priority: "urgent" });
+  assert.equal(saved.status, 200);
+  assert.equal(saved.body.note.priority, "urgent");
+  assert.equal(new NotepadStore().list("priority-api")[0].priority, "urgent");
+  assert.equal((await call(server.port, server.token, "PATCH", endpoint, { priority: "invalid" })).status, 400);
+  assert.equal((await call(server.port, server.token, "PATCH", endpoint, { priority: "high", status: "done" })).status, 400);
+  assert.equal((await call(server.port, server.token, "PATCH", endpoint.replace("priority-api", "wrong"), { priority: "low" })).status, 404);
+  assert.equal((await call(server.port, server.token, "PATCH", endpoint, { status: "done" })).body.note.priority, "urgent");
+  assert.equal((await call(server.port, server.token, "PATCH", endpoint, { priority: null })).body.note.priority, null);
+  assert.equal(new NotepadStore().list("priority-api")[0].priority, null);
+});

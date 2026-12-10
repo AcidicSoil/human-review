@@ -612,6 +612,7 @@ footer { border-top: 1px solid var(--pn-line); padding-top: 11px; display: flex;
 .record-subject { font-size: var(--pn-type-body); font-weight: var(--pn-weight-strong); }
 .record-time { font-variant-numeric: tabular-nums; }
 .record-time { text-align: end; }
+.record-flags { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-inline-size: 0; }
 .record-status.sent { color: var(--pn-primary); }
 .record-status.done { color: var(--pn-success); }
 .workspace-record:has(.record-status.done) .record-subject { font-weight: 400; color: var(--pn-quiet); }
@@ -651,7 +652,8 @@ footer { border-top: 1px solid var(--pn-line); padding-top: 11px; display: flex;
   .record-owner { grid-column: 1; grid-row: 1; font-size: var(--pn-type-meta); }
   .record-subject { grid-column: 1; grid-row: 2; }
   .record-time { grid-column: 2; grid-row: 1; font-size: var(--pn-type-meta); }
-  .record-status { grid-column: 2; grid-row: 2; text-align: end; font-size: var(--pn-type-meta); }
+  .record-flags { grid-column: 2; grid-row: 2; justify-content: flex-end; }
+  .record-status { text-align: end; font-size: var(--pn-type-meta); }
   #workspace-scope-path { display: none; }
   .workspace-aggregate-heading,.workspace-aggregate-filters,#workspace-ledger { padding-inline: 12px; }
   #workspace-ledger .toolbar-spacer { display: none; }
@@ -735,7 +737,9 @@ footer { border-top: 1px solid var(--pn-line); padding-top: 11px; display: flex;
 }
 
 .inspector-attention { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-block: 16px; font-size: 13px; color: var(--muted-foreground); }
-.inspector-attention select { border: 1px solid var(--border); border-radius: 7px; background: var(--background); color: var(--foreground); padding: 6px 9px; font: inherit; }
+.inspector-attention select, .note-priority-field select { border: 1px solid var(--border); border-radius: 7px; background: var(--background); color: var(--foreground); padding: 6px 9px; font: inherit; }
+.note-priority-field { display: grid; justify-items: start; gap: 4px; margin-block: 12px; font-size: 13px; }
+.note-priority-field select { max-inline-size: 100%; }
 
 /* Note groups retain the workspace row and disclosure styling. */
 #workspace-note-group-mode { display: flex; align-items: center; gap: 6px; font-size: 12px; }

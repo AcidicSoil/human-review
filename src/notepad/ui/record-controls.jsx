@@ -81,7 +81,9 @@ function enhance(container) {
       "border-solid", button.matches(".workspace-record,.conversation-row,.conversation-attachment,.artifact-open-tile,.artifact-attachment,.conversation-image-preview") ? "min-w-0 h-auto whitespace-normal" : "min-h-7"));
   }
   for (const badge of container.querySelectorAll(".note-badge,.note-tag,.record-status,.nav-count,.conversation-question-state,.conversation-waiting,.conversation-new,.conversation-group-count")) {
-    const variant = badge.matches(".badge-done,.done") ? "emerald" : badge.matches(".badge-delivery,.sent") ? "blue"
+    const variant = badge.matches(".priority-urgent") ? "rose" : badge.matches(".priority-high") ? "amber"
+      : badge.matches(".priority-medium") ? "blue" : badge.matches(".priority-low") ? "emerald"
+      : badge.matches(".badge-done,.done") ? "emerald" : badge.matches(".badge-delivery,.sent") ? "blue"
       : badge.matches(".badge-pending,.pending,.conversation-waiting") ? "amber" : "outline";
     classes(badge, "badge", cn(badgeVariants({ variant }), "border-solid"));
   }

@@ -1,3 +1,38 @@
+const priorityLabels = { low: "Low", medium: "Medium", high: "High", urgent: "Urgent" };
+
+export function createPriorityBadge(priority) {
+  if (!Object.hasOwn(priorityLabels, priority)) return null;
+  const badge = aggregateElement("span", priorityLabels[priority], "note-badge note-priority priority-" + priority);
+  badge.setAttribute("aria-label", "Priority: " + priorityLabels[priority]);
+  return badge;
+}
+
+export function createPriorityControl(note, id, save) {
+  const field = aggregateElement("div", undefined, "note-priority-field");
+  const label = aggregateElement("label", "Priority");
+  label.htmlFor = id;
+  const select = aggregateElement("select");
+  select.id = id;
+  select.append(new Option("None", ""), ...Object.entries(priorityLabels).map(([value, name]) => new Option(name, value)));
+  select.value = note.priority || "";
+  const status = aggregateElement("span");
+  status.setAttribute("role", "status");
+  field.append(label, select, status);
+  select.addEventListener("change", async () => {
+    select.disabled = true;
+    try {
+      await save(select.value || null);
+      status.textContent = "Priority saved";
+    } catch (error) {
+      select.value = note.priority || "";
+      status.textContent = error.message;
+    } finally {
+      select.disabled = false;
+    }
+  });
+  return field;
+}
+
 export function notebookName(value) {
   return value.replace(/[\\/]+$/, "").split(/[\\/]/).at(-1) || value;
 }

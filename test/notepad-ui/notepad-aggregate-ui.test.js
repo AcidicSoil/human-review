@@ -351,3 +351,43 @@ test("saved review group filters exact notes and associated project controls", a
     assert.equal(filter.value,"");assert.equal(names().length,4);
   } finally {window.close();}
 });
+
+test("priority is visible on the record face and editable or clearable in details", async () => {
+  const scope = "/projects/priority";
+  const note = { id: "priority-note", text: "Priority task", status: "pending", priority: "high", createdAt: "2026-12-01T00:00:00Z", updatedAt: "2026-12-01T00:00:00Z" };
+  const project = { scope, notes: [note], reports: [], handoffs: [] };
+  const dom = new JSDOM(fs.readFileSync(new URL("../../src/notepad/index.html", import.meta.url), "utf8"), {
+    url: "http://localhost/notepad/test?scope=" + encodeURIComponent(scope) + "&route=workspace", runScripts: "outside-only",
+  });
+  const { window } = dom;
+  const doc = window.document;
+  const flush = async () => { for (let i = 0; i < 8; i++) await new Promise(resolve => setImmediate(resolve)); };
+  try {
+    window.setInterval = () => 0;
+    window.fetch = async (url, init = {}) => {
+      if (init.method === "PATCH") {
+        const body = JSON.parse(init.body);
+        assert.equal(body.expectedUpdatedAt, note.updatedAt);
+        note.priority = body.priority;
+        return { ok: true, json: async () => ({ note }) };
+      }
+      return { ok: true, json: async () => String(url).endsWith("/workspace") ? { projects: [project] } : String(url).endsWith("/scopes") ? { scopes: [scope] } : project };
+    };
+    window.eval(notepadClient);
+    await flush();
+    const badge = () => doc.querySelector("[data-workspace-record] .note-priority");
+    assert.equal(badge()?.textContent, "High");
+    doc.querySelector("[data-workspace-record]").click();
+    let select = doc.getElementById("workspace-priority");
+    assert.equal(select.value, "high");
+    select.value = "urgent";
+    select.dispatchEvent(new window.Event("change"));
+    await flush();
+    assert.equal(badge()?.textContent, "Urgent");
+    select = doc.getElementById("workspace-priority");
+    select.value = "";
+    select.dispatchEvent(new window.Event("change"));
+    await flush();
+    assert.equal(badge(), null);
+  } finally { window.close(); }
+});
