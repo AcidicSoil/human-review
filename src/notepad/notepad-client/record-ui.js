@@ -155,13 +155,19 @@ export function aggregateNotePath(record) {
 }
 
 
-// A transient, record-owned menu delegates to the same controls as the detail view.
-export function bindRecordContextMenu(trigger, getControls) {
+export function priorityMenuActions(note, save) {
+  return [["", "None"], ...Object.entries(priorityLabels)].map(([value, label]) => ({
+    label, checked: (note.priority || "") === value, run: () => save(value || null),
+  }));
+}
+
+// Explicit record actions only; opening a menu never activates its record.
+export function bindRecordContextMenu(trigger, getActions) {
   const open = event => {
     event.preventDefault();
     event.stopPropagation();
     document.querySelector(".record-context-menu")?.dispatchEvent(new Event("dismiss"));
-    const controls = getControls();
+    const actions = getActions();
     const menu = aggregateElement("div", undefined, "record-context-menu");
     menu.setAttribute("role", "menu");
     menu.setAttribute("aria-label", "Record actions");
@@ -175,34 +181,35 @@ export function bindRecordContextMenu(trigger, getControls) {
       menu.remove();
       if (restoreFocus && trigger.isConnected) trigger.focus({ preventScroll: true });
     };
-    const add = (label, run, disabled, checked) => {
-      const item = aggregateElement("button", label, "record-context-action");
-      item.type = "button";
-      item.setAttribute("role", checked === undefined ? "menuitem" : "menuitemradio");
-      if (checked !== undefined) item.setAttribute("aria-checked", String(checked));
-      item.tabIndex = -1;
-      item.disabled = disabled;
-      item.addEventListener("click", () => { close(); run(); });
-      menu.append(item);
-    };
-    for (const control of controls) {
-      if (control.tagName === "SELECT") {
-        const label = control.labels?.[0]?.textContent.trim() || "Priority";
-        const name = control.id === "workspace-attention" ? "Needs you" : label;
-        for (const option of control.options) {
-          add(name + ": " + option.textContent, () => {
-            if (!control.isConnected || control.disabled || control.value === option.value) return;
-            control.value = option.value;
-            control.dispatchEvent(new Event("change", { bubbles: true }));
-          }, control.disabled || option.disabled, control.value === option.value);
-        }
-      } else if (control.tagName === "BUTTON") {
-        const label = control.classList.contains("record-band") ? (control.getAttribute("aria-expanded") === "true" ? "Collapse group" : "Expand group")
-          : control.getAttribute("aria-label")?.startsWith("Copy") ? control.getAttribute("aria-label") : control.textContent.trim();
-        if (label) add(label, () => { if (control.isConnected && !control.disabled) control.click(); }, control.disabled);
-      }
+    let current = actions;
+    let items = [];
+    function position() {
+      const rect = menu.getBoundingClientRect();
+      menu.style.left = Math.max(4, Math.min(x, window.innerWidth - rect.width - 4)) + "px";
+      menu.style.top = Math.max(4, Math.min(y, window.innerHeight - rect.height - 4)) + "px";
     }
-    if (!menu.childElementCount) return;
+    function render(entries) {
+      current = entries;
+      menu.replaceChildren();
+      const entriesWithBack = entries === actions ? entries : [{ label: "Back", children: actions }, ...entries];
+      for (const { label, run, disabled, checked, children } of entriesWithBack) {
+        const item = aggregateElement("button", label, "record-context-action");
+        item.type = "button";
+        item.setAttribute("role", checked === undefined ? "menuitem" : "menuitemradio");
+        if (checked !== undefined) item.setAttribute("aria-checked", String(checked));
+        if (children) item.setAttribute("aria-haspopup", "menu");
+        item.tabIndex = -1;
+        item.disabled = Boolean(disabled);
+        item.addEventListener("click", () => {
+          if (children) { render(children); position(); }
+          else { close(); run(); }
+        });
+        menu.append(item);
+      }
+      items = [...menu.querySelectorAll("button:not(:disabled)")];
+      items[0]?.focus();
+    }
+    if (!actions.length) return;
     document.body.append(menu);
     if (native) menu.showPopover();
     else menu.removeAttribute("popover");
@@ -210,15 +217,14 @@ export function bindRecordContextMenu(trigger, getControls) {
     const keyboard = event.type === "keydown" || (!event.clientX && !event.clientY);
     const x = keyboard ? bounds.left : event.clientX;
     const y = keyboard ? bounds.bottom : event.clientY;
-    const rect = menu.getBoundingClientRect();
-    menu.style.left = Math.max(4, Math.min(x, window.innerWidth - rect.width - 4)) + "px";
-    menu.style.top = Math.max(4, Math.min(y, window.innerHeight - rect.height - 4)) + "px";
-    const items = [...menu.querySelectorAll("button:not(:disabled)")];
-    items[0]?.focus();
+    render(actions);
+    position();
     menu.addEventListener("dismiss", () => close(false), options);
     document.addEventListener("pointerdown", e => { if (!menu.contains(e.target)) close(false); }, { ...options, capture: true });
     window.addEventListener("resize", () => close(false), options);
     menu.addEventListener("keydown", e => {
+      if (e.key === "ArrowLeft" && current !== actions) { e.preventDefault(); render(actions); position(); return; }
+      if (e.key === "ArrowRight" && document.activeElement?.hasAttribute("aria-haspopup")) { e.preventDefault(); document.activeElement.click(); return; }
       if (e.key === "Escape" || e.key === "Tab") { close(); if (e.key === "Escape") e.preventDefault(); return; }
       const index = items.indexOf(document.activeElement);
       const next = e.key === "ArrowDown" ? (index + 1) % items.length

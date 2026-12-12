@@ -30,7 +30,7 @@ test("workspace scopes and inspection retain original owner and existing noteboo
     };
     window.eval(notepadClient);
     await flush();
-    doc.querySelector('[data-route="workspace"]').click();
+    doc.querySelector('button[data-route="inbox"]').click();
     await flush();
     assert.equal(doc.getElementById("workspace-page").hidden, false);
     assert.equal(doc.querySelectorAll("[data-workspace-record]").length, 2);
@@ -71,7 +71,7 @@ test("workspace scopes and inspection retain original owner and existing noteboo
     await flush();
     assert.equal(doc.getElementById("notes-page").hidden, true);
     assert.equal(doc.getElementById("workspace-page").hidden, false);
-    assert.equal(new URL(window.location.href).searchParams.get("route"), "notepad");
+    assert.equal(new URL(window.location.href).searchParams.get("route"), "inbox");
     assert.equal(new URL(window.location.href).searchParams.get("scope"), second);
     assert.equal(doc.querySelectorAll("[data-workspace-record]").length, 1);
     assert.match(doc.getElementById("workspace-results").textContent, /Second task/);
@@ -158,10 +158,10 @@ test("approved Notepad opens as an inbox-first grouped master-detail view", asyn
     window.eval(notepadClient);
     for (let i = 0; i < 8; i++) await new Promise(resolve => setImmediate(resolve));
     assert.equal(doc.getElementById("workspace-page").hidden, false);
-    assert.equal(doc.getElementById("workspace-title").textContent, "Notepad");
+    assert.equal(doc.getElementById("workspace-title").textContent, "Issue Inbox");
     assert.equal(doc.getElementById("workspace-inspector").hidden, true);
     assert.equal(doc.querySelectorAll("#workspace-results > section").length, 1);
-    assert.equal(doc.querySelector("#workspace-results .record-band").textContent.trim(), "2");
+    assert.equal(doc.querySelector("#workspace-results .record-band").textContent.trim(), "alpha · 2");
     const grouping = doc.getElementById("workspace-note-grouping");
     grouping.value = "status";
     grouping.dispatchEvent(new window.Event("change"));
@@ -197,11 +197,19 @@ test("group names appear only for assigned groups in headers, details and select
     window.eval(notepadClient);
     await flush();
     const headers = [...doc.querySelectorAll("#workspace-results .record-band")].map(el => el.textContent.replace(/\s+/g, " ").trim());
-    assert.deepEqual(headers, ["abpt · Design decisions · 1", "abpt · 1", "other · 1"]);
-    const groupHeader = doc.querySelector("#workspace-results .record-band");
+    assert.deepEqual(headers, ["abpt · 2", "Design decisions · 1", "other · 1"]);
+    const projectsInView = [...doc.querySelectorAll("#workspace-results > section")];
+    assert.equal(projectsInView.length, 2);
+    const nested = projectsInView[0].querySelector(":scope > section > .record-band");
+    assert.equal(nested.textContent.replace(/\s+/g, " ").trim(), "Design decisions · 1");
+    assert.equal(projectsInView[0].querySelectorAll(":scope > .workspace-aggregate-row").length, 1);
+    assert.equal(projectsInView[1].querySelectorAll("section").length, 0);
+    const groupHeader = nested;
     groupHeader.dispatchEvent(new window.MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 100, clientY: 100 }));
     const rename = [...doc.querySelectorAll('[role="menuitem"]')].find(item => item.textContent === "Rename");
     assert.ok(rename, "Group right-click must expose Rename");
+    assert.deepEqual([...doc.querySelectorAll(".record-context-menu [role=menuitem]")].map(item => item.textContent), ["Rename", "Remove group"]);
+    assert.equal(groupHeader.getAttribute("aria-expanded"), "false");
     rename.click();
     assert.equal(doc.getElementById("workspace-group-dialog").open, true);
     doc.getElementById("workspace-group-cancel").click();
@@ -284,7 +292,7 @@ test("empty workspace offers the current project for its first note", async () =
   } finally { window.close(); }
 });
 
-test("Needs you shows only pending explicit requests and retains project filtering", async () => {
+test("Needs you opens submission review without a redundant sidebar destination", async () => {
   const first = "/projects/alpha", second = "/projects/beta";
   const note = (id, text, status, attention) => ({ id, text, status, attention, createdAt: "2026-11-25T00:00:00Z" });
   const projects = [
@@ -302,16 +310,19 @@ test("Needs you shows only pending explicit requests and retains project filteri
       String(url).endsWith("/scopes") ? { scopes: [first, second] } : projects[0] });
     window.eval(notepadClient);
     for (let i = 0; i < 8; i++) await new Promise(resolve => setImmediate(resolve));
-    assert.equal(doc.getElementById("workspace-title").textContent, "Needs you");
-    assert.equal(doc.getElementById("sidebar-needs-you-count").textContent, "3");
-    assert.equal(doc.querySelectorAll("[data-workspace-record]").length, 3);
-    assert.match(doc.getElementById("workspace-results").textContent, /Approvals/);
-    assert.doesNotMatch(doc.getElementById("workspace-results").textContent, /Ordinary approval documentation|Old question/);
-    doc.querySelector(".project-shortcut[title='" + first + "']").click();
-    assert.equal(doc.querySelectorAll("[data-workspace-record]").length, 1);
-    doc.querySelector("[data-workspace-record]").click();
-    assert.equal(doc.getElementById("workspace-attention").value, "approval");
-    assert.equal(doc.getElementById("workspace-delete-project").hidden, true);
+    assert.equal(doc.getElementById("admission-page").hidden, false);
+    assert.equal(doc.getElementById("workspace-page").hidden, true);
+    assert.equal(doc.getElementById("admission-title").textContent, "Needs you");
+    assert.equal(doc.querySelector('button[data-route="needs-you"]').getAttribute("aria-current"), "page");
+    assert.ok(doc.querySelector('[data-route="needs-you"] #admission-count'));
+    for (const removed of ["workspace", "notepad", "handoffs", "admission"]) {
+      assert.equal(doc.querySelector('[data-route="' + removed + '"]'), null);
+    }
+    doc.querySelector('[data-route="inbox"]').click();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(doc.getElementById("workspace-page").hidden, false);
+    assert.equal(doc.getElementById("workspace-title").textContent, "Issue Inbox");
+    assert.equal(doc.querySelectorAll("[data-workspace-record]").length, 5);
   } finally { window.close(); }
 });
 
@@ -387,14 +398,21 @@ test("priority is visible on the record face and editable or clearable in detail
     assert.equal(badge()?.textContent, "High");
     const row = doc.querySelector("[data-workspace-record]");
     row.dispatchEvent(new window.MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 100, clientY: 100 }));
-    const urgent = [...doc.querySelectorAll('[role="menuitemradio"]')].find(item => item.textContent === "Priority: Urgent");
+    assert.equal(doc.getElementById("workspace-inspector").hidden, true, "Right-click must not open details");
+    assert.equal(row.getAttribute("aria-pressed"), "false");
+    const labels = () => [...doc.querySelectorAll(".record-context-menu [role=menuitem]")].map(item => item.textContent);
+    assert.deepEqual(labels(), ["Edit note", "Priority", "Change group", "Done", "Send to agent", "Copy reference", "Delete note"]);
+    const priority = () => [...doc.querySelectorAll(".record-context-menu [role=menuitem]")].find(item => item.textContent === "Priority");
+    priority().click();
+    const urgent = [...doc.querySelectorAll('[role="menuitemradio"]')].find(item => item.textContent === "Urgent");
     assert.ok(urgent, "Note right-click must expose priority choices");
     urgent.click();
     await flush();
     assert.equal(badge()?.textContent, "Urgent");
     const updatedRow = doc.querySelector("[data-workspace-record]");
     updatedRow.dispatchEvent(new window.KeyboardEvent("keydown", { key: "F10", shiftKey: true, bubbles: true, cancelable: true }));
-    const high = [...doc.querySelectorAll('[role="menuitemradio"]')].find(item => item.textContent === "Priority: High");
+    priority().click();
+    const high = [...doc.querySelectorAll('[role="menuitemradio"]')].find(item => item.textContent === "High");
     assert.ok(high, "Keyboard must open the same menu");
     high.click();
     await flush();

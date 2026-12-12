@@ -195,7 +195,7 @@ try{
  await click('[role=option][data-value=dark]');
  for(let i=0;i<100;i++){if(await ev('document.documentElement.dataset.theme==="dark"'))break;await sleep(50)}
  assert.equal(await ev('document.documentElement.dataset.theme'),'dark');
- await click('[data-route=admission]');
+ await click('button[data-route=needs-you]');
  await click('#admission-page [data-slot=select-trigger]');
  await sleep(150);
  await click('[role=option][data-value=pending]');
@@ -246,7 +246,7 @@ try{
  assert.equal(recovered.state,'awaiting-human');
  assert.equal(recovered.revision,1);
  assert.equal(recovered.history.at(-1).action,'retry-review');
- await click('[data-route=admission]');
+ await click('button[data-route=needs-you]');
  await ev('window.hrAdmission.refresh()');
  for(let i=0;i<100;i++){if(await ev('document.querySelector('+JSON.stringify(failedCard+' .admission-verdict')+')?.textContent.includes("60% confidence")'))break;await sleep(30)}
  assert.match(await ev('document.querySelector('+JSON.stringify(failedCard+' .admission-verdict')+').textContent'),/60% confidence/);

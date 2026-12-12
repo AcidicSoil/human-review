@@ -110,15 +110,17 @@ test("workspace navigation displays task and report records in the shared inbox"
   const dom = await open();
   try {
     const { document } = dom.window;
-    const tasks = document.querySelector('[data-route="notepad"]');
+    const tasks = document.querySelector('button[data-route="inbox"]');
     tasks.click();
     await flush();
     assert.equal(tasks.getAttribute("aria-current"), "page");
     assert.equal(document.getElementById("workspace-page").hidden, false);
-    assert.equal(document.querySelectorAll("[data-workspace-record]").length, 2);
+    assert.equal(document.querySelectorAll("[data-workspace-record]").length, 3);
     assert.match(document.getElementById("workspace-results").textContent, /Onboarding copy/);
     assert.match(document.getElementById("workspace-results").textContent, /Resolved export/);
-    document.querySelector('[data-route="inbox"]').click();
+    const issueView = document.getElementById("workspace-report-view");
+    issueView.value = "inbox";
+    issueView.dispatchEvent(new dom.window.Event("change"));
     await flush();
     assert.equal(document.querySelectorAll("[data-workspace-record]").length, 1);
     document.querySelector("[data-workspace-record]").click();
@@ -149,7 +151,7 @@ test("settings navigation and display preferences persist without changing notes
     document.querySelector('[data-settings-view="workflow"]').click();
     assert.equal(document.getElementById("settings-workflow").hidden, false);
     assert.equal(document.getElementById("settings-notepad").hidden, true);
-    document.querySelector('[data-route="notepad"]').click();
+    document.querySelector('button[data-route="inbox"]').click();
     await flush();
     assert.equal(document.getElementById("workspace-page").hidden, false);
     assert.equal(document.querySelector(".hud").classList.contains("hide-date-rail"), true);
@@ -211,14 +213,14 @@ test("every record route uses the shared inbox and sidebar collapse preserves na
   const dom = await open();
   try {
     const { document } = dom.window;
-    for (const [route, title, count] of [
-      ["notepad", "Notepad", 2], ["inbox", "Issue Inbox", 1],
-      ["handoffs", "Handoffs", 0], ["workspace", "Activity", 3],
-    ]) {
-      document.querySelector('[data-route="' + route + '"]').click();
-      await flush();
-      assert.equal(document.getElementById("workspace-page").hidden, false, route);
-      assert.equal(document.getElementById("workspace-title").textContent, title);
+    document.querySelector('button[data-route="inbox"]').click();
+    await flush();
+    for (const [view, count] of [["all",3], ["notes",2], ["inbox",1], ["reports",1]]) {
+      const filter = document.getElementById("workspace-report-view");
+      filter.value = view;
+      filter.dispatchEvent(new dom.window.Event("change"));
+      assert.equal(document.getElementById("workspace-page").hidden, false, view);
+      assert.equal(document.getElementById("workspace-title").textContent, "Issue Inbox");
       assert.equal(document.querySelectorAll("[data-workspace-record]").length, count);
       assert.equal(document.getElementById("workspace-inspector").hidden, true);
     }
@@ -244,7 +246,7 @@ test("Projects disclosure and sidebar collapse are independent", async () => {
   const dom = await open();
   try {
     const { document } = dom.window;
-    document.querySelector('button[data-route="notepad"]').click();
+    document.querySelector('button[data-route="inbox"]').click();
     await flush();
     const projects = document.getElementById("notebook-project-list");
     const toggle = document.getElementById("projects-toggle");
@@ -274,7 +276,7 @@ test("Projects disclosure and sidebar collapse are independent", async () => {
     toggle.click();
     assert.equal(projects.hidden, false);
     assert.equal(toggle.getAttribute("aria-expanded"), "true");
-    document.querySelector('button[data-route="notepad"]').click();
+    document.querySelector('button[data-route="inbox"]').click();
     await flush();
     assert.equal(projects.hidden, false);
     assert.equal(document.getElementById("workspace-scope-filter").hidden, false);
@@ -288,7 +290,7 @@ test("redundant sidebar destinations are consolidated without losing promoted re
     const { document, Event } = dom.window;
     assert.equal(document.querySelector('[data-route="tasks"]'), null);
     assert.equal(document.querySelector('.workspace-nav [data-route="reports"]'), null);
-    const inbox = document.querySelector('[data-route="inbox"]');
+    const inbox = document.querySelector('button[data-route="inbox"]');
     assert.equal(inbox.getAttribute("aria-current"), "page");
     assert.equal(document.getElementById("workspace-title").textContent, "Issue Inbox");
     const filter = document.getElementById("workspace-report-view");
@@ -303,9 +305,10 @@ test("redundant sidebar destinations are consolidated without losing promoted re
     await flush();
     assert.equal(document.querySelectorAll("[data-workspace-record]").length, 2);
     assert.match(document.getElementById("workspace-results").textContent, /Promoted issue/);
-    document.querySelector('[data-route="notepad"]').click();
+    filter.value = "notes";
+    filter.dispatchEvent(new Event("change"));
     await flush();
-    assert.equal(filter.closest("label").hidden, true);
+    assert.equal(filter.closest("label").hidden, false);
     assert.equal(document.querySelectorAll("[data-workspace-record]").length, 3);
     const grouping = document.getElementById("workspace-note-grouping");
     grouping.value = "status";
@@ -315,8 +318,8 @@ test("redundant sidebar destinations are consolidated without losing promoted re
   const legacy = await open({ route: "tasks" });
   try {
     const { document } = legacy.window;
-    assert.equal(document.querySelector('[data-route="notepad"]').getAttribute("aria-current"), "page");
-    assert.equal(document.getElementById("workspace-title").textContent, "Notepad");
+    assert.equal(document.querySelector('button[data-route="inbox"]').getAttribute("aria-current"), "page");
+    assert.equal(document.getElementById("workspace-title").textContent, "Issue Inbox");
     assert.equal(document.getElementById("workspace-note-grouping").value, "status");
     assert.equal(document.querySelectorAll("[data-workspace-record]").length, 2);
   } finally { legacy.window.close(); }
@@ -341,9 +344,9 @@ test("notepad searches full and partial record IDs alongside existing text and p
       ["  NOTE-A  ", ["note-a"]],
       ["note-", ["note-a", "note-b"]],
       ["REPORT-A", ["report-a"]],
-      ["delivery-xyz", ["delivery-xyz"]],
+      ["delivery-xyz", []],
       ["Onboarding", ["note-a"]],
-      [project, ["delivery-xyz", "note-a", "note-b", "report-a"]],
+      [project, ["note-a", "note-b", "report-a"]],
       ["not-found", []],
     ]) {
       query.value = value;
@@ -358,7 +361,7 @@ test("notepad searches full and partial record IDs alongside existing text and p
     assert.equal(band().getAttribute("aria-expanded"), "false");
     const copied = [];
     Object.defineProperty(dom.window.navigator, "clipboard", { value: { writeText: async value => copied.push(value) } });
-    for (const id of ["note-a", "report-a", "delivery-xyz"]) {
+    for (const id of ["note-a", "report-a"]) {
       const row = [...document.querySelectorAll("[data-workspace-record]")]
         .find(element => JSON.parse(element.dataset.workspaceRecord)[2] === id);
       assert.equal(row.querySelector(".record-face-id")?.title, id);
@@ -369,7 +372,7 @@ test("notepad searches full and partial record IDs alongside existing text and p
       document.querySelector("#workspace-inspector .note-copy-content").click();
       await flush();
     }
-    assert.deepEqual(copied, [notes[0].text, reports[0].text + "\n\nExpected: Fast export\nActual: Sluggish\nSteps: Use export", "Handoff payload"]);
+    assert.deepEqual(copied, [notes[0].text, reports[0].text + "\n\nExpected: Fast export\nActual: Sluggish\nSteps: Use export"]);
     const localQuery = document.getElementById("notes-query");
     document.querySelector('[data-filter="all"]').click();
     localQuery.value = "  NOTE-B  ";
@@ -462,7 +465,7 @@ test("visible record sort updates the saved-view sort and preserves grouping and
     assert.equal(sort.value, "oldest");
     assert.deepEqual(ids(), before);
     document.getElementById("workspace-reset").click();
-    assert.equal(sort.value, "oldest");
+    assert.equal(sort.value, "newest");
   } finally { dom.window.close(); }
 });
 

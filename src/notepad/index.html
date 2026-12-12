@@ -21,13 +21,9 @@
       <label class="sr-only" for="project-notebooks">Project notebook</label>
       <select id="project-notebooks" class="project-picker" title="Switch project notebook"></select>
       <nav class="workspace-nav" aria-label="Workspace navigation">
-        <button class="workspace-link" data-route="workspace" type="button" aria-label="Activity" title="Activity"><span aria-hidden="true">◉</span><span class="nav-label">Activity</span></button>
         <button class="workspace-link" data-route="conversations" type="button" aria-label="Agent Inbox" title="Agent Inbox"><span aria-hidden="true">✉</span><span class="nav-label">Agent Inbox</span><span id="conversation-count" class="nav-count" hidden>0</span></button>
-        <button class="workspace-link" data-route="notepad" type="button" aria-current="page" aria-label="Notepad" title="Notepad"><span aria-hidden="true">▤</span><span class="nav-label">Notepad</span></button>
-        <button class="workspace-link" data-route="needs-you" type="button" aria-label="Needs you" title="Needs you"><span aria-hidden="true">!</span><span class="nav-label">Needs you</span><span id="sidebar-needs-you-count" class="nav-count" aria-label="Items needing your attention">0</span></button>
+        <button class="workspace-link" data-route="needs-you" type="button" aria-label="Needs you" title="Needs you"><span aria-hidden="true">!</span><span class="nav-label">Needs you</span><span id="admission-count" class="nav-count" aria-label="Submissions awaiting review" hidden>0</span></button>
         <button class="workspace-link" data-route="inbox" type="button" aria-label="Issue Inbox" title="Issue Inbox"><span aria-hidden="true">▢</span><span class="nav-label">Issue Inbox</span><span id="sidebar-inbox-count" class="nav-count">0</span></button>
-        <button class="workspace-link" data-route="handoffs" type="button" aria-label="Handoffs" title="Handoffs"><span aria-hidden="true">⇄</span><span class="nav-label">Handoffs</span></button>
-        <button class="workspace-link" data-route="admission" type="button" aria-label="Submission review" title="Submission review"><span aria-hidden="true">◇</span><span class="nav-label">Submission review</span><span id="admission-count" class="nav-count" hidden>0</span></button>
         <button class="workspace-link" data-route="reviews" type="button" aria-label="Reviews" title="Reviews"><span aria-hidden="true">▧</span><span class="nav-label">Reviews</span></button>
         <button class="workspace-link" data-route="artifacts" type="button" aria-label="Artifacts" title="Artifacts"><span aria-hidden="true">♧</span><span class="nav-label">Artifacts</span></button>
 
@@ -65,13 +61,13 @@
         <section id="workspace-record-list" class="workspace-aggregate-list" aria-label="Records">
           <header class="workspace-aggregate-heading">
             <button id="workspace-sidebar-toggle" data-sidebar-toggle aria-controls="workspace-sidebar" class="detail-close" type="button" aria-label="Toggle sidebar" aria-expanded="false">▥</button>
-            <h1 id="workspace-title">Notepad</h1><span id="workspace-scope-path"></span>
+            <h1 id="workspace-title">Issue Inbox</h1><span id="workspace-scope-path"></span>
             <button id="workspace-capture" class="primary" type="button">＋ New note</button>
           </header>
         <div class="workspace-aggregate-filters">
           <label><input id="workspace-query" type="search" aria-label="Search records" placeholder="Search notes or IDs…"></label>
           <label><select aria-label="Status" id="workspace-status"><option value="all">All statuses</option><option value="pending">Pending</option><option value="done">Completed</option><option value="sent">Sent</option></select></label>
-          <label hidden><select id="workspace-report-view" aria-label="Issue view"><option value="inbox">Incoming issues</option><option value="reports">All reports</option></select></label>
+          <label hidden><select id="workspace-report-view" aria-label="Issue view"><option value="all">All issues</option><option value="notes">Notes</option><option value="inbox">Incoming issues</option><option value="reports">All reports</option></select></label>
           <label><select id="workspace-visible-sort" aria-label="Sort records"><option value="oldest">Oldest first</option><option value="newest">Newest first</option><option value="title">Title</option></select></label>
           <button id="workspace-reset" type="button" class="status">Reset</button>
         </div>
@@ -208,8 +204,8 @@
 
       </div>
       <section id="admission-page" class="workspace-page" hidden aria-labelledby="admission-title">
-        <header class="workspace-aggregate-heading"><button data-sidebar-toggle type="button" class="detail-close" aria-label="Toggle sidebar">▥</button><h1 id="admission-title">Submission review</h1></header>
-        <p class="hint">Only approved submissions enter the notepad or Issue Inbox.</p>
+        <header class="workspace-aggregate-heading"><button data-sidebar-toggle type="button" class="detail-close" aria-label="Toggle sidebar">▥</button><h1 id="admission-title">Needs you</h1></header>
+        <p class="hint">Only approved submissions enter the Issue Inbox.</p>
         <div class="workspace-aggregate-filters"><label><input id="admission-search" type="search" aria-label="Search submissions" placeholder="Search submissions or IDs…"></label>
         <label>Show <select id="admission-filter"><option value="pending">Pending review</option><option value="history">History</option><option value="all">All submissions</option><option value="deleted">Deleted history</option></select></label>
         <label>Sort <select id="admission-sort"><option value="newest">Newest first</option><option value="oldest">Oldest first</option></select></label>
@@ -316,7 +312,7 @@
             <section id="settings-views" class="settings-panel" aria-labelledby="workspace-views-heading" hidden>
               <h2 id="workspace-views-heading">Workspace views</h2>
               <p>Manage saved views and record presentation outside the main toolbar.</p>
-              <div class="workspace-ledger-actions"><label>Type <select id="workspace-kind"><option value="all">All records</option><option value="notes">Notes</option><option value="reports">Reports (including promoted)</option><option value="handoffs">Handoffs</option></select></label>
+              <div class="workspace-ledger-actions"><label>Type <select id="workspace-kind"><option value="all">All issues</option><option value="notes">Notes</option><option value="reports">Reports (including promoted)</option></select></label>
           <label>Group <select id="workspace-group"><option value="group">Group</option><option value="project" selected>Project</option><option value="type">Type</option><option value="none">None</option><option value="status">Status</option></select></label>
           <label>Sort <select id="workspace-sort"><option value="oldest">Oldest first</option><option value="newest">Newest first</option><option value="title">Title</option></select></label></div>
               <form id="workspace-save-view" class="workspace-ledger-actions">

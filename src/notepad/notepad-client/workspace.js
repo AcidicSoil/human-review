@@ -1,6 +1,6 @@
 import { createInspector } from "./inspector-client.js";
 import { createSelectionLedger } from "./selection-ledger.js";
-import { notebookName, renderScopeOptions, recordIdentifier, aggregateElement, compareRecordTimes, createCopyButton, aggregateRecordLabel, aggregateDisplayStatus, aggregateKey, aggregateNotePath, createPriorityBadge, bindRecordContextMenu } from "./record-ui.js";
+import { notebookName, renderScopeOptions, recordIdentifier, aggregateElement, compareRecordTimes, createCopyButton, aggregateRecordLabel, aggregateDisplayStatus, aggregateKey, aggregateNotePath, createPriorityBadge, bindRecordContextMenu, priorityMenuActions } from "./record-ui.js";
 import { createNotebook } from "./notebook-client.js";
 import { createScopePicker } from "./scope-picker.js";
 import { createReviews } from "./reviews-client.js";
@@ -44,13 +44,15 @@ const preferences = {
   showDate: true, showTags: true, startCollapsed: true, showSource: true, showStatus: true, theme: "light",
   ...readPreferences(),
 };
+const routeAliases = { workspace: "inbox", notepad: "inbox", tasks: "inbox", reports: "inbox", handoffs: "inbox", admission: "needs-you", "owner-inbox": "notes" };
+const canonicalRoute = value => routeAliases[value] || value;
 const initialRoute = new URL(location.href).searchParams.get("route") || "notes";
-let route = initialRoute === "owner-inbox" ? "notes" : initialRoute;
+let route = canonicalRoute(initialRoute);
+const inboxKinds = { all: "all", notes: "notes", inbox: "reports", reports: "reports" };
+const defaultInboxView = value => value === "notepad" || value === "tasks" ? "notes" : value === "reports" ? "reports" : "all";
+let inboxView = defaultInboxView(initialRoute);
 let settingsSection = "appearance";
-const routeKinds = { workspace: "all", notepad: "notes", "needs-you": "all", tasks: "notes", inbox: "reports", reports: "reports", handoffs: "handoffs" };
-const routeTitles = { workspace: "Activity", notepad: "Notepad", "needs-you": "Needs you", tasks: "Notepad", inbox: "Issue Inbox", reports: "Issue Inbox", handoffs: "Handoffs" };
-let activityKind = "all";
-function noteGroupRoute(value) { return ["workspace", "notepad", "tasks"].includes(value); }
+function noteGroupRoute(value) { return value === "inbox"; }
 function activeSavedGroup() { return noteGroupRoute(route) && workspaceGroupMembers !== null; }
 function groupProjects() {
   return activeSavedGroup() ? workspaceProjects.filter(project => workspaceGroupMembers.has(project.scope)) : workspaceProjects;
@@ -93,13 +95,13 @@ function syncSavedGroups() {
   if (previous !== savedGroupFilter.value) { workspaceSelectedScopes = null; clearGroupSelection(); }
   updateGroupMembers();
 }
-function isAggregateRoute(value) { return Object.hasOwn(routeKinds, value); }
+function isAggregateRoute(value) { return canonicalRoute(value) === "inbox"; }
 function routeDefaults(value) {
-  return { kind: routeKinds[value] || "all", query: "", status: "all",
-    group: value === "notepad" ? "group" : value === "workspace" ? "project" : "status", sort: value === "workspace" ? "oldest" : "newest" };
+  return { kind: inboxKinds[defaultInboxView(value)], query: "", status: "all",
+    group: value === "workspace" ? "project" : value === "tasks" || value === "reports" ? "status" : "group", sort: value === "workspace" ? "oldest" : "newest" };
 }
 workspaceInspectorOpen = !preferences.startCollapsed;
-if (isAggregateRoute(initialRoute) && initialRoute !== "workspace") {
+if (isAggregateRoute(initialRoute)) {
   for (const [key, value] of Object.entries(routeDefaults(initialRoute))) document.getElementById("workspace-" + key).value = value;
 }
 
@@ -258,32 +260,30 @@ async function request(method, path, body) {
 }
 
 function renderWorkspace() {
-  const activeRoute = route === "notes" ? (notebook.view === "inbox" ? "inbox" : "notepad") : route === "tasks" ? "notepad" : route === "reports" ? "inbox" : route;
+  const activeRoute = route === "notes" ? "inbox" : route;
   for (const link of workspaceLinks) {
     if (link.dataset.route === activeRoute) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
   }
   const aggregate = isAggregateRoute(route);
   workspace.dataset.route = route;
-  document.getElementById("workspace-title").textContent = routeTitles[route] || "Activity";
+  document.getElementById("workspace-title").textContent = "Issue Inbox";
   const reportView = document.getElementById("workspace-report-view");
-  (reportView.closest("[data-hr-control]") || reportView.closest("label")).hidden = !["inbox", "reports"].includes(route);
-  reportView.value = route === "reports" ? "reports" : "inbox";
-  document.getElementById("workspace-capture").hidden = !["workspace", "notepad", "tasks"].includes(route);
-  for (const id of ["workspace-note-group-tools", "workspace-assign-group"]) document.getElementById(id).hidden = !["workspace","notepad","tasks"].includes(route);
-  document.getElementById("workspace-query").placeholder = "Search " + ({"needs-you":"requests", inbox:"issue reports", reports:"reports", handoffs:"handoffs", tasks:"notes", workspace:"records"}[route] || "notes") + " or IDs…";
+  (reportView.closest("[data-hr-control]") || reportView.closest("label")).hidden = !aggregate;
+  reportView.value = inboxView;
+  document.getElementById("workspace-capture").hidden = !aggregate;
+  for (const id of ["workspace-note-group-tools", "workspace-assign-group"]) document.getElementById(id).hidden = !aggregate;
+  document.getElementById("workspace-query").placeholder = "Search issues or IDs…";
   for (const key of ["workspace", "notes", "reviews", "admission", "conversations", "artifacts", "settings"]) {
-    document.getElementById(key + "-page").hidden = key !== (aggregate ? "workspace" : route);
+    document.getElementById(key + "-page").hidden = key !== (aggregate ? "workspace" : route === "needs-you" ? "admission" : route);
   }
   projectPicker.hidden = aggregate || ["reviews","artifacts","conversations"].includes(route);
   if (!aggregate) scopePicker.close(false);
   document.getElementById("workspace-scope-filter").hidden = !aggregate;
   if (aggregate && !workspaceLoaded && !workspaceLoading) {
-    if (route === "handoffs") document.getElementById("workspace-kind").value = "handoffs";
     void refreshAggregate();
   }
-  renderAttentionCount();
-  document.getElementById("sidebar-inbox-count").textContent = String(workspaceLoaded ? workspaceProjects.reduce((n,p)=>n+p.reports.filter(r=>r.status==="pending").length,0) : notebook.reports.length);
+  document.getElementById("sidebar-inbox-count").textContent = String(workspaceLoaded ? workspaceProjects.reduce((n,p)=>n+[...p.notes,...p.reports].filter(r=>r.status==="pending").length,0) : notebook.reports.length);
   document.documentElement.dataset.theme = preferences.theme === "dark" ? "dark" : "light";
   document.getElementById("notepad-theme").value = document.documentElement.dataset.theme;
   renderProjectRoster();
@@ -313,12 +313,11 @@ function applyAggregateRouteKind(target) {
     const valid = [...workspaceSelectedScopes].filter(owner => known.has(owner));
     workspaceSelectedScopes = valid.length ? new Set(valid) : null;
   }
-  if (target === route) return;
+  if (target === route && target !== "inbox") return;
   resetSavedGroup();
-  if (route === "workspace") activityKind = document.getElementById("workspace-kind").value;
   if (!isAggregateRoute(target)) return;
+  inboxView = defaultInboxView(target);
   const defaults = routeDefaults(target);
-  if (target === "workspace") defaults.kind = activityKind;
   for (const [key, value] of Object.entries(defaults)) document.getElementById("workspace-" + key).value = value;
   workspaceInspectorOpen = !preferences.startCollapsed;
   workspaceInspected = null;
@@ -327,10 +326,10 @@ function applyAggregateRouteKind(target) {
 function navigateWorkspace(target) {
   scopePicker.close(false);
   applyAggregateRouteKind(target);
-  route = target === "owner-inbox" ? "notes" : target;
+  route = canonicalRoute(target);
   if (route === "notes") notebook.view = target === "owner-inbox" ? "inbox" : "notes";
   const url = new URL(location.href);
-  url.searchParams.set("route", target);
+  url.searchParams.set("route", route);
   history.pushState(null, "", url);
   notebook.render();
   if (isAggregateRoute(target) && workspaceLoaded) {
@@ -338,7 +337,7 @@ function navigateWorkspace(target) {
     void refreshAggregate();
   }
   if (target === "reviews") void reviews.refresh();
-  if (target === "admission") window.hrAdmission?.refresh();
+  if (route === "needs-you") window.hrAdmission?.refresh();
   if (target === "conversations") window.hrConversations?.refresh();
   if (target === "artifacts") window.hrArtifacts?.setScopes(workspaceSelectedScopes ? [...workspaceSelectedScopes] : null);
 }
@@ -414,12 +413,12 @@ window.addEventListener("popstate", () => {
   scopePicker.close(false);
   const target = new URL(location.href).searchParams.get("route") || "notes";
   applyAggregateRouteKind(target);
-  route = target === "owner-inbox" ? "notes" : target;
+  route = canonicalRoute(target);
   notebook.view = target === "owner-inbox" ? "inbox" : "notes";
   notebook.render();
   if ((isAggregateRoute(target)) && workspaceLoaded) void refreshAggregate();
   if (target === "reviews") void reviews.refresh();
-  if (target === "admission") window.hrAdmission?.refresh();
+  if (route === "needs-you") window.hrAdmission?.refresh();
   if (target === "conversations") window.hrConversations?.refresh();
   if (target === "artifacts") window.hrArtifacts?.setScopes(workspaceSelectedScopes ? [...workspaceSelectedScopes] : null);
 });
@@ -430,27 +429,17 @@ function aggregateScopeLabel(owner) {
     ? name + " — " + owner : name;
 }
 
-const attentionLabels = { approval: "Approvals", question: "Questions", decision: "Decisions" };
-function needsAttention(note) {
-  return note.status === "pending" && Object.hasOwn(attentionLabels, note.attention);
-}
-function renderAttentionCount() {
-  const count = workspaceProjects.reduce((total, project) => total + [...project.notes, ...project.reports].filter(needsAttention).length, 0);
-  document.getElementById("sidebar-needs-you-count").textContent = workspaceLoaded ? String(count) : "–";
-}
-
 function aggregateRecords(project) {
   const query = document.getElementById("workspace-query").value.trim().toLowerCase();
   const kind = document.getElementById("workspace-kind").value;
   const status = document.getElementById("workspace-status").value;
-  return ["notes", "reports", "handoffs"].flatMap(type => project[type].map(item => ({
+  return ["notes", "reports"].flatMap(type => project[type].map(item => ({
     owner: project.scope, kind: type, item,
     delivery: type === "notes" ? [...project.handoffs].reverse().find(h => h.notes.some(n => n.id === item.id))?.status : undefined,
   }))).filter(record => {
     const state = aggregateDisplayStatus(record);
     return (!activeSavedGroup() || (record.kind === "notes" && matchesSavedGroup(record.owner, record.item)))
-      && (route !== "needs-you" || (record.kind !== "handoffs" && needsAttention(record.item)))
-      && (route !== "inbox" || record.kind === "reports")
+      && (inboxView !== "inbox" || record.kind === "reports")
       && (kind === "all" || kind === record.kind || (kind === "reports" && !!record.item.bugReport))
       && (status === "all" || status === state)
       && (!query || [record.item.id, record.owner, aggregateRecordLabel(record), record.item.text || "", project.groups?.find(group => group.id === record.item.groupId)?.name || ""].join(" ").toLowerCase().includes(query));
@@ -481,17 +470,41 @@ function groupedNoteSections(records) {
   return result;
 }
 
-function configureRecordBand(section, band, key, searching) {
+function configureRecordBand(section, band, key, searching, defaultOpen = searching) {
   const setExpanded = expanded => {
     section.classList.toggle("group-collapsed", !expanded);
     band.setAttribute("aria-expanded", String(expanded));
   };
-  setExpanded(recordGroupExpansion.get(key) ?? searching);
+  setExpanded(recordGroupExpansion.get(key) ?? defaultOpen);
   band.onclick = () => {
     const expanded = section.classList.contains("group-collapsed");
     recordGroupExpansion.set(key, expanded);
     setExpanded(expanded);
   };
+}
+
+function recordMenuActions(record) {
+  const { item, owner, kind } = record;
+  const feedback = document.getElementById("workspace-read-status");
+  const copy = createCopyButton("reference", "Human Review note: " + item.id + "\nProject: " + owner, feedback);
+  if (kind === "handoffs") return [{ label: "Copy content", run: () => createCopyButton("content", item.notes.map(note => note.text).join("\n\n"), feedback).click() }];
+  const patch = async changes => {
+    try {
+      await request("PATCH", aggregateNotePath(record), { ...changes, expectedUpdatedAt: item.updatedAt });
+      await refreshAggregate();
+      feedback.textContent = "Record updated";
+    } catch (error) { feedback.textContent = error.message; }
+  };
+  const done = item.status === "done";
+  return [
+    ...(kind === "notes" ? [{ label: "Edit note", run: () => openWorkspaceNote(record) }] : []),
+    { label: "Priority", children: priorityMenuActions(item, priority => patch({ priority })) },
+    ...(kind === "notes" ? [{ label: "Change group", run: () => openGroupDialog("assign", owner, null, [record]) }] : []),
+    { label: done ? "Reopen" : item.bugReport ? "Mark fix available" : "Done", run: () => patch({ status: done ? "pending" : "done" }) },
+    ...(kind === "notes" ? [{ label: "Send to agent", disabled: !canSendSingleRecord(record), run: () => openAggregateBatch("send", record) }] : []),
+    { label: "Copy reference", run: () => copy.click() },
+    { label: kind === "reports" ? "Delete report" : "Delete note", run: () => openWorkspaceDelete(record) },
+  ];
 }
 
 function renderAggregateRecords() {
@@ -500,7 +513,10 @@ function renderAggregateRecords() {
   const all = groupProjects()
     .filter(project => workspaceSelectedScopes === null || workspaceSelectedScopes.has(project.scope))
     .flatMap(aggregateRecords);
-  const grouping = route === "needs-you" ? "attention" : document.getElementById("workspace-group").value;
+  const kind = document.getElementById("workspace-kind").value;
+  if (inboxKinds[inboxView] !== kind) inboxView = kind === "notes" ? "notes" : kind === "reports" ? "reports" : "all";
+  document.getElementById("workspace-report-view").value = inboxView;
+  const grouping = document.getElementById("workspace-group").value;
   const sort = document.getElementById("workspace-sort").value;
   document.getElementById("workspace-visible-sort").value = sort;
   all.sort((a, b) => sort === "title"
@@ -508,14 +524,13 @@ function renderAggregateRecords() {
     : compareRecordTimes(a.item.createdAt, b.item.createdAt, sort));
   const byGroup = new Map();
   for (const record of all) {
-    const group = grouping === "attention" ? record.item.attention : grouping === "project" ? record.owner : grouping === "type" ? record.kind : grouping === "status" ? aggregateDisplayStatus(record) : "All records";
+    const group = grouping === "project" ? record.owner : grouping === "type" ? record.kind : grouping === "status" ? aggregateDisplayStatus(record) : "All records";
     if (!byGroup.has(group)) byGroup.set(group, []);
     byGroup.get(group).push(record);
   }
   const groups = grouping === "group" ? groupedNoteSections(all) : [...byGroup].map(([owner, records]) => ({ owner, records }));
   document.getElementById("workspace-note-grouping").value = document.getElementById("workspace-group").value;
   window.hrSettingsControls?.sync();
-  if (grouping === "attention") groups.sort((a,b) => Object.keys(attentionLabels).indexOf(a.owner) - Object.keys(attentionLabels).indexOf(b.owner));
   if (grouping === "project") groups.sort((a, b) => a.owner.localeCompare(b.owner));
   if (grouping === "status") groups.sort((a,b) => ["pending","sent","done"].indexOf(a.owner)-["pending","sent","done"].indexOf(b.owner));
   const records = groups.flatMap(group => group.records);
@@ -524,39 +539,65 @@ function renderAggregateRecords() {
   const displayedInspection = inspected && workspaceInspectorOpen ? aggregateKey(inspected) : null;
   workspaceInspected ??= inspected ? aggregateKey(inspected) : null;
   const active = document.activeElement;
-  const sections = new Map([...result.querySelectorAll(":scope > section")].map(section => [section.dataset.group, section]));
+  const sections = new Map([...result.querySelectorAll("section[data-group]")].map(section => [section.dataset.group, section]));
   const nextRows = new Map();
-  for (const group of groups) {
-    const section = sections.get(group.owner) || aggregateElement("section");
-    section.dataset.group = group.owner;
+  const projects = new Map();
+  const place = (parent, section) => {
+    if (parent.moveBefore && section.isConnected) parent.moveBefore(section, null);
+    else parent.append(section);
+  };
+  const sectionFor = (key, label, count, defaultOpen = searching) => {
+    const section = sections.get(key) || aggregateElement("section");
+    sections.delete(key);
+    section.dataset.group = key;
     if (!section.firstChild) {
       const band = aggregateElement("button", undefined, "record-band");
       band.type = "button";
       section.append(band);
     }
-    configureRecordBand(section, section.firstChild, JSON.stringify([route, grouping, group.owner, searching]), searching);
-    const label = grouping === "group"
-      ? [workspaceWholeOwner() ? "" : aggregateScopeLabel(group.project), group.label].filter(Boolean).join(" · ")
-      : grouping === "attention" ? attentionLabels[group.owner] : grouping === "project" ? aggregateScopeLabel(group.owner) : grouping === "status" ? ({pending:"Pending",sent:"Sent to agent",done:"Completed"}[group.owner]) : group.owner;
-    section.firstChild.textContent = [label, String(group.records.length)].filter(Boolean).join("  ·  ");
-    const actionBar = section.querySelector(":scope > .note-group-actions");
-    const actionSignature = group.group ? JSON.stringify([group.group, group.records.length === 0]) : "";
-    if (actionBar && actionBar.dataset.signature !== actionSignature) actionBar.remove();
-    if (group.group && (!actionBar || !actionBar.isConnected)) {
-      const actions = aggregateElement("div", undefined, "note-group-actions");
-      actions.dataset.signature = actionSignature;
-      for (const [action, label] of [["rename","Rename"],["remove","Remove group"]]) {
-        const control = aggregateElement("button", label, "status");
-        control.type = "button";
-        control.addEventListener("click", () => openGroupDialog(action, group.project, group.group));
-        actions.append(control);
-      }
-      if (!group.records.length) actions.prepend(aggregateElement("span", "No notes in this group."));
-      section.append(actions);
+    const band = section.firstChild;
+    configureRecordBand(section, band, JSON.stringify([route, grouping, key, searching]), searching, defaultOpen);
+    band.textContent = [label, String(count)].filter(Boolean).join(" · ");
+    return section;
+  };
+  if (grouping === "group") {
+    for (const group of groups) {
+      if (projects.has(group.project)) continue;
+      const key = JSON.stringify(["project", group.project]);
+      const count = groups.filter(item => item.project === group.project).reduce((total, item) => total + item.records.length, 0);
+      const section = sectionFor(key, aggregateScopeLabel(group.project), count, true);
+      section.className = "workspace-project-group" + (section.classList.contains("group-collapsed") ? " group-collapsed" : "");
+
+      projects.set(group.project, section);
+      place(result, section);
     }
-    bindRecordContextMenu(section.firstChild, () => [
-      section.firstChild, ...section.querySelectorAll(":scope > .note-group-actions button"),
-    ]);
+  }
+  for (const group of groups) {
+    const nested = grouping === "group" && Boolean(group.group);
+    const label = grouping === "group" ? group.label
+      : grouping === "project" ? aggregateScopeLabel(group.owner) : grouping === "status" ? ({pending:"Pending",sent:"Sent to agent",done:"Completed"}[group.owner]) : group.owner;
+    const parent = projects.get(group.project);
+    const section = parent && !nested ? parent : sectionFor(group.owner, label, group.records.length);
+    if (nested) section.classList.add("note-group-section");
+    if (nested) {
+      let actions = section.querySelector(":scope > .note-group-actions");
+      if (actions?.dataset.signature !== JSON.stringify(group.group)) {
+        actions?.remove();
+        actions = aggregateElement("div", undefined, "note-group-actions");
+        actions.dataset.signature = JSON.stringify(group.group);
+        for (const [action, title] of [["rename","Rename"],["remove","Remove group"]]) {
+          const control = aggregateElement("button", title, "status");
+          control.type = "button";
+          control.addEventListener("click", () => openGroupDialog(action, group.project, group.group));
+          actions.append(control);
+        }
+        section.append(actions);
+      }
+      bindRecordContextMenu(section.firstChild, () => [
+        { label: "Rename", run: () => openGroupDialog("rename", group.project, group.group) },
+        { label: "Remove group", run: () => openGroupDialog("remove", group.project, group.group) },
+      ]);
+    }
     for (const record of group.records) {
       const key = aggregateKey(record);
       const previous = workspaceRows.get(key);
@@ -594,11 +635,7 @@ function renderAggregateRecords() {
         }
         inspector.render(record, workspaceInspectorOpen);
       });
-      bindRecordContextMenu(button, () => {
-        button.click();
-        const pane = document.getElementById("workspace-inspector");
-        return [...pane.querySelectorAll(".inspector-header button:not(.detail-close), .inspector-extra-actions button, .record-control-fields select, .inspector-footer button")];
-      });
+      bindRecordContextMenu(button, () => recordMenuActions(record));
       const row = aggregateElement("div", undefined, "workspace-aggregate-row");
       if (record.kind === "notes") {
         const checkbox = aggregateElement("input");
@@ -619,9 +656,7 @@ function renderAggregateRecords() {
       nextRows.set(key, { row, signature: JSON.stringify(record) });
       section.append(row);
     }
-    if (result.moveBefore && section.isConnected) result.moveBefore(section, null);
-    else result.append(section);
-    sections.delete(group.owner);
+    if (section !== parent) place(parent || result, section);
   }
   for (const section of sections.values()) section.remove();
   for (const [key, previous] of workspaceRows) if (nextRows.get(key) !== previous) previous.row.remove();
@@ -629,7 +664,7 @@ function renderAggregateRecords() {
   for (const [key, row] of nextRows) workspaceRows.set(key, row);
   result.querySelector(":scope > p")?.remove();
   if (active?.isConnected && result.contains(active) && document.activeElement !== active) active.focus({ preventScroll: true });
-  if (!records.length && !groups.length) result.append(aggregateElement("p", route === "needs-you" ? "No requests need your attention in this view." : "No matching records."));
+  if (!records.length && !groups.length) result.append(aggregateElement("p", "No matching records."));
   document.getElementById("workspace-record-count").textContent = String(records.length);
   inspector.render(inspected, workspaceInspectorOpen);
   renderAggregateSelection();
@@ -676,8 +711,7 @@ async function refreshAggregate() {
     }
     workspaceLoaded = true;
     workspaceReadFailed = false;
-    renderAttentionCount();
-    scopePicker.render();
+      scopePicker.render();
     renderProjectRoster();
     renderAggregateRecords();
     status.textContent = "Workspace loaded";
@@ -703,11 +737,8 @@ savedGroupFilter.addEventListener("change", () => {
   renderAggregateRecords();
 });
 document.getElementById("workspace-report-view").addEventListener("change", event => {
-  const query = document.getElementById("workspace-query").value;
-  const status = document.getElementById("workspace-status").value;
-  navigateWorkspace(event.target.value);
-  document.getElementById("workspace-query").value = query;
-  document.getElementById("workspace-status").value = status;
+  inboxView = event.target.value;
+  document.getElementById("workspace-kind").value = inboxKinds[inboxView];
   renderAggregateRecords();
 });
 document.getElementById("workspace-visible-sort").addEventListener("change", event => {
@@ -729,7 +760,8 @@ function renderWorkspaceViews() {
 function applyWorkspaceView(view) {
   resetSavedGroup();
   workspaceSelectedScopes = view.scopes === null ? null : new Set(view.scopes);
-  for (const key of ["query", "kind", "status", "group", "sort"]) document.getElementById("workspace-" + key).value = view[key];
+  inboxView = view.kind === "notes" ? "notes" : view.kind === "reports" ? "reports" : "all";
+  for (const key of ["query", "kind", "status", "group", "sort"]) document.getElementById("workspace-" + key).value = key === "kind" ? inboxKinds[inboxView] : view[key];
   scopePicker.render();
   renderProjectRoster();
   renderAggregateRecords();
@@ -741,7 +773,7 @@ document.getElementById("workspace-reset").addEventListener("click", () =>
 document.getElementById("workspace-restore-view").addEventListener("click", () => {
   const view = workspaceSavedViews.find(item => item.name === document.getElementById("workspace-saved-views").value);
   if (view) {
-    navigateWorkspace("workspace");
+    navigateWorkspace("inbox");
     applyWorkspaceView(view);
   }
 });
@@ -832,7 +864,7 @@ function renderProjectBulkSelection() {
   check.disabled = blocked || !records.length;
   select.disabled = blocked || !projects.length;
   const tools = select.closest(".project-bulk-tools");
-  tools.hidden = !["workspace", "notepad", "tasks", "reports"].includes(route);
+  tools.hidden = !isAggregateRoute(route);
   window.hrSettingsControls?.sync();
   window.hrRecordControls?.sync();
 }
@@ -1110,7 +1142,7 @@ function openWorkspaceNote(record = null) {
     const option = [...workspaceNoteOwner.options].find(item => item.value === workspaceNewOwner);
     option.textContent += " (new notebook)";
   }
-  workspaceNoteOwner.value = record?.owner || (route === "notepad" ? workspaceWholeOwner()?.scope || (!owners.length ? workspaceNewOwner : "") || "" : "");
+  workspaceNoteOwner.value = record?.owner || (route === "inbox" ? workspaceWholeOwner()?.scope || (!owners.length ? workspaceNewOwner : "") || "" : "");
   workspaceNoteOwner.disabled = !!record;
   restoreWorkspaceDraft();
   syncCaptureGroup();
@@ -1419,8 +1451,8 @@ const notebook = createNotebook({
   token, request, preferences, showDialog, closeDialog,
   onRender: renderWorkspace, onRoster: renderProjectRoster,
   onFocus(event) {
-    if (route === "notepad" && workspaceLoaded && event.scope && workspaceProjects.some(project => project.scope === event.scope)) scopePicker.commit([event.scope]);
-    if (event.route === "admission") navigateWorkspace("admission");
+    if (route === "inbox" && workspaceLoaded && event.scope && workspaceProjects.some(project => project.scope === event.scope)) scopePicker.commit([event.scope]);
+    if (["admission", "needs-you"].includes(event.route)) navigateWorkspace("needs-you");
   },
   onDeleteProject: openProjectDelete, onDeleteRecord: openWorkspaceDelete,
 });
@@ -1447,14 +1479,14 @@ const inspector = createInspector({
     close() { workspaceInspectorOpen = false; },
     openOwner(record) {
     notebook.switchScope(record.owner, "all", record.kind === "reports" ? "inbox" : "notes");
-    const target = record.kind === "reports" ? "inbox" : record.kind === "handoffs" ? "handoffs" : "notepad";
+    const target = "inbox";
     navigateWorkspace(target);
     workspaceInspectorOpen = true;
     workspaceInspected = aggregateKey(record);
     applyWorkspaceView({ scopes: [record.owner], ...routeDefaults(target) });
     },
     openLinked(record) {
-    if (route !== "workspace") navigateWorkspace("workspace");
+    if (route !== "inbox") navigateWorkspace("inbox");
     workspaceInspectorOpen = true;
     workspaceInspected = aggregateKey(record);
     applyWorkspaceView({ scopes: [record.owner], query: "", kind: "all", status: "all", group: "project", sort: "oldest" });
@@ -1500,3 +1532,4 @@ if (route === "artifacts") window.hrArtifacts?.setScopes(workspaceSelectedScopes
 
 notebook.start();
 if (route === "reviews") void reviews.refresh();
+if (route === "needs-you") window.hrAdmission?.refresh();

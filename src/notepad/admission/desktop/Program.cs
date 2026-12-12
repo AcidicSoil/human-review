@@ -54,9 +54,9 @@ sealed class ReviewConnection(string stateFile, string scope) : IDisposable
     public async Task Open()
     {
         if (openPath is null || server is null) return;
-        var activation = await Request<Activation>(HttpMethod.Post, "/api/notepad/window/activate?scope=" + Uri.EscapeDataString(scope) + "&route=admission");
+        var activation = await Request<Activation>(HttpMethod.Post, "/api/notepad/window/activate?scope=" + Uri.EscapeDataString(scope) + "&route=needs-you");
         if (activation.Action == "launch")
-            Process.Start(new ProcessStartInfo(Base + openPath.Replace("route=notepad", "route=admission")) { UseShellExecute = true });
+            Process.Start(new ProcessStartInfo(Base + openPath.Replace("route=notepad", "route=needs-you").Replace("route=inbox", "route=needs-you")) { UseShellExecute = true });
     }
 
     internal async Task<T> Request<T>(HttpMethod method, string route, object? body = null)

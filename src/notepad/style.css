@@ -599,7 +599,7 @@ footer { border-top: 1px solid var(--pn-line); padding-top: 11px; display: flex;
 .record-band { min-block-size: 34px; display: flex; align-items: center; inline-size: 100%; padding: 0 12px; border: 0; border-radius: 8px; background: var(--band); color: var(--foreground); text-align: start; font-size: 13px; font-weight: 600; }
 .record-band::after { content: "⌄"; margin-inline-start: auto; color: var(--pn-quiet); }
 .record-band[aria-expanded="false"]::after { content: "›"; }
-.group-collapsed > .workspace-aggregate-row { display: none; }
+.group-collapsed > .workspace-aggregate-row, .group-collapsed > section { display: none; }
 .workspace-aggregate-row { display: flex; align-items: center; min-block-size: 3.6rem; gap: 0; padding: 6px 12px; border-block-end: 1px solid var(--pn-hair); }
 .workspace-aggregate-row:hover { background: color-mix(in oklch,var(--muted) 35%,transparent); }
 .workspace-aggregate-row:has(.workspace-record[aria-pressed="true"]) { background: var(--pn-selection); box-shadow: inset 0 0 0 1px color-mix(in oklch,var(--primary) 35%,transparent); border-radius: 6px; }
@@ -755,7 +755,12 @@ footer { border-top: 1px solid var(--pn-line); padding-top: 11px; display: flex;
 .note-group-actions { display: flex; align-items: center; justify-content: flex-end; gap: 6px; padding: 4px 6px; }
 .note-group-actions span { margin-inline-end: auto; color: var(--muted-foreground); font-size: 12px; }
 .note-group-actions button { min-block-size: 26px; font-size: 12px; }
-.note-group-actions { flex-wrap: wrap; }
+ .workspace-project-group > .note-group-section { margin: 6px 0 0 14px; }
+.note-group-section { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px; }
+.note-group-section > .workspace-aggregate-row { grid-column: 1 / -1; }
+.note-group-section > .note-group-actions { flex-wrap: wrap; padding: 0; }
+.note-group-section > .record-band { min-width: 0; }
+.record-context-action[aria-haspopup="menu"]::after { content: "›"; float: right; margin-inline-start: 12px; }
 .note-group-membership { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px; margin-block: 16px; border: 1px solid var(--border); border-radius: 8px; font-size: 13px; }
 #workspace-group-dialog label, #workspace-capture-group-label { display: grid; gap: 6px; }
 #workspace-group-dialog label[hidden], #workspace-capture-group-label[hidden] { display: none; }

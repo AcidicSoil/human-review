@@ -64,7 +64,8 @@ try{
      assert(result.hit&&result.fullyVisible,selector+" must remain visible without scrolling: "+JSON.stringify(result));
    }
  };
- await navigate("admission");
+ await navigate("needs-you");
+ await wait('!document.getElementById("admission-page").hidden');
  await wait('document.querySelectorAll(".admission-card").length===2');
  const cards=await ev('[...document.querySelectorAll(".admission-card .admission-short-id")].map(e=>e.title)');
  const selector=id=>'.admission-card:has(.admission-short-id[title="'+id+'"])';
@@ -142,18 +143,32 @@ try{
  await visible(["#workspace-priority","#workspace-attention","#workspace-inspector .note-copy-id","#workspace-inspector .note-copy-content"]);
 
  console.log("Workspace inspector: fixed record actions PASS");
+ await click("#workspace-inspector .detail-close");
+ const pointForMenu=await ev(`(()=>{const r=document.querySelector(${JSON.stringify(recordSelector)}).getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()`);
+ await c("Input.dispatchMouseEvent",{type:"mousePressed",...pointForMenu,button:"right",clickCount:1});
+ await c("Input.dispatchMouseEvent",{type:"mouseReleased",...pointForMenu,button:"right",clickCount:1});
+ await wait('Boolean(document.querySelector(".record-context-menu"))');
+ assert.equal(await ev('document.getElementById("workspace-inspector").hidden'),true);
+ assert.deepEqual(await ev('[...document.querySelectorAll(".record-context-menu [role=menuitem]")].map(e=>e.textContent)'),["Edit note","Priority","Change group","Done","Send to agent","Copy reference","Delete note"]);
+ await c("Input.dispatchKeyEvent",{type:"keyDown",key:"Escape",code:"Escape"});
+ await c("Input.dispatchKeyEvent",{type:"keyUp",key:"Escape",code:"Escape"});
  // Exercise the browser's real popover near both viewport edges.
  await ev(`document.querySelector(${JSON.stringify(recordSelector)}).dispatchEvent(new MouseEvent("contextmenu",{bubbles:true,cancelable:true,clientX:innerWidth-2,clientY:innerHeight-2}))`);
  const menuBounds=await ev('(()=>{const e=document.querySelector(".record-context-menu"),r=e.getBoundingClientRect();return {open:e.matches(":popover-open"),inside:r.left>=0&&r.top>=0&&r.right<=innerWidth&&r.bottom<=innerHeight}})()');
  assert(menuBounds.open&&menuBounds.inside,JSON.stringify(menuBounds));
+ await ev('([...document.querySelectorAll(".record-context-menu [role=menuitem]")].find(e=>e.textContent==="Priority")).dataset.testPriority="true"');
+ await click('[data-test-priority="true"]');
  const urgentSelector='[role="menuitemradio"][aria-checked="false"]';
- await ev('(()=>{const e=[...document.querySelectorAll('+JSON.stringify(urgentSelector)+')].find(e=>e.textContent==="Priority: Urgent");e.dataset.testUrgent="true"})()');
+ await ev('(()=>{const e=[...document.querySelectorAll('+JSON.stringify(urgentSelector)+')].find(e=>e.textContent==="Urgent");e.dataset.testUrgent="true"})()');
  await click('[data-test-urgent="true"]');
- await wait('document.querySelector("#workspace-priority")?.value==="urgent"');
+ await wait('Boolean(document.querySelector(".note-priority.priority-urgent"))');
+ assert.equal(await ev('document.getElementById("workspace-inspector").hidden'),true);
  assert.equal((await api("/api/notepad?scope="+encodeURIComponent(owner))).notes.find(n=>n.id===note.id).priority,"urgent");
  await ev('(()=>{const e=document.getElementById("workspace-note-grouping");e.value="group";e.dispatchEvent(new Event("change",{bubbles:true}))})()');
  await wait('Array.from(document.querySelectorAll(".record-band")).some(e=>e.textContent.includes("Priority test group"))');
  await ev('(()=>{const e=[...document.querySelectorAll(".record-band")].find(e=>e.textContent.includes("Priority test group"));e.dispatchEvent(new MouseEvent("contextmenu",{bubbles:true,cancelable:true,clientX:100,clientY:100}));const rename=[...document.querySelectorAll("[role=menuitem]")].find(e=>e.textContent==="Rename");rename.dataset.testRename="true"})()');
+ assert.deepEqual(await ev('[...document.querySelectorAll(".record-context-menu [role=menuitem]")].map(e=>e.textContent)'),["Rename","Remove group"]);
+ assert.equal(await ev('document.querySelector(".workspace-project-group > .note-group-section > .record-band")?.textContent'),"Priority test group · 1");
  await click('[data-test-rename="true"]');
  await wait('document.getElementById("workspace-group-dialog").open');
  assert.equal(await ev('document.getElementById("workspace-group-name").value'),"Priority test group");

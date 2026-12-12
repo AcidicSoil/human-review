@@ -1,4 +1,4 @@
-import { notebookName, renderScopeOptions, showMarkdown, recordIdentifier, noteCopyText, previewTitle, createCopyButton, createPriorityBadge, createPriorityControl, bindRecordContextMenu } from "./record-ui.js";
+import { notebookName, renderScopeOptions, showMarkdown, recordIdentifier, noteCopyText, previewTitle, createCopyButton, createPriorityBadge, createPriorityControl, bindRecordContextMenu, priorityMenuActions } from "./record-ui.js";
 
 function noteTagNames(note) {
   const provided = Array.isArray(note.tags) ? note.tags : [];
@@ -635,7 +635,24 @@ function createNoteCard(note, viewedScope, inInbox, inspectedId) {
     toolbar.append(detailHeader, actions);
     expanded.append(toolbar, body);
   }
-  bindRecordContextMenu(summary, () => [...actions.querySelectorAll("button, select")]);
+  bindRecordContextMenu(summary, () => {
+    const commands = [];
+    const addButton = (selector, label) => {
+      const button = actions.querySelector(selector);
+      if (button) commands.push({ label: label || button.textContent, disabled: button.disabled, run: () => button.click() });
+    };
+    addButton(".edit-note", "Edit note");
+    const priority = actions.querySelector(".note-priority-field select");
+    if (priority) commands.push({ label: "Priority", children: priorityMenuActions(note, value => {
+      priority.value = value || "";
+      priority.dispatchEvent(new Event("change", { bubbles: true }));
+    }) });
+    addButton("button.status:not(.edit-note,.report-note,.delete,.view-source,.view-report)");
+    addButton(".promote-report");
+    addButton(".note-copy-reference", "Copy reference");
+    addButton(".delete");
+    return commands;
+  });
   disclosure.append(expanded);
   row.append(disclosure);
   return row;

@@ -107,38 +107,29 @@
   const results = doc.getElementById("admission-results");
   const pageRange = doc.getElementById("admission-page-range");
   const pageButtons = ["first", "prev", "next", "last"].map(name => doc.getElementById("admission-" + name + "-page"));
-  function pageBoundaries(items) {
-    const boundaries = [0];
-    const grouped = group?.value && group.value !== "none";
-    let start = 0;
-    for (let index = 0; index < items.length;) {
-      let end = index + 1;
-      if (grouped) {
-        const label = groupLabel(items[index]);
-        while (end < items.length && groupLabel(items[end]) === label) end++;
-      }
-      if (index > start && end - start > pageSize) {
-        boundaries.push(index);
-        start = index;
-      }
-      index = end;
-    }
-    boundaries.push(items.length);
-    return boundaries;
-  }
   function pageItems(items) {
     if (!pageRange) return items;
-    const boundaries = pageBoundaries(items);
-    pageCount = boundaries.length - 1;
+    const grouped = group?.value && group.value !== "none";
+    const units = [];
+    if (grouped) {
+      for (const item of items) {
+        const key = group.value === "review" ? reviewGroupFor(item)?.id || "" : groupLabel(item);
+        if (units.at(-1)?.key !== key) units.push({ key, items: [] });
+        units.at(-1).items.push(item);
+      }
+    }
+    const total = grouped ? units.length : items.length;
+    pageCount = Math.max(1, Math.ceil(total / pageSize));
     page = Math.max(0, Math.min(page, pageCount - 1));
-    const start = boundaries[page];
-    const end = boundaries[page + 1];
-    const range = items.length ? (start + 1) + "–" + end + " of " + items.length : "0 of 0";
-    if (pageRange.textContent !== range) pageRange.textContent = range;
+    const start = page * pageSize;
+    const end = Math.min(start + pageSize, total);
+    const current = grouped ? units.slice(start, end).flatMap(unit => unit.items) : items.slice(start, end);
+    const range = total ? (start + 1) + "–" + end + " of " + total : "0 of 0";
+    pageRange.textContent = grouped ? range + " groups · " + items.length + " submissions" : range;
     doc.getElementById("admission-page-number").textContent = "Page " + (page + 1) + " of " + pageCount;
     pageButtons[0].disabled = pageButtons[1].disabled = page === 0;
     pageButtons[2].disabled = pageButtons[3].disabled = page === pageCount - 1;
-    return items.slice(start, end);
+    return current;
   }
   function goToPage(target) {
     page = target;
