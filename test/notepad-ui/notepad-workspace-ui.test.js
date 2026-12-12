@@ -220,7 +220,7 @@ test("every record route uses the shared inbox and sidebar collapse preserves na
       filter.value = view;
       filter.dispatchEvent(new dom.window.Event("change"));
       assert.equal(document.getElementById("workspace-page").hidden, false, view);
-      assert.equal(document.getElementById("workspace-title").textContent, "Project records");
+      assert.equal(document.getElementById("workspace-title").textContent, "Inbox");
       assert.equal(document.querySelectorAll("[data-workspace-record]").length, count);
       assert.equal(document.getElementById("workspace-inspector").hidden, true);
     }
@@ -290,9 +290,9 @@ test("redundant sidebar destinations are consolidated without losing promoted re
     const { document, Event } = dom.window;
     assert.equal(document.querySelector('[data-route="tasks"]'), null);
     assert.equal(document.querySelector('.workspace-nav [data-route="reports"]'), null);
-    assert.equal(document.querySelector('button[data-route="inbox"]'), null);
+    assert.equal(document.querySelector('button[data-route="conversations"]'), null);
     assert.equal(document.querySelector(".all-projects").getAttribute("aria-current"), "page");
-    assert.equal(document.getElementById("workspace-title").textContent, "Project records");
+    assert.equal(document.getElementById("workspace-title").textContent, "Inbox");
     const filter = document.getElementById("workspace-report-view");
     assert.equal(filter.value, "reports");
     assert.equal(document.querySelectorAll("[data-workspace-record]").length, 2);
@@ -319,7 +319,7 @@ test("redundant sidebar destinations are consolidated without losing promoted re
   try {
     const { document } = legacy.window;
     assert.equal(document.querySelector(".all-projects").getAttribute("aria-current"), "page");
-    assert.equal(document.getElementById("workspace-title").textContent, "Project records");
+    assert.equal(document.getElementById("workspace-title").textContent, "Inbox");
     assert.equal(document.getElementById("workspace-note-grouping").value, "status");
     assert.equal(document.querySelectorAll("[data-workspace-record]").length, 2);
   } finally { legacy.window.close(); }
@@ -344,9 +344,9 @@ test("notepad searches full and partial record IDs alongside existing text and p
       ["  NOTE-A  ", ["note-a"]],
       ["note-", ["note-a", "note-b"]],
       ["REPORT-A", ["report-a"]],
-      ["delivery-xyz", []],
+      ["delivery-xyz", ["delivery-xyz"]],
       ["Onboarding", ["note-a"]],
-      [project, ["note-a", "note-b", "report-a"]],
+      [project, ["delivery-xyz", "note-a", "note-b", "report-a"]],
       ["not-found", []],
     ]) {
       query.value = value;
@@ -494,15 +494,36 @@ test("review sort orders by full timestamps within status groups, not displayed 
 });
 
 
-test("removed Inbox links and default launch open Needs you", async () => {
-  for (const route of [undefined, "inbox"]) {
+test("default launch opens Needs you while old Inbox links open the consolidated Inbox", async () => {
+  for (const route of [undefined, "inbox", "conversations", "project-records"]) {
     const dom = await open({ route });
     try {
       const { document } = dom.window;
-      assert.equal(document.getElementById("admission-page").hidden, false);
-      assert.equal(document.getElementById("workspace-page").hidden, true);
-      assert.equal(document.querySelector('button[data-route="needs-you"]').getAttribute("aria-current"), "page");
-      assert.equal(document.querySelector('button[data-route="inbox"]'), null);
+      assert.equal(document.getElementById("admission-page").hidden, Boolean(route));
+      assert.equal(document.getElementById("workspace-page").hidden, !route);
+      const current = route ? "inbox" : "needs-you";
+      assert.equal(document.querySelector('button[data-route="' + current + '"]').getAttribute("aria-current"), "page");
+      assert.equal(new URL(dom.window.location.href).searchParams.get("route"), current);
+      assert.equal(document.querySelector('button[data-route="conversations"]'), null);
     } finally { dom.window.close(); }
   }
+});
+
+
+test("Inbox directly exposes existing notes and reports alongside agent conversations", async () => {
+  const dom = await open({ route: "needs-you" });
+  try {
+    const { document } = dom.window;
+    const inbox = [...document.querySelectorAll(".workspace-nav button")].find(button => button.getAttribute("aria-label")?.endsWith("Inbox"));
+    assert.equal(inbox.getAttribute("aria-label"), "Inbox");
+    inbox.click();
+    await flush();
+    assert.equal(new URL(dom.window.location.href).searchParams.get("route"), "inbox");
+    assert.equal(document.getElementById("workspace-page").hidden, false);
+    assert.equal(document.getElementById("conversations-page").hidden, false);
+    assert.ok(document.getElementById("workspace-page").contains(document.getElementById("conversation-list")));
+    assert.equal(document.querySelectorAll("[data-workspace-record]").length, 3);
+    assert.equal(document.getElementById("admission-page").hidden, true);
+    assert.equal(document.querySelector(".workspace-nav [data-route=project-records]"), null);
+  } finally { dom.window.close(); }
 });

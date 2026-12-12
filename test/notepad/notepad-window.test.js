@@ -116,6 +116,10 @@ test("open reuses any active HUD window and switches its project", async t=>{
   await waitFor(()=>listener.events.some(item=>item.event==="focus" && item.scope==="one"));
   assert.deepEqual((await request(server,endpoint+"two","POST")).body,{action:"reused"});
   await waitFor(()=>listener.events.some(item=>item.event==="focus" && item.scope==="two"));
+  const path=(await request(server,"/api/notepad/open?scope=two")).body.path;
+  assert.equal(new URL(path,"http://localhost").searchParams.get("route"),"inbox");
+  assert.deepEqual((await request(server,endpoint+"two&route=inbox","POST")).body,{action:"reused"});
+  await waitFor(()=>listener.events.some(item=>item.event==="focus" && item.scope==="two" && item.route==="inbox"));
   listener.req.destroy();
   let state;
   for (let i=0;i<30;i++) {
@@ -138,6 +142,7 @@ test("notes open never launches a second HUD for another project", async t=>{
   const scope=path.join(directory,"workspace-one");
   const first=await cli("open","--scope",scope);
   assert.equal(first.status,0,first.errors);
+  assert.match(first.output, /[&?]route=inbox/);
   const second=await cli("open","--scope",scope);
   assert.equal(second.status,0,second.errors);
   await new Promise(resolve=>setTimeout(resolve,100));

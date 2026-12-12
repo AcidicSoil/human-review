@@ -42,7 +42,7 @@ try{
  let seq=0;const pending=new Map(),errors=[];
  ws.onmessage=e=>{const m=JSON.parse(e.data);if(m.id){const p=pending.get(m.id);pending.delete(m.id);if(m.error)p.reject(Error(m.error.message));else p.resolve(m.result)}else if(m.method==='Runtime.exceptionThrown'||m.method==='Log.entryAdded'&&m.params.entry.level==='error')errors.push(m.params)};
  const c=(method,params={})=>new Promise((resolve,reject)=>{const id=++seq;pending.set(id,{resolve,reject});ws.send(JSON.stringify({id,method,params}))});
- const ev=async expression=>{const r=await c('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.text);return r.result.value};
+ const ev=async expression=>{const r=await c('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description||r.exceptionDetails.text);return r.result.value};
  const click=async sel=>{
    let point;
    for(let i=0;i<100;i++){
@@ -64,21 +64,24 @@ try{
      assert(result.hit&&result.fullyVisible,selector+" must remain visible without scrolling: "+JSON.stringify(result));
    }
  };
- await navigate("inbox");
- await wait('!document.getElementById("admission-page").hidden');
- assert.equal(await ev('new URL(location.href).searchParams.get("route")'),"needs-you");
- assert.equal(await ev('Boolean(document.querySelector("button[data-route=inbox]"))'),false);
+ await navigate("needs-you");
+ await wait('document.getElementById("admission-page")?.hidden===false');
+ await click('button[data-route="inbox"]');
+ await wait('document.getElementById("workspace-page")?.hidden===false&&document.getElementById("workspace-read-status").textContent==="Workspace loaded"');
+ assert.equal(await ev('new URL(location.href).searchParams.get("route")'),"inbox");
+ assert.equal(await ev('document.querySelectorAll("[data-workspace-record]").length'),3);
+ assert.equal(await ev('document.querySelector("button[data-route=conversations]")===null'),true);
  await click("#sidebar-brand-toggle");
  await click("#projects-toggle");
  await wait('Boolean(document.querySelector(".project-shortcut[title="+JSON.stringify('+JSON.stringify(owner)+')+"]"))');
  await click('.project-shortcut[title='+JSON.stringify(owner)+']');
- await wait('!document.getElementById("workspace-page").hidden&&document.getElementById("workspace-read-status").textContent==="Workspace loaded"');
- assert.equal(await ev('new URL(location.href).searchParams.get("route")'),"project-records");
- assert.equal(await ev('document.getElementById("workspace-title").textContent'),"Project records");
+ await wait('document.getElementById("workspace-page")?.hidden===false&&document.getElementById("workspace-read-status").textContent==="Workspace loaded"');
+ assert.equal(await ev('new URL(location.href).searchParams.get("route")'),"inbox");
+ assert.equal(await ev('document.getElementById("workspace-title").textContent'),"Inbox");
  assert.equal(await ev('[...document.querySelectorAll("[data-workspace-record]")].every(e=>JSON.parse(e.dataset.workspaceRecord)[0]==='+JSON.stringify(owner)+')'),true);
  await click('button[data-route="needs-you"]');
- await wait('!document.getElementById("admission-page").hidden');
- console.log("Removed Inbox route: redirect and project access PASS");
+ await wait('document.getElementById("admission-page")?.hidden===false');
+ console.log("Unified Inbox: direct record access, project filter, and separate submission review PASS");
  await wait('document.querySelectorAll(".admission-card").length===2');
  const cards=await ev('[...document.querySelectorAll(".admission-card .admission-short-id")].map(e=>e.title)');
  const selector=id=>'.admission-card:has(.admission-short-id[title="'+id+'"])';
@@ -196,7 +199,17 @@ try{
  for(let i=0;i<100;i++){if((await api(endpoint)).submissions.find(s=>s.id===message.id)?.state==="awaiting-human")break;await sleep(30)}
  await api(endpoint+"/"+message.id+"/decision",{action:"approve",revision:1});
  await navigate("conversations");
- await wait('Boolean(document.querySelector(".conversation-row"))');
+ await wait('Boolean(document.querySelector(".conversation-row"))&&document.getElementById("workspace-read-status").textContent==="Workspace loaded"');
+ assert.equal(await ev('new URL(location.href).searchParams.get("route")'),"inbox");
+ assert.equal(await ev('document.querySelector("#workspace-page").contains(document.querySelector(".conversation-row"))'),true);
+ assert.equal(await ev('document.querySelectorAll("[data-workspace-record]").length'),3);
+ const sharedQuery=async value=>ev('(()=>{const q=document.getElementById("workspace-query");q.value='+JSON.stringify(value)+';q.dispatchEvent(new Event("input",{bubbles:true}));})()');
+ await sharedQuery("Long question fixtures");
+ await wait('document.querySelectorAll(".conversation-row").length===1&&document.querySelectorAll("[data-workspace-record]").length===0');
+ await sharedQuery("Long notebook record");
+ await wait('document.querySelectorAll(".conversation-row").length===0&&document.querySelectorAll("[data-workspace-record]").length===1');
+ await sharedQuery("");
+ await wait('Boolean(document.querySelector(".conversation-row"))&&document.querySelectorAll("[data-workspace-record]").length===3');
  if(await ev('document.querySelector(".conversation-group")?.open===false')) await click(".conversation-group > summary");
  await click(".conversation-row");
  await wait('document.querySelectorAll(".conversation-question").length===2');
@@ -212,5 +225,5 @@ try{
  assert.equal(await ev('document.querySelector('+JSON.stringify(questionSelector+' .conversation-question-state')+').textContent'),'Answered');
  assert.equal(await ev('document.querySelector("#question-'+message.id+'-second .conversation-question-state").textContent'),'Open');
  assert.deepEqual(errors,[]);
- console.log("Agent Inbox: pinned question actions and question identity PASS");
+ console.log("Inbox conversations: pinned question actions and question identity PASS");
 }finally{ws?.close();chrome.kill();app.dispose();app.server.close();await rm(temp,{recursive:true,force:true}).catch(()=>{})}

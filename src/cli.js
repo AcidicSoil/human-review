@@ -566,10 +566,10 @@ async function notesCommand(args) {
   }
   if (action === "open") {
     const destination = new URL(payload.path, "http://127.0.0.1:" + server.port);
-    if (destination.searchParams.get("route") === "workspace") destination.searchParams.set("route", "notepad");
+    destination.searchParams.set("route", "inbox");
     const url = destination.href;
     const activation = await request(server, {
-      method: "POST", path: "/api/notepad/window/activate" + query,
+      method: "POST", path: "/api/notepad/window/activate" + query + "&route=inbox",
     });
     if (activation.status !== 200) throw new Error("Could not activate the Notepad window.");
     const { action } = JSON.parse(activation.raw);

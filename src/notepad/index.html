@@ -21,7 +21,7 @@
       <label class="sr-only" for="project-notebooks">Project notebook</label>
       <select id="project-notebooks" class="project-picker" title="Switch project notebook"></select>
       <nav class="workspace-nav" aria-label="Workspace navigation">
-        <button class="workspace-link" data-route="conversations" type="button" aria-label="Agent Inbox" title="Agent Inbox"><span aria-hidden="true">✉</span><span class="nav-label">Agent Inbox</span><span id="conversation-count" class="nav-count" hidden>0</span></button>
+        <button class="workspace-link" data-route="inbox" type="button" aria-label="Inbox" title="Inbox"><span aria-hidden="true">✉</span><span class="nav-label">Inbox</span><span id="conversation-count" class="nav-count" hidden>0</span></button>
         <button class="workspace-link" data-route="needs-you" type="button" aria-label="Needs you" title="Needs you"><span aria-hidden="true">!</span><span class="nav-label">Needs you</span><span id="admission-count" class="nav-count" aria-label="Submissions awaiting review" hidden>0</span></button>
         <button class="workspace-link" data-route="reviews" type="button" aria-label="Reviews" title="Reviews"><span aria-hidden="true">▧</span><span class="nav-label">Reviews</span></button>
         <button class="workspace-link" data-route="artifacts" type="button" aria-label="Artifacts" title="Artifacts"><span aria-hidden="true">♧</span><span class="nav-label">Artifacts</span></button>
@@ -34,39 +34,18 @@
       <div id="sidebar-resize" class="pane-resizer" data-resize="sidebar" role="separator" tabindex="0" aria-label="Resize sidebar" aria-controls="workspace-sidebar" aria-orientation="vertical" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50"></div>
     </aside>
     <div class="workspace-main">
-      <section id="conversations-page" class="workspace-page" hidden aria-label="Agent Inbox">
-        <section id="conversation-list-pane" aria-label="Conversations">
-          <header class="workspace-aggregate-heading"><button data-sidebar-toggle class="detail-close" type="button" aria-label="Toggle sidebar">▥</button><h1>Inbox</h1></header>
-          <div class="conversation-filters">
-            <input id="conversation-search" type="search" aria-keyshortcuts="Control+K Meta+K" placeholder="Search conversations or IDs…" aria-label="Search conversations">
-            <select id="conversation-project" aria-label="Filter project"><option value="">All projects</option></select>
-            <select id="conversation-agent" aria-label="Filter agent"><option value="">All agents</option></select>
-          </div>
-          <div id="conversation-list"></div>
-        </section>
-        <section id="conversation-detail" aria-label="Selected conversation">
-          <header class="conversation-heading"><button id="conversation-back" type="button" class="status" hidden>‹ Inbox</button><div><h1 id="conversation-title">Select a conversation</h1><small id="conversation-meta"></small><div id="conversation-identifiers"></div></div></header>
-          <div id="conversation-messages"></div>
-          <footer id="conversation-footer" hidden>
-            <div class="conversation-footer-actions"><button id="conversation-reply-toggle" class="status" type="button" aria-controls="conversation-reply" aria-expanded="false" aria-keyshortcuts="R">↩ Reply <small>R</small></button>
-              <details id="conversation-open-questions"><summary id="conversation-question-count" aria-keyshortcuts="Q">0 open questions</summary><div id="conversation-question-menu"></div></details>
-            </div>
-            <form id="conversation-reply" method="post" aria-label="Reply to agent" hidden><label for="conversation-reply-text" class="sr-only">Reply to agent</label><textarea id="conversation-reply-text" name="note" placeholder="Reply to this agent…" maxlength="4000" required></textarea><button class="primary" type="submit">Send reply</button></form>
-            <p id="conversation-status" role="status"></p>
-          </footer>
-        </section>
-      </section>
+      <section id="conversations-page" hidden aria-label="Inbox">
       <section id="workspace-page" class="workspace-page" aria-labelledby="workspace-title" hidden>
         <section id="workspace-record-list" class="workspace-aggregate-list" aria-label="Records">
           <header class="workspace-aggregate-heading">
             <button id="workspace-sidebar-toggle" data-sidebar-toggle aria-controls="workspace-sidebar" class="detail-close" type="button" aria-label="Toggle sidebar" aria-expanded="false">▥</button>
-            <h1 id="workspace-title">Project records</h1><span id="workspace-scope-path"></span>
+            <h1 id="workspace-title">Inbox</h1><span id="workspace-scope-path"></span>
             <button id="workspace-capture" class="primary" type="button">＋ New note</button>
           </header>
         <div class="workspace-aggregate-filters">
-          <label><input id="workspace-query" type="search" aria-label="Search records" placeholder="Search notes or IDs…"></label>
+          <label><input id="workspace-query" type="search" aria-label="Search inbox" aria-keyshortcuts="Control+K Meta+K" placeholder="Search inbox or IDs…"></label>
           <label><select aria-label="Status" id="workspace-status"><option value="all">All statuses</option><option value="pending">Pending</option><option value="done">Completed</option><option value="sent">Sent</option></select></label>
-          <label hidden><select id="workspace-report-view" aria-label="Issue view"><option value="all">All issues</option><option value="notes">Notes</option><option value="inbox">Incoming issues</option><option value="reports">All reports</option></select></label>
+          <label hidden><select id="workspace-report-view" aria-label="Issue view"><option value="all">All records</option><option value="notes">Notes</option><option value="inbox">Incoming issues</option><option value="reports">All reports</option><option value="conversations">Conversations</option><option value="handoffs">Deliveries</option></select></label>
           <label><select id="workspace-visible-sort" aria-label="Sort records"><option value="oldest">Oldest first</option><option value="newest">Newest first</option><option value="title">Title</option></select></label>
           <button id="workspace-reset" type="button" class="status">Reset</button>
         </div>
@@ -104,11 +83,34 @@
             <button id="workspace-delete-project" type="button" class="status delete" hidden disabled>Delete notebook</button>
             <div id="workspace-pending-sends" role="region" aria-label="Prepared deliveries"></div>
           </section>
-          <div id="workspace-results"></div>
+          <div id="inbox-list-scroll">
+        <section id="conversation-list-pane" aria-label="Conversations">
+          <h2 class="inbox-section-heading">Agent conversations</h2>
+          <div class="conversation-filters">
+            <div hidden><input id="conversation-search" type="search" aria-keyshortcuts="Control+K Meta+K" placeholder="Search conversations or IDs…" aria-label="Search conversations">
+            <select id="conversation-project" aria-label="Filter project"><option value="">All projects</option></select></div>
+            <select id="conversation-agent" aria-label="Filter agent"><option value="">All agents</option></select>
+          </div>
+          <div id="conversation-list"></div>
+        </section>
+            <section id="inbox-record-section" aria-label="Project records"><h2 class="inbox-section-heading">Notes, reports and deliveries</h2><div id="workspace-results"></div></section>
+          </div>
           <footer class="workspace-list-footer"><span><span id="workspace-record-count"></span> records</span><span id="workspace-read-status" role="status"></span><button id="workspace-refresh" type="button" class="status">Refresh</button></footer>
           <div id="record-resize" class="pane-resizer" data-resize="record" role="separator" tabindex="0" aria-label="Resize record list" aria-controls="workspace-record-list" aria-orientation="vertical" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50"></div>
         </section>
         <aside id="workspace-inspector" class="workspace-inspector" aria-label="Record inspector" hidden></aside>
+        <section id="conversation-detail" aria-label="Selected conversation">
+          <header class="conversation-heading"><button id="conversation-back" type="button" class="status" hidden>‹ Inbox</button><div><h1 id="conversation-title">Select a conversation</h1><small id="conversation-meta"></small><div id="conversation-identifiers"></div></div></header>
+          <div id="conversation-messages"></div>
+          <footer id="conversation-footer" hidden>
+            <div class="conversation-footer-actions"><button id="conversation-reply-toggle" class="status" type="button" aria-controls="conversation-reply" aria-expanded="false" aria-keyshortcuts="R">↩ Reply <small>R</small></button>
+              <details id="conversation-open-questions"><summary id="conversation-question-count" aria-keyshortcuts="Q">0 open questions</summary><div id="conversation-question-menu"></div></details>
+            </div>
+            <form id="conversation-reply" method="post" aria-label="Reply to agent" hidden><label for="conversation-reply-text" class="sr-only">Reply to agent</label><textarea id="conversation-reply-text" name="note" placeholder="Reply to this agent…" maxlength="4000" required></textarea><button class="primary" type="submit">Send reply</button></form>
+            <p id="conversation-status" role="status"></p>
+          </footer>
+        </section>
+      </section>
       </section>
       <div id="notes-page" class="workspace-page">
     <header class="heading">
@@ -145,7 +147,7 @@
     </dialog>
 
     <section class="entries" aria-label="Saved notes">
-      <div class="notes-search"><input type="search" id="notes-query" aria-label="Search notes and reports" placeholder="Search notes or IDs…"><button class="status" type="button" id="notes-search-reset">Reset</button></div>
+      <div class="notes-search"><input type="search" id="notes-query" aria-label="Search notes and reports" placeholder="Search inbox or IDs…"><button class="status" type="button" id="notes-search-reset">Reset</button></div>
       <div class="filters" role="group" aria-label="Filter notes">
         <button class="filter active" data-filter="pending" aria-pressed="true" type="button">Pending</button>
         <button class="filter" data-filter="done" aria-pressed="false" type="button">Done</button>
@@ -204,7 +206,7 @@
       </div>
       <section id="admission-page" class="workspace-page" hidden aria-labelledby="admission-title">
         <header class="workspace-aggregate-heading"><button data-sidebar-toggle type="button" class="detail-close" aria-label="Toggle sidebar">▥</button><h1 id="admission-title">Needs you</h1></header>
-        <p class="hint">Only approved submissions enter the Issue Inbox.</p>
+        <p class="hint">Only approved submissions enter the Inbox.</p>
         <div class="workspace-aggregate-filters"><label><input id="admission-search" type="search" aria-label="Search submissions" placeholder="Search submissions or IDs…"></label>
         <label>Show <select id="admission-filter"><option value="pending">Pending review</option><option value="history">History</option><option value="all">All submissions</option><option value="deleted">Deleted history</option></select></label>
         <label>Sort <select id="admission-sort"><option value="newest">Newest first</option><option value="oldest">Oldest first</option></select></label>
@@ -311,7 +313,7 @@
             <section id="settings-views" class="settings-panel" aria-labelledby="workspace-views-heading" hidden>
               <h2 id="workspace-views-heading">Workspace views</h2>
               <p>Manage saved views and record presentation outside the main toolbar.</p>
-              <div class="workspace-ledger-actions"><label>Type <select id="workspace-kind"><option value="all">All issues</option><option value="notes">Notes</option><option value="reports">Reports (including promoted)</option></select></label>
+              <div class="workspace-ledger-actions"><label>Type <select id="workspace-kind"><option value="all">All records</option><option value="notes">Notes</option><option value="reports">Reports (including promoted)</option><option value="conversations">Conversations</option><option value="handoffs">Deliveries</option></select></label>
           <label>Group <select id="workspace-group"><option value="group">Group</option><option value="project" selected>Project</option><option value="type">Type</option><option value="none">None</option><option value="status">Status</option></select></label>
           <label>Sort <select id="workspace-sort"><option value="oldest">Oldest first</option><option value="newest">Newest first</option><option value="title">Title</option></select></label></div>
               <form id="workspace-save-view" class="workspace-ledger-actions">

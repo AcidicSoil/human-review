@@ -96,7 +96,7 @@ export function createNotepadRoute({ token, viewToken, reviewRunner }) {
     if (route === "/api/notepad/window/activate" && req.method === "POST") {
       try {
         notepad().list(scope);
-        json(res, 200, windows.activate(scope, ["admission", "needs-you"].includes(url.searchParams.get("route")) ? "admission" : undefined));
+        json(res, 200, windows.activate(scope, ["admission", "needs-you"].includes(url.searchParams.get("route")) ? "admission" : url.searchParams.get("route") === "inbox" ? "inbox" : undefined));
       } catch (error) {
         badInput(error, res, json);
       }
@@ -106,7 +106,7 @@ export function createNotepadRoute({ token, viewToken, reviewRunner }) {
     if (route === "/api/notepad/open" && req.method === "GET") {
       try {
         notepad().list(scope);
-        json(res, 200, { path: "/notepad/" + viewToken + "?scope=" + encodeURIComponent(scope) + "&route=needs-you" });
+        json(res, 200, { path: "/notepad/" + viewToken + "?scope=" + encodeURIComponent(scope) + "&route=inbox" });
       } catch (error) {
         badInput(error, res, json);
       }

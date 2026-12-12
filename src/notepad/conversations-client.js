@@ -3,7 +3,8 @@
   const page = document.getElementById("conversations-page");
   if (!page) return;
   const api = "/api/notepad/conversations";
-  let threads = [], selected = null, loading = null, detailSignature, listSignature, roster, agentSignature, reading = false;
+  let threads = [], selected = null, loading = null, detailSignature, listSignature, roster, onSelect, onShortcut, agentSignature, reading = false;
+  let inboxFilters = null;
   const newInView = new Set();
   const drafts = new Map(), replyDrafts = new Map(), thumbnailUrls = new Set(), operations = new Map();
   const openGroups = new Map();
@@ -66,12 +67,13 @@
     const projects = [...new Set(threads.map(t => t.scope))].sort();
     updateOptions($("project"), projects.map(scope => ({ id: scope, label: name(scope) })), "All projects");
     updateOptions($("agent"), [...new Set(threads.map(t => t.agent))].sort().map(agent => ({ id: agent, label: agent })), "All agents");
-    const q = $("search").value.toLowerCase().trim();
-    const rows = threads.filter(t => (!$("project").value || t.scope === $("project").value) && (!$("agent").value || t.agent === $("agent").value) &&
+    const q = (inboxFilters?.query ?? $("search").value).toLowerCase().trim();
+    const rows = threads.filter(t => (!inboxFilters?.scopes || inboxFilters.scopes.has(t.scope)) && (!inboxFilters || inboxFilters.status === "all" || (inboxFilters.status === "pending" ? t.group !== "quiet" : inboxFilters.status === "done" ? t.group === "quiet" : false)) && (!$("project").value || t.scope === $("project").value) && (!$("agent").value || t.agent === $("agent").value) &&
       (!q || [t.id,t.title,t.agent,t.scope,...t.messages.flatMap(m=>[m.id,m.message.requestId,m.message.text,...m.message.questions.map(question=>question.id)]),...t.openQuestions.map(q=>q.prompt)].join(" ").toLowerCase().includes(q)));
     renderAgentShortcuts();
     window.hrSettingsControls?.sync();
     const signature = JSON.stringify([selected, q, rows.map(t => [t.id,t.group,t.updatedAt,t.unread,t.openQuestions,t.title,t.agent,t.scope])]);
+    if (selected && !rows.some(row => row.id === selected)) { close(); return; }
     if (signature === listSignature) return;
     listSignature = signature;
     const list = $("list");
@@ -129,7 +131,7 @@
     list.replaceChildren(...recent.map(t => {
       const shortcut = button(null, () => {
         $("project").value = ""; $("agent").value = ""; $("search").value = "";
-        selectThread(t.id); roster?.();
+        onShortcut?.(); selectThread(t.id); roster?.();
       }, "workspace-link conversation-agent-shortcut");
       shortcut.append(el("span", "◉"),el("span", t.title, "project-name"));
       shortcut.title = t.agent + " · " + t.title;
@@ -308,6 +310,7 @@
     window.hrRecordControls?.syncPage("conversations-page");
   }
   function selectThread(id) {
+    onSelect?.();
     if (selected!==id) {
       selected=id; detailSignature=null;newInView.clear();
       const chosen=thread(),seen=chosen?.messages.find(m=>m.id===id)?.seen||[];
@@ -334,7 +337,7 @@
       try {
         threads=(await request(api)).threads;
         const waiting=threads.filter(t=>t.group==="waiting").length;
-        $("count").textContent=String(waiting);$("count").hidden=!waiting;
+        if (!roster) { $("count").textContent=String(waiting);$("count").hidden=!waiting; }
         renderList();
         if (!page.hidden) {
           const t=thread(), seen=t?.messages.find(m=>m.id===t.id)?.seen||[];
@@ -349,7 +352,8 @@
     return loading;
   }
   $("search").oninput=renderList;$("project").onchange=()=>{renderList();roster?.();};$("agent").onchange=renderList;
-  $("back").onclick=()=>{selected=null;listSignature=detailSignature=null;renderList();renderDetail();};
+  function close(){if(!selected)return;selected=null;listSignature=detailSignature=null;renderList();renderDetail();}
+  $("back").onclick=close;
   $("reply-toggle").onclick=()=>{
     $("reply").hidden=!$("reply").hidden;$("reply-toggle").setAttribute("aria-expanded",String(!$("reply").hidden));
     if(!$("reply").hidden)$("reply-text").focus();
@@ -365,13 +369,14 @@
     if(page.hidden||event.isComposing||event.repeat)return;
     const typing=event.target.closest?.("input,textarea,select,[contenteditable=true]");
     if(event.key==="Escape"&&$("open-questions").open){$("open-questions").open=false;$("question-count").focus();event.preventDefault();}
-    else if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==="k"){$("search").focus();event.preventDefault();}
+    else if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==="k"){(inboxFilters ? document.getElementById("workspace-query") : $("search")).focus();event.preventDefault();}
     else if(!typing&&!event.altKey&&!event.ctrlKey&&!event.metaKey&&selected){
       if(event.key.toLowerCase()==="r"){$("reply-toggle").click();event.preventDefault();}
       else if(event.key.toLowerCase()==="q"&&!$("open-questions").hidden){$("open-questions").open=!$("open-questions").open;$("question-count").focus();event.preventDefault();}
     }
   });
-  window.hrConversations={refresh,init(hooks){roster=hooks.roster;roster?.();},setVisible(visible){$("agents").hidden=!visible||!threads.length;},
+  window.hrConversations={refresh,close,hasSelection:()=>Boolean(selected),init(hooks){roster=hooks.roster;onSelect=hooks.onSelect;onShortcut=hooks.onShortcut;roster?.();},
+    setInboxFilters(filters){inboxFilters=filters; if(!filters.visible)close(); renderList();},setVisible(visible){$("agents").hidden=!visible||!threads.length;},
     projects:()=>[...new Set(threads.map(t=>t.scope))], project:()=>$("project").value,
     waiting:scope=>threads.filter(t=>t.group==="waiting"&&(!scope||t.scope===scope)).length,
     setProject(scope){const select=$("project");if(scope&&![...select.options].some(o=>o.value===scope))select.append(new Option(name(scope),scope));select.value=scope;renderList();roster?.();}};

@@ -42,7 +42,7 @@ export function writeWorkspaceDraft(owner, id, draft) {
 export function writeWorkspaceView(name, view) {
   if (typeof name !== "string" || !name.trim() || name.length > 80 ||
       !view || typeof view.query !== "string" || view.query.length > 4000 ||
-      !["all", "notes", "reports", "handoffs"].includes(view.kind) ||
+      !["all", "notes", "reports", "handoffs", "conversations"].includes(view.kind) ||
       !["all", "pending", "done", "sent"].includes(view.status) ||
       !["group", "project", "type", "none", "status"].includes(view.group) ||
       !["oldest", "newest", "title"].includes(view.sort) ||

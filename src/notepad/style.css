@@ -1172,3 +1172,18 @@ body[data-widget] .admission-card-content-actions { min-inline-size: 0; }
 .record-context-action:hover:not(:disabled), .record-context-action:focus-visible { background: var(--muted); outline: 1px solid var(--ring); }
 .record-context-action[aria-checked="true"]::before { content: "✓ "; }
 .record-context-action:disabled { opacity: .5; }
+
+/* One Inbox: existing conversations and project records share a scroll region. */
+#conversations-page:not([hidden]) { display: contents; }
+#inbox-list-scroll { flex: 1; min-block-size: 0; overflow: auto; overscroll-behavior: contain; }
+#inbox-list-scroll #workspace-results, #inbox-list-scroll #conversation-list { overflow: visible; flex: none; }
+#inbox-list-scroll #conversation-list-pane { display: block; border: 0; }
+#inbox-list-scroll #conversation-list-pane[hidden], #inbox-record-section[hidden] { display: none; }
+#inbox-list-scroll .conversation-filters { display: flex; }
+.inbox-section-heading { font-size: var(--pn-type-meta); color: var(--pn-quiet); font-weight: var(--pn-weight-strong); margin: 8px 12px; }
+#conversations-page.conversation-selected #workspace-record-list { flex: 0 0 clamp(260px, 32%, 480px); border-inline-end: 1px solid var(--pn-line); }
+#conversations-page.conversation-selected #workspace-inspector { display: none; }
+@media (max-width: 750px) {
+  #conversations-page.conversation-selected #workspace-record-list { display: none; }
+  #conversations-page.conversation-selected #conversation-detail { flex: 1; }
+}

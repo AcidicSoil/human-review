@@ -62,13 +62,15 @@ try{
  };
  await c('Page.navigate',{url:'http://127.0.0.1:'+app.port+'/notepad/'+app.viewToken+'?scope='+encodeURIComponent(owner)+'&route=conversations'});
  await wait('Boolean(document.querySelector(".conversation-row"))');
- if(await ev('document.getElementById("conversations-page").hidden')) await click('[data-route=conversations]');
+ if(await ev('document.getElementById("conversations-page").hidden')) await click('[data-route=inbox]');
  await wait('!document.getElementById("conversations-page").hidden');
- assert.equal(await ev('document.getElementById("conversation-search").dataset.slot'),'input');
+ assert.equal(await ev('document.getElementById("workspace-query").dataset.slot'),'input');
  assert.equal(await ev('document.querySelector(".conversation-row").dataset.slot'),'button');
  await choose("conversation-agent","Codex");
- await choose("conversation-project",owner);
- await click("#conversation-search");
+ await wait('document.getElementById("workspace-read-status").textContent==="Workspace loaded"');
+ await click("#workspace-scope-summary");
+ await click('[data-only='+JSON.stringify(owner)+']');
+ await click("#workspace-query");
  await c('Input.insertText',{text:submitted.id.slice(0,8)});
  await wait('document.querySelector(".conversation-group").open');
  await click(".conversation-row");
@@ -162,7 +164,7 @@ try{
  await click('[data-settings-view=appearance]');
  const initialTheme=await ev('document.documentElement.dataset.theme');
  await choose("notepad-theme",initialTheme==="dark"?"light":"dark");
- await click('[data-route=conversations]');
+ await click('[data-route=inbox]');
  await wait('!document.getElementById("conversations-page").hidden');
  await wait('Boolean(document.querySelector(".conversation-question"))');
  assert.equal(await ev('document.querySelector(".conversation-question").dataset.slot'),'card');
