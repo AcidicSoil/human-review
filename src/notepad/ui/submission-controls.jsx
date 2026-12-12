@@ -46,7 +46,7 @@ export function Feedback({ item, state, value, setValue }) {
   </Collapsible>;
 }
 
-export function SubmissionActions({ item, state, handlers, children, sticky = false, identity }) {
+export function SubmissionActions({ item, state, handlers, children, controls, sticky = false, identity }) {
   const [value, setValue] = useState(state.drafts.get(item.id) || "");
   const [working, setWorking] = useState(false);
   const pending = item.state === "awaiting-human";
@@ -72,7 +72,7 @@ export function SubmissionActions({ item, state, handlers, children, sticky = fa
         <Button type="button" size="sm" variant="outline" disabled={disabled || state.batchRunning}
           onClick={() => handlers.openDispatch(item)}>Send to projects</Button>}
     </div>;
-  if (!sticky) return <>{children}<div className="admission-card-content-actions">{feedback}{buttons}</div></>;
+  if (!sticky) return <><div className="admission-card-content-actions">{buttons}{controls}{feedback}</div>{children}</>;
   return <>
     <div className="hr-sticky-actions admission-record-toolbar">
       <div className="hr-sticky-identity">
@@ -80,8 +80,9 @@ export function SubmissionActions({ item, state, handlers, children, sticky = fa
         <small title={item.id}>#{item.id.slice(0, 8)}</small>
       </div>
       {buttons}
+      {controls}
+      {feedback}
     </div>
     {children}
-    {feedback}
   </>;
 }

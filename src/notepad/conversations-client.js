@@ -216,13 +216,13 @@
       const note = el("textarea"); note.name = "note"; note.placeholder = q.kind === "text" ? "Your answer…" : "Add an optional note or another answer…";
       note.setAttribute("aria-label", "Answer or note for " + q.prompt); note.maxLength = 4000; note.value = draft.note; note.hidden = !draft.noteOpen;
       note.oninput = () => { draft.note = note.value; };
+      const actions = el("div",null,"conversation-question-actions");
       if (q.kind !== "text") {
         const other = button("+ Other…", () => { draft.choices = []; options.querySelectorAll("input").forEach(input=>input.checked=false); draft.noteOpen = true; note.hidden = false; note.focus(); }, "conversation-replacement");
         const addNote = button("Add note", () => { draft.noteOpen = true; note.hidden = false; note.focus(); }, "conversation-replacement");
-        const extra = el("div",null,"conversation-question-actions");extra.append(other,addNote);fields.append(extra);
+        actions.append(other,addNote);
       }
       fields.append(note);
-      const actions = el("div",null,"conversation-question-actions");
       const send = el("button","Send answer","primary");send.type="submit";
       const skip = button("Skip", async () => { skip.disabled=true; if (await act({action:"skip",messageId:m.id,questionId:q.id,note:draft.note})) drafts.delete(key); else skip.disabled=false; });
       actions.append(send,skip);

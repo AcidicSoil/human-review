@@ -198,6 +198,14 @@ test("group names appear only for assigned groups in headers, details and select
     await flush();
     const headers = [...doc.querySelectorAll("#workspace-results .record-band")].map(el => el.textContent.replace(/\s+/g, " ").trim());
     assert.deepEqual(headers, ["abpt · Design decisions · 1", "abpt · 1", "other · 1"]);
+    const groupHeader = doc.querySelector("#workspace-results .record-band");
+    groupHeader.dispatchEvent(new window.MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 100, clientY: 100 }));
+    const rename = [...doc.querySelectorAll('[role="menuitem"]')].find(item => item.textContent === "Rename");
+    assert.ok(rename, "Group right-click must expose Rename");
+    rename.click();
+    assert.equal(doc.getElementById("workspace-group-dialog").open, true);
+    doc.getElementById("workspace-group-cancel").click();
+
     const loose = [...doc.querySelectorAll("[data-workspace-record]")].find(el => el.textContent.includes("Loose note"));
     loose.click();
     const membership = doc.querySelector(".note-group-membership");
@@ -377,6 +385,21 @@ test("priority is visible on the record face and editable or clearable in detail
     await flush();
     const badge = () => doc.querySelector("[data-workspace-record] .note-priority");
     assert.equal(badge()?.textContent, "High");
+    const row = doc.querySelector("[data-workspace-record]");
+    row.dispatchEvent(new window.MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 100, clientY: 100 }));
+    const urgent = [...doc.querySelectorAll('[role="menuitemradio"]')].find(item => item.textContent === "Priority: Urgent");
+    assert.ok(urgent, "Note right-click must expose priority choices");
+    urgent.click();
+    await flush();
+    assert.equal(badge()?.textContent, "Urgent");
+    const updatedRow = doc.querySelector("[data-workspace-record]");
+    updatedRow.dispatchEvent(new window.KeyboardEvent("keydown", { key: "F10", shiftKey: true, bubbles: true, cancelable: true }));
+    const high = [...doc.querySelectorAll('[role="menuitemradio"]')].find(item => item.textContent === "Priority: High");
+    assert.ok(high, "Keyboard must open the same menu");
+    high.click();
+    await flush();
+    assert.equal(badge()?.textContent, "High");
+
     doc.querySelector("[data-workspace-record]").click();
     let select = doc.getElementById("workspace-priority");
     assert.equal(select.value, "high");

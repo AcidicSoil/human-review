@@ -16,6 +16,7 @@ const longBody=Array.from({length:100},(_,i)=>"Record line "+(i+1)+" — verify 
 const longText=title=>title+"\n\n"+longBody.slice(0,3800);
 const store=new NotepadStore();
 const note=store.add(owner,longText("Long notebook record"),"user");
+store.changeGroups(owner,{action:"assign",name:"Priority test group",noteIds:[note.id]});
 const source=store.add(join(temp,"source"),longText("Long incoming issue"),"user");
 const report=store.reportIssue(join(temp,"source"),source.id,owner,{expected:"Works",actual:"Fails",steps:longBody.slice(0,3800)});
 let app=await start(0,{reviewRunner:async()=>({verdict:"uncertain",confidence:0,summary:"Check intent",checks:{intent:"unknown",unfinished:"pass",actionable:"pass",unique:"pass"},judgments:{intent_yes:.61,intent_no:.42,unfinished_yes:.92,unfinished_no:.03,actionable_yes:.87,actionable_no:.09,unique_yes:.95,unique_no:.01}})});
@@ -57,6 +58,12 @@ try{
 
  const wait=async expression=>{for(let i=0;i<120;i++){if(await ev(expression))return;await sleep(30)}throw Error("Timed out: "+expression)};
  const navigate=async route=>{await c("Page.navigate",{url:base+"/notepad/"+app.viewToken+"?scope="+encodeURIComponent(owner)+"&route="+route});};
+ const visible=async selectors=>{
+   for(const selector of selectors){
+     const result=await ev(`(()=>{const e=document.querySelector(${JSON.stringify(selector)});if(!e)return {found:false};const r=e.getBoundingClientRect();return {hit:e.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)),fullyVisible:r.width>0&&r.height>0&&r.top>=0&&r.bottom<=innerHeight&&r.left>=0&&r.right<=innerWidth}})()`);
+     assert(result.hit&&result.fullyVisible,selector+" must remain visible without scrolling: "+JSON.stringify(result));
+   }
+ };
  await navigate("admission");
  await wait('document.querySelectorAll(".admission-card").length===2');
  const cards=await ev('[...document.querySelectorAll(".admission-card .admission-short-id")].map(e=>e.title)');
@@ -77,6 +84,7 @@ try{
  const middle=await geometry(cards[0]);
  assert(Math.abs(middle.top-middle.viewport)<=3,"First toolbar remains at scrollport top");
  assert(middle.bottom<=middle.cardBottom+2);
+ await visible([selector(cards[0])+" .note-copy-id",selector(cards[0])+" .hr-feedback-trigger"]);
  await ev(`(()=>{const p=document.getElementById("admission-results"),card=document.querySelector(${JSON.stringify(selector(cards[0]))});p.scrollTop+=card.getBoundingClientRect().bottom-p.getBoundingClientRect().top-20})()`);
  const end=await geometry(cards[0]);
  assert(end.bottom<=end.cardBottom+2 && end.top<end.viewport,"Outgoing toolbar leaves with its card");
@@ -105,6 +113,8 @@ try{
  assert(Math.abs(noteGeometry.top-noteGeometry.viewport)<=3);
  const hit=await ev('(()=>{const e=document.querySelector(".note-disclosure[open] .edit-note"),r=e.getBoundingClientRect(),target=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return {hit:e.contains(target),rect:r.toJSON(),target:target?.outerHTML.slice(0,200),ancestors:[e,...(function*(a){while(a.parentElement){a=a.parentElement;yield a}})(e)].slice(0,9).map(a=>({tag:a.tagName,cls:a.className,rect:a.getBoundingClientRect().toJSON(),overflow:getComputedStyle(a).overflow,z:getComputedStyle(a).zIndex}))}})()');
  assert(hit.hit,JSON.stringify(hit));
+ await visible([".note-disclosure[open] .note-priority-field select",".note-disclosure[open] .note-copy-id",".note-disclosure[open] .note-copy-content"]);
+
  console.log("Notebook detail: action header remains visible PASS");
  await navigate("owner-inbox");
  await wait('Boolean(document.querySelector(".inbox-report .note-summary"))');
@@ -114,6 +124,8 @@ try{
  assert.equal(reportGeometry.position,"sticky");
  assert(Math.abs(reportGeometry.top-reportGeometry.viewport)<=3);
  assert.equal(reportGeometry.id,report.id);
+ await visible([".inbox-report .note-priority-field select",".inbox-report .note-copy-id",".inbox-report .view-source"]);
+
  console.log("Issue Inbox: report actions remain pinned PASS");
  await navigate("workspace");
  await wait('Boolean(document.querySelector("[data-workspace-record]"))');
@@ -127,7 +139,27 @@ try{
  assert(inspector.scroll>0);
  assert.equal(inspector.inside,false,"Workspace actions must stay outside the scrolling detail body");
  assert(inspector.visible);
+ await visible(["#workspace-priority","#workspace-attention","#workspace-inspector .note-copy-id","#workspace-inspector .note-copy-content"]);
+
  console.log("Workspace inspector: fixed record actions PASS");
+ // Exercise the browser's real popover near both viewport edges.
+ await ev(`document.querySelector(${JSON.stringify(recordSelector)}).dispatchEvent(new MouseEvent("contextmenu",{bubbles:true,cancelable:true,clientX:innerWidth-2,clientY:innerHeight-2}))`);
+ const menuBounds=await ev('(()=>{const e=document.querySelector(".record-context-menu"),r=e.getBoundingClientRect();return {open:e.matches(":popover-open"),inside:r.left>=0&&r.top>=0&&r.right<=innerWidth&&r.bottom<=innerHeight}})()');
+ assert(menuBounds.open&&menuBounds.inside,JSON.stringify(menuBounds));
+ const urgentSelector='[role="menuitemradio"][aria-checked="false"]';
+ await ev('(()=>{const e=[...document.querySelectorAll('+JSON.stringify(urgentSelector)+')].find(e=>e.textContent==="Priority: Urgent");e.dataset.testUrgent="true"})()');
+ await click('[data-test-urgent="true"]');
+ await wait('document.querySelector("#workspace-priority")?.value==="urgent"');
+ assert.equal((await api("/api/notepad?scope="+encodeURIComponent(owner))).notes.find(n=>n.id===note.id).priority,"urgent");
+ await ev('(()=>{const e=document.getElementById("workspace-note-grouping");e.value="group";e.dispatchEvent(new Event("change",{bubbles:true}))})()');
+ await wait('Array.from(document.querySelectorAll(".record-band")).some(e=>e.textContent.includes("Priority test group"))');
+ await ev('(()=>{const e=[...document.querySelectorAll(".record-band")].find(e=>e.textContent.includes("Priority test group"));e.dispatchEvent(new MouseEvent("contextmenu",{bubbles:true,cancelable:true,clientX:100,clientY:100}));const rename=[...document.querySelectorAll("[role=menuitem]")].find(e=>e.textContent==="Rename");rename.dataset.testRename="true"})()');
+ await click('[data-test-rename="true"]');
+ await wait('document.getElementById("workspace-group-dialog").open');
+ assert.equal(await ev('document.getElementById("workspace-group-name").value'),"Priority test group");
+ await click("#workspace-group-cancel");
+ console.log("Note/group context menus: viewport containment, priority persistence, group identity PASS");
+
  const conversation=await api("/api/notepad/conversations?scope="+encodeURIComponent(owner),{requestId:"sticky-test",agent:"Test agent",title:"Long question fixtures",text:"Review the options",questions:[
  {id:"first",prompt:"Choose first",description:longBody.slice(0,1950),options:[{id:"a",label:"Option A"},{id:"b",label:"Option B"}]},
  {id:"second",prompt:"Choose second",description:longBody.slice(0,1950),options:[{id:"a",label:"Option A"},{id:"b",label:"Option B"}]}

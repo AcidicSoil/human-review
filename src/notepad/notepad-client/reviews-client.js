@@ -50,7 +50,7 @@ function renderReviewInspector(review) {
   const copyText = [reviewTitle(review), "Review ID: " + review.key, "Project: " + (review.owner || "Unassigned"),
     "Artifact: " + review.target, "Review mode: " + review.mode, "Status: " + review.status,
     review.submissionRevision && "Submission revision: " + review.submissionRevision].filter(Boolean).join("\n");
-  article.append(createCopyButton("content", copyText, copyStatus), copyStatus);
+  header.append(createCopyButton("content", copyText, copyStatus), copyStatus);
   body.append(article);
   const footer = aggregateElement("footer", undefined, "inspector-footer");
   footer.append(aggregateElement("span", reviewStatusLabels[review.status] || review.status),

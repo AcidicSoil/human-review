@@ -740,6 +740,14 @@ footer { border-top: 1px solid var(--pn-line); padding-top: 11px; display: flex;
 .inspector-attention select, .note-priority-field select { border: 1px solid var(--border); border-radius: 7px; background: var(--background); color: var(--foreground); padding: 6px 9px; font: inherit; }
 .note-priority-field { display: grid; justify-items: start; gap: 4px; margin-block: 12px; font-size: 13px; }
 .note-priority-field select { max-inline-size: 100%; }
+.record-control-fields { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: start; min-inline-size: 0; }
+.record-control-fields > *, .note-actions .note-priority-field { margin: 0; min-inline-size: 0; }
+.record-control-fields .inspector-attention { display: grid; gap: 4px; align-items: start; }
+.record-control-fields select, .note-actions select { max-inline-size: 100%; min-inline-size: 0; }
+#workspace-inspector .inspector-header, .inspector-footer { flex-wrap: wrap; }
+.inspector-record-toolbar > [role="status"]:empty, .note-priority-field > [role="status"]:empty, .inspector-attention > [role="status"]:empty { display: none; }
+.inspector-record-toolbar > [role="status"] { margin: 0; overflow-wrap: anywhere; font-size: 12px; }
+#notes-page .note-record-toolbar .note-actions { align-items: center; }
 
 /* Note groups retain the workspace row and disclosure styling. */
 #workspace-note-group-mode { display: flex; align-items: center; gap: 6px; font-size: 12px; }
@@ -747,7 +755,7 @@ footer { border-top: 1px solid var(--pn-line); padding-top: 11px; display: flex;
 .note-group-actions { display: flex; align-items: center; justify-content: flex-end; gap: 6px; padding: 4px 6px; }
 .note-group-actions span { margin-inline-end: auto; color: var(--muted-foreground); font-size: 12px; }
 .note-group-actions button { min-block-size: 26px; font-size: 12px; }
-.group-collapsed > .note-group-actions { display: none; }
+.note-group-actions { flex-wrap: wrap; }
 .note-group-membership { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px; margin-block: 16px; border: 1px solid var(--border); border-radius: 8px; font-size: 13px; }
 #workspace-group-dialog label, #workspace-capture-group-label { display: grid; gap: 6px; }
 #workspace-group-dialog label[hidden], #workspace-capture-group-label[hidden] { display: none; }
@@ -1153,3 +1161,9 @@ body[data-widget] .admission-card-content-actions { min-inline-size: 0; }
 .review-receipt { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .review-receipt span { flex: 1; min-inline-size: 0; overflow-wrap: anywhere; }
 .review-receipt small, .review-receipts > small { color: var(--pn-quiet); }
+
+.record-context-menu { position: fixed; inset: auto; margin: 0; z-index: 100; display: grid; gap: 2px; min-inline-size: min(210px, calc(100vw - 8px)); max-inline-size: calc(100vw - 8px); max-block-size: calc(100dvh - 8px); overflow: auto; padding: 5px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--pn-surface); color: var(--foreground); box-shadow: 0 6px 24px #0003; }
+.record-context-action { display: block; text-align: start; min-block-size: 28px; padding: 5px 10px; border: 0; border-radius: 4px; background: transparent; color: inherit; font: inherit; font-size: 12px; white-space: normal; }
+.record-context-action:hover:not(:disabled), .record-context-action:focus-visible { background: var(--muted); outline: 1px solid var(--ring); }
+.record-context-action[aria-checked="true"]::before { content: "✓ "; }
+.record-context-action:disabled { opacity: .5; }

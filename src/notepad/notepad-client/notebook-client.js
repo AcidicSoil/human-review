@@ -1,4 +1,4 @@
-import { notebookName, renderScopeOptions, showMarkdown, recordIdentifier, noteCopyText, previewTitle, createCopyButton, createPriorityBadge, createPriorityControl } from "./record-ui.js";
+import { notebookName, renderScopeOptions, showMarkdown, recordIdentifier, noteCopyText, previewTitle, createCopyButton, createPriorityBadge, createPriorityControl, bindRecordContextMenu } from "./record-ui.js";
 
 function noteTagNames(note) {
   const provided = Array.isArray(note.tags) ? note.tags : [];
@@ -335,14 +335,14 @@ function renderInlineEditor(note, text, actions, notePath, viewedScope) {
   actions.append(save, cancel);
 }
 
-function renderReportLinks(note, body) {
+function renderReportLinks(note, body, actions) {
   const projectLink = (label, destination, destinationView = "notes") => {
     const button = document.createElement("button");
     button.type = "button";
     button.className = "status " + (label === "View source" ? "view-source" : "view-report");
     button.textContent = label;
     button.addEventListener("click", () => switchScope(destination, "all", destinationView));
-    body.append(button);
+    actions.append(button);
   };
   if (note.bugReport) {
     const details = document.createElement("div");
@@ -502,9 +502,8 @@ function createNoteCard(note, viewedScope, inInbox, inspectedId) {
   identifiers.append(createCopyButton("id", note.id),
     createCopyButton("reference", `Human Review note: ${note.id}\nProject: ${viewedScope}`),
     createCopyButton("content", noteCopyText(note)));
-  metadata.append(byline, identifiers);
+  metadata.append(byline);
   body.append(recordIdentifier(inInbox || note.bugReport ? "Report ID" : "Note ID", note.id), text, metadata);
-  renderReportLinks(note, body);
 
   if (!inInbox) {
     const latest = [...handoffs].reverse().find(handoff =>
@@ -519,10 +518,12 @@ function createNoteCard(note, viewedScope, inInbox, inspectedId) {
 
   const actions = document.createElement("div");
   actions.className = "note-actions";
+  actions.append(identifiers);
+  renderReportLinks(note, body, actions);
   const notePath = `/api/notepad/${encodeURIComponent(note.id)}?scope=${encodeURIComponent(viewedScope)}`;
 
   if (editingNoteId !== note.id) {
-    body.append(createPriorityControl(note, "note-priority-" + note.id, async priority => {
+    actions.append(createPriorityControl(note, "note-priority-" + note.id, async priority => {
       const result = await request("PATCH", notePath, { priority, expectedUpdatedAt: note.updatedAt });
       if (scope !== viewedScope) return;
       const bucket = inInbox ? reports : notes;
@@ -618,8 +619,7 @@ function createNoteCard(note, viewedScope, inInbox, inspectedId) {
   detailHeader.append(close, detailTitle);
   const firstBlock = text.firstElementChild;
   if (firstBlock?.textContent.trim() === previewTitle(note)) firstBlock.classList.add("note-detail-title");
-  if (editingNoteId === note.id) expanded.append(detailHeader, body, actions);
-  else {
+  {
     const toolbar = document.createElement("div");
     toolbar.className = "hr-sticky-actions note-record-toolbar";
     detailTitle.className = "hr-sticky-record-title";
@@ -635,6 +635,7 @@ function createNoteCard(note, viewedScope, inInbox, inspectedId) {
     toolbar.append(detailHeader, actions);
     expanded.append(toolbar, body);
   }
+  bindRecordContextMenu(summary, () => [...actions.querySelectorAll("button, select")]);
   disclosure.append(expanded);
   row.append(disclosure);
   return row;

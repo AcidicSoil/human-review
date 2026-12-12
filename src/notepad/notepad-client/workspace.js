@@ -1,6 +1,6 @@
 import { createInspector } from "./inspector-client.js";
 import { createSelectionLedger } from "./selection-ledger.js";
-import { notebookName, renderScopeOptions, recordIdentifier, aggregateElement, compareRecordTimes, createCopyButton, aggregateRecordLabel, aggregateDisplayStatus, aggregateKey, aggregateNotePath, createPriorityBadge } from "./record-ui.js";
+import { notebookName, renderScopeOptions, recordIdentifier, aggregateElement, compareRecordTimes, createCopyButton, aggregateRecordLabel, aggregateDisplayStatus, aggregateKey, aggregateNotePath, createPriorityBadge, bindRecordContextMenu } from "./record-ui.js";
 import { createNotebook } from "./notebook-client.js";
 import { createScopePicker } from "./scope-picker.js";
 import { createReviews } from "./reviews-client.js";
@@ -554,6 +554,9 @@ function renderAggregateRecords() {
       if (!group.records.length) actions.prepend(aggregateElement("span", "No notes in this group."));
       section.append(actions);
     }
+    bindRecordContextMenu(section.firstChild, () => [
+      section.firstChild, ...section.querySelectorAll(":scope > .note-group-actions button"),
+    ]);
     for (const record of group.records) {
       const key = aggregateKey(record);
       const previous = workspaceRows.get(key);
@@ -590,6 +593,11 @@ function renderAggregateRecords() {
           row.setAttribute("aria-pressed", String(row === button));
         }
         inspector.render(record, workspaceInspectorOpen);
+      });
+      bindRecordContextMenu(button, () => {
+        button.click();
+        const pane = document.getElementById("workspace-inspector");
+        return [...pane.querySelectorAll(".inspector-header button:not(.detail-close), .inspector-extra-actions button, .record-control-fields select, .inspector-footer button")];
       });
       const row = aggregateElement("div", undefined, "workspace-aggregate-row");
       if (record.kind === "notes") {

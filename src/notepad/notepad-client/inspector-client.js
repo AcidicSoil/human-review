@@ -39,17 +39,18 @@ function renderAggregateInspector(record, isOpen) {
     if (content.firstElementChild?.textContent.trim() === aggregateRecordLabel(record)) content.firstElementChild.remove();
     article.append(content);
   }
+  const linkedActions = [];
   if (record.item.bugReport) {
     article.append(aggregateElement("h3", "Source project"),
       aggregateElement("p", record.item.bugReport.sourceScope));
-    article.append(aggregateLinkButton("View source note", record.item.bugReport.sourceScope, record.item.bugReport.sourceNoteId));
+    linkedActions.push(aggregateLinkButton("View source note", record.item.bugReport.sourceScope, record.item.bugReport.sourceNoteId));
     for (const field of ["expected", "actual", "steps"]) {
       article.append(aggregateElement("h3", field), aggregateElement("p", record.item.bugReport[field]));
     }
   }
   for (const link of record.item.reportedTo || []) {
-    article.append(aggregateElement("p", "Reported to " + link.scope + " · " + link.status),
-      aggregateLinkButton("View linked report", link.currentScope || link.scope, link.noteId));
+    article.append(aggregateElement("p", "Reported to " + link.scope + " · " + link.status));
+    linkedActions.push(aggregateLinkButton("View report: " + notebookName(link.scope), link.currentScope || link.scope, link.noteId));
   }
   const open = aggregateElement("button", "Open owner notebook", "primary");
   open.type = "button";
@@ -58,7 +59,7 @@ function renderAggregateInspector(record, isOpen) {
     handlers.openOwner(record);
   });
   const actions = aggregateElement("div", undefined, "inspector-extra-actions");
-  actions.append(open);
+  actions.append(open, ...linkedActions);
   if (window.hrArtifacts) {
     const attach = aggregateElement("button", "Attach artifact", "status");
     attach.type = "button";
@@ -98,17 +99,19 @@ function renderAggregateInspector(record, isOpen) {
     footer.append(send);
   }
   if (record.kind !== "handoffs") {
-    article.append(createPriorityControl(record.item, "workspace-priority", async priority => {
+    const fields = aggregateElement("div", undefined, "record-control-fields");
+    fields.append(createPriorityControl(record.item, "workspace-priority", async priority => {
       await request("PATCH", aggregateNotePath(record), { priority, expectedUpdatedAt: record.item.updatedAt });
       await handlers.refresh();
     }));
-    renderAttentionControl(article, record);
-    renderAggregateNoteActions(actions, record, header, article);
+    renderAttentionControl(fields, record);
+    toolbar.append(fields);
+    renderAggregateNoteActions(actions, record, header, toolbar);
   } else {
     const status = aggregateElement("small");
     status.setAttribute("role", "status");
     actions.append(createCopyButton("content", record.item.notes.map(noteCopyText).join("\n\n"), status));
-    article.append(status);
+    toolbar.append(status);
   }
   window.hrRecordControls?.sync();
 }
@@ -154,7 +157,7 @@ function aggregateLinkButton(label, owner, id) {
   return button;
 }
 
-function renderAggregateNoteActions(inspector, record, header, article) {
+function renderAggregateNoteActions(inspector, record, header, toolbar) {
   const status = aggregateElement("p");
   status.setAttribute("role", "status");
   const fallback = aggregateElement("textarea");
@@ -200,7 +203,7 @@ function renderAggregateNoteActions(inspector, record, header, article) {
     report.addEventListener("click", () => handlers.report(record));
     inspector.append(report);
   }
-  article.append(status, fallback);
+  toolbar.append(status, fallback);
 }
 
 

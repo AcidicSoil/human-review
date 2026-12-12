@@ -153,3 +153,82 @@ export function aggregateKey(record) {
 export function aggregateNotePath(record) {
   return "/api/notepad/" + encodeURIComponent(record.item.id) + "?scope=" + encodeURIComponent(record.owner);
 }
+
+
+// A transient, record-owned menu delegates to the same controls as the detail view.
+export function bindRecordContextMenu(trigger, getControls) {
+  const open = event => {
+    event.preventDefault();
+    event.stopPropagation();
+    document.querySelector(".record-context-menu")?.dispatchEvent(new Event("dismiss"));
+    const controls = getControls();
+    const menu = aggregateElement("div", undefined, "record-context-menu");
+    menu.setAttribute("role", "menu");
+    menu.setAttribute("aria-label", "Record actions");
+    menu.setAttribute("popover", "manual");
+    const native = typeof menu.showPopover === "function";
+    const controller = new AbortController();
+    const options = { signal: controller.signal };
+    const close = (restoreFocus = true) => {
+      controller.abort();
+      if (native) menu.hidePopover();
+      menu.remove();
+      if (restoreFocus && trigger.isConnected) trigger.focus({ preventScroll: true });
+    };
+    const add = (label, run, disabled, checked) => {
+      const item = aggregateElement("button", label, "record-context-action");
+      item.type = "button";
+      item.setAttribute("role", checked === undefined ? "menuitem" : "menuitemradio");
+      if (checked !== undefined) item.setAttribute("aria-checked", String(checked));
+      item.tabIndex = -1;
+      item.disabled = disabled;
+      item.addEventListener("click", () => { close(); run(); });
+      menu.append(item);
+    };
+    for (const control of controls) {
+      if (control.tagName === "SELECT") {
+        const label = control.labels?.[0]?.textContent.trim() || "Priority";
+        const name = control.id === "workspace-attention" ? "Needs you" : label;
+        for (const option of control.options) {
+          add(name + ": " + option.textContent, () => {
+            if (!control.isConnected || control.disabled || control.value === option.value) return;
+            control.value = option.value;
+            control.dispatchEvent(new Event("change", { bubbles: true }));
+          }, control.disabled || option.disabled, control.value === option.value);
+        }
+      } else if (control.tagName === "BUTTON") {
+        const label = control.classList.contains("record-band") ? (control.getAttribute("aria-expanded") === "true" ? "Collapse group" : "Expand group")
+          : control.getAttribute("aria-label")?.startsWith("Copy") ? control.getAttribute("aria-label") : control.textContent.trim();
+        if (label) add(label, () => { if (control.isConnected && !control.disabled) control.click(); }, control.disabled);
+      }
+    }
+    if (!menu.childElementCount) return;
+    document.body.append(menu);
+    if (native) menu.showPopover();
+    else menu.removeAttribute("popover");
+    const bounds = trigger.getBoundingClientRect();
+    const keyboard = event.type === "keydown" || (!event.clientX && !event.clientY);
+    const x = keyboard ? bounds.left : event.clientX;
+    const y = keyboard ? bounds.bottom : event.clientY;
+    const rect = menu.getBoundingClientRect();
+    menu.style.left = Math.max(4, Math.min(x, window.innerWidth - rect.width - 4)) + "px";
+    menu.style.top = Math.max(4, Math.min(y, window.innerHeight - rect.height - 4)) + "px";
+    const items = [...menu.querySelectorAll("button:not(:disabled)")];
+    items[0]?.focus();
+    menu.addEventListener("dismiss", () => close(false), options);
+    document.addEventListener("pointerdown", e => { if (!menu.contains(e.target)) close(false); }, { ...options, capture: true });
+    window.addEventListener("resize", () => close(false), options);
+    menu.addEventListener("keydown", e => {
+      if (e.key === "Escape" || e.key === "Tab") { close(); if (e.key === "Escape") e.preventDefault(); return; }
+      const index = items.indexOf(document.activeElement);
+      const next = e.key === "ArrowDown" ? (index + 1) % items.length
+        : e.key === "ArrowUp" ? (index + items.length - 1) % items.length
+        : e.key === "Home" ? 0 : e.key === "End" ? items.length - 1 : -1;
+      if (next >= 0) { e.preventDefault(); items[next]?.focus(); }
+    });
+  };
+  trigger.oncontextmenu = open;
+  trigger.onkeydown = event => {
+    if (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")) open(event);
+  };
+}

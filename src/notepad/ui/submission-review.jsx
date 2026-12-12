@@ -62,9 +62,9 @@ function SubmissionCard({ item, state, handlers }) {
   const title = lines[0].replace(/^#{1,6}\s+/, "").trim();
   const body = (item.message?.title && item.message.title !== title ? lines : lines.slice(1)).join("\n").trim();
   const kind = kinds[item.kind || "note"] || item.kind;
+  const controls = <CopyControls item={item} copyText={handlers.copyText(item)} />;
   const content = <>
           <Identifiers item={item} />
-          <CopyControls item={item} copyText={handlers.copyText(item)} />
           {body && <p className="admission-text">{body}</p>}
           {item.resourceWait && <p className="admission-review-summary" role="status">{item.resourceWait.reason} Retrying automatically when resources become available.</p>}
           {item.noteUnavailable && <p className="admission-review-summary">Original note is unavailable.</p>}
@@ -99,8 +99,8 @@ function SubmissionCard({ item, state, handlers }) {
       </div>
       <CollapsibleContent keepMounted>
         <CardContent className="admission-card-content p-0">
-          {item.state === "queued" ? content : <SubmissionActions item={item} state={state} handlers={handlers}
-            sticky={!widget} identity={[item.scope.split(/[/\\]/).filter(Boolean).at(-1) || item.scope, labels[item.state], item.message?.title || title].join(" · ")}>{content}</SubmissionActions>}
+          {item.state === "queued" ? <><div className="hr-sticky-actions admission-record-toolbar">{controls}</div>{content}</> : <SubmissionActions item={item} state={state} handlers={handlers} controls={controls}
+            sticky identity={[item.scope.split(/[/\\]/).filter(Boolean).at(-1) || item.scope, labels[item.state], item.message?.title || title].join(" · ")}>{content}</SubmissionActions>}
         </CardContent>
       </CollapsibleContent>
     </Collapsible>
