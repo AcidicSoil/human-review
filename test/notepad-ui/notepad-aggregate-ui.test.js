@@ -30,7 +30,7 @@ test("workspace scopes and inspection retain original owner and existing noteboo
     };
     window.eval(notepadClient);
     await flush();
-    doc.querySelector('button[data-route="inbox"]').click();
+    doc.querySelector('.all-projects').click();
     await flush();
     assert.equal(doc.getElementById("workspace-page").hidden, false);
     assert.equal(doc.querySelectorAll("[data-workspace-record]").length, 2);
@@ -71,7 +71,7 @@ test("workspace scopes and inspection retain original owner and existing noteboo
     await flush();
     assert.equal(doc.getElementById("notes-page").hidden, true);
     assert.equal(doc.getElementById("workspace-page").hidden, false);
-    assert.equal(new URL(window.location.href).searchParams.get("route"), "inbox");
+    assert.equal(new URL(window.location.href).searchParams.get("route"), "project-records");
     assert.equal(new URL(window.location.href).searchParams.get("scope"), second);
     assert.equal(doc.querySelectorAll("[data-workspace-record]").length, 1);
     assert.match(doc.getElementById("workspace-results").textContent, /Second task/);
@@ -158,7 +158,7 @@ test("approved Notepad opens as an inbox-first grouped master-detail view", asyn
     window.eval(notepadClient);
     for (let i = 0; i < 8; i++) await new Promise(resolve => setImmediate(resolve));
     assert.equal(doc.getElementById("workspace-page").hidden, false);
-    assert.equal(doc.getElementById("workspace-title").textContent, "Issue Inbox");
+    assert.equal(doc.getElementById("workspace-title").textContent, "Project records");
     assert.equal(doc.getElementById("workspace-inspector").hidden, true);
     assert.equal(doc.querySelectorAll("#workspace-results > section").length, 1);
     assert.equal(doc.querySelector("#workspace-results .record-band").textContent.trim(), "alpha · 2");
@@ -315,13 +315,20 @@ test("Needs you opens submission review without a redundant sidebar destination"
     assert.equal(doc.getElementById("admission-title").textContent, "Needs you");
     assert.equal(doc.querySelector('button[data-route="needs-you"]').getAttribute("aria-current"), "page");
     assert.ok(doc.querySelector('[data-route="needs-you"] #admission-count'));
-    for (const removed of ["workspace", "notepad", "handoffs", "admission"]) {
+    for (const removed of ["workspace", "notepad", "handoffs", "admission", "inbox", "project-records"]) {
       assert.equal(doc.querySelector('[data-route="' + removed + '"]'), null);
     }
-    doc.querySelector('[data-route="inbox"]').click();
-    await new Promise(resolve => setImmediate(resolve));
+    doc.querySelector("#sidebar-brand-toggle").click();
+    doc.querySelector("#projects-toggle").click();
+    doc.querySelector('.project-shortcut[title="' + second + '"]').click();
+    for (let i = 0; i < 8; i++) await new Promise(resolve => setImmediate(resolve));
     assert.equal(doc.getElementById("workspace-page").hidden, false);
-    assert.equal(doc.getElementById("workspace-title").textContent, "Issue Inbox");
+    assert.equal(doc.getElementById("admission-page").hidden, true);
+    assert.equal(doc.getElementById("workspace-title").textContent, "Project records");
+    assert.equal(new URL(window.location.href).searchParams.get("route"), "project-records");
+    assert.equal(doc.querySelectorAll("[data-workspace-record]").length, 2);
+    assert.ok([...doc.querySelectorAll("[data-workspace-record]")].every(row => JSON.parse(row.dataset.workspaceRecord)[0] === second));
+    doc.querySelector(".all-projects").click();
     assert.equal(doc.querySelectorAll("[data-workspace-record]").length, 5);
   } finally { window.close(); }
 });

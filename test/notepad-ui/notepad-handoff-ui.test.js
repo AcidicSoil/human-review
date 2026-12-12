@@ -21,7 +21,7 @@ test("selected notes are sent as one handoff and acknowledged without completing
   const handoffs = [];
   const requests = [];
   const dom = new JSDOM(markup.replace("__TOKEN__", "test-token"), {
-    url: "http://localhost/notepad/preview?scope=workspace",
+    url: "http://localhost/notepad/preview?scope=workspace" + "&route=notes",
     runScripts: "outside-only",
     pretendToBeVisual: true,
   });

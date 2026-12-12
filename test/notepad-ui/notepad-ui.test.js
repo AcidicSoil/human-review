@@ -18,7 +18,7 @@ test("note deletion requires explicit modal confirmation and supports cancellati
   const notes = structuredClone(original);
   const requests = [];
   const dom = new JSDOM(page.replace("__TOKEN__", "test-token"), {
-    url: "http://localhost/notepad/preview?scope=tests",
+    url: "http://localhost/notepad/preview?scope=tests" + "&route=notes",
     runScripts: "outside-only",
   });
   const { window } = dom;
@@ -83,7 +83,7 @@ test("inline editing saves or cancels without losing drafts during refresh", asy
   let note = { ...original };
   const requests = [];
   const dom = new JSDOM(page.replace("__TOKEN__", "test-token"), {
-    url: "http://localhost/notepad/preview?scope=edit-ui",
+    url: "http://localhost/notepad/preview?scope=edit-ui" + "&route=notes",
     runScripts: "outside-only",
   });
   const { window } = dom;
@@ -145,7 +145,7 @@ test("a long notebook scrolls within the HUD and stays at its position after ref
     author: "agent", status: "pending", createdAt: "2026-11-12T10:00:00Z",
   }));
   const dom = new JSDOM(page.replace("__TOKEN__", "test-token"), {
-    url: "http://localhost/notepad/preview?scope=scroll-demo",
+    url: "http://localhost/notepad/preview?scope=scroll-demo" + "&route=notes",
     runScripts: "outside-only",
   });
   const { window } = dom;
@@ -191,7 +191,7 @@ test("copy buttons expose stable IDs and project-scoped references", async () =>
   const clipboard = [];
   let copyError = false;
   const dom = new JSDOM(page.replace("__TOKEN__", "test-token"), {
-    url: "http://localhost/notepad/preview?scope=" + encodeURIComponent(project),
+    url: "http://localhost/notepad/preview?scope=" + encodeURIComponent(project) + "&route=notes",
     runScripts: "outside-only",
   });
   const { window } = dom;
@@ -262,7 +262,7 @@ test("notes and issue reports start collapsed and preserve independently opened 
     bugReport: { sourceScope: "/workspace/caller", sourceNoteId: "a",
       expected: "Works", actual: "Fails", steps: "Reproduce" } }];
   const dom = new JSDOM(page.replace("__TOKEN__", "test-token"), {
-    url: "http://localhost/notepad/preview?scope=" + encodeURIComponent(project),
+    url: "http://localhost/notepad/preview?scope=" + encodeURIComponent(project) + "&route=notes",
     runScripts: "outside-only",
   });
   const { window } = dom;

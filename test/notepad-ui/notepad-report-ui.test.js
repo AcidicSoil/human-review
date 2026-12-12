@@ -21,7 +21,7 @@ test("HUD reports tool failures, triages fixes, and preserves source verificatio
   const inboxes = new Map();
   const sent = [];
   const dom = new JSDOM(html.replace("__TOKEN__", "token"), {
-    url: "http://localhost/notepad/preview?scope=" + encodeURIComponent(source),
+    url: "http://localhost/notepad/preview?scope=" + encodeURIComponent(source) + "&route=notes",
     runScripts: "outside-only",
   });
   const { window } = dom;

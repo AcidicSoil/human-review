@@ -64,8 +64,21 @@ try{
      assert(result.hit&&result.fullyVisible,selector+" must remain visible without scrolling: "+JSON.stringify(result));
    }
  };
- await navigate("needs-you");
+ await navigate("inbox");
  await wait('!document.getElementById("admission-page").hidden');
+ assert.equal(await ev('new URL(location.href).searchParams.get("route")'),"needs-you");
+ assert.equal(await ev('Boolean(document.querySelector("button[data-route=inbox]"))'),false);
+ await click("#sidebar-brand-toggle");
+ await click("#projects-toggle");
+ await wait('Boolean(document.querySelector(".project-shortcut[title="+JSON.stringify('+JSON.stringify(owner)+')+"]"))');
+ await click('.project-shortcut[title='+JSON.stringify(owner)+']');
+ await wait('!document.getElementById("workspace-page").hidden&&document.getElementById("workspace-read-status").textContent==="Workspace loaded"');
+ assert.equal(await ev('new URL(location.href).searchParams.get("route")'),"project-records");
+ assert.equal(await ev('document.getElementById("workspace-title").textContent'),"Project records");
+ assert.equal(await ev('[...document.querySelectorAll("[data-workspace-record]")].every(e=>JSON.parse(e.dataset.workspaceRecord)[0]==='+JSON.stringify(owner)+')'),true);
+ await click('button[data-route="needs-you"]');
+ await wait('!document.getElementById("admission-page").hidden');
+ console.log("Removed Inbox route: redirect and project access PASS");
  await wait('document.querySelectorAll(".admission-card").length===2');
  const cards=await ev('[...document.querySelectorAll(".admission-card .admission-short-id")].map(e=>e.title)');
  const selector=id=>'.admission-card:has(.admission-short-id[title="'+id+'"])';

@@ -110,10 +110,10 @@ test("workspace navigation displays task and report records in the shared inbox"
   const dom = await open();
   try {
     const { document } = dom.window;
-    const tasks = document.querySelector('button[data-route="inbox"]');
+    const tasks = document.querySelector(".all-projects");
     tasks.click();
     await flush();
-    assert.equal(tasks.getAttribute("aria-current"), "page");
+    assert.equal(document.querySelector(".all-projects").getAttribute("aria-current"), "page");
     assert.equal(document.getElementById("workspace-page").hidden, false);
     assert.equal(document.querySelectorAll("[data-workspace-record]").length, 3);
     assert.match(document.getElementById("workspace-results").textContent, /Onboarding copy/);
@@ -151,7 +151,7 @@ test("settings navigation and display preferences persist without changing notes
     document.querySelector('[data-settings-view="workflow"]').click();
     assert.equal(document.getElementById("settings-workflow").hidden, false);
     assert.equal(document.getElementById("settings-notepad").hidden, true);
-    document.querySelector('button[data-route="inbox"]').click();
+    document.querySelector('.all-projects').click();
     await flush();
     assert.equal(document.getElementById("workspace-page").hidden, false);
     assert.equal(document.querySelector(".hud").classList.contains("hide-date-rail"), true);
@@ -213,14 +213,14 @@ test("every record route uses the shared inbox and sidebar collapse preserves na
   const dom = await open();
   try {
     const { document } = dom.window;
-    document.querySelector('button[data-route="inbox"]').click();
+    document.querySelector('.all-projects').click();
     await flush();
     for (const [view, count] of [["all",3], ["notes",2], ["inbox",1], ["reports",1]]) {
       const filter = document.getElementById("workspace-report-view");
       filter.value = view;
       filter.dispatchEvent(new dom.window.Event("change"));
       assert.equal(document.getElementById("workspace-page").hidden, false, view);
-      assert.equal(document.getElementById("workspace-title").textContent, "Issue Inbox");
+      assert.equal(document.getElementById("workspace-title").textContent, "Project records");
       assert.equal(document.querySelectorAll("[data-workspace-record]").length, count);
       assert.equal(document.getElementById("workspace-inspector").hidden, true);
     }
@@ -246,7 +246,7 @@ test("Projects disclosure and sidebar collapse are independent", async () => {
   const dom = await open();
   try {
     const { document } = dom.window;
-    document.querySelector('button[data-route="inbox"]').click();
+    document.querySelector('.all-projects').click();
     await flush();
     const projects = document.getElementById("notebook-project-list");
     const toggle = document.getElementById("projects-toggle");
@@ -276,7 +276,7 @@ test("Projects disclosure and sidebar collapse are independent", async () => {
     toggle.click();
     assert.equal(projects.hidden, false);
     assert.equal(toggle.getAttribute("aria-expanded"), "true");
-    document.querySelector('button[data-route="inbox"]').click();
+    document.querySelector('.all-projects').click();
     await flush();
     assert.equal(projects.hidden, false);
     assert.equal(document.getElementById("workspace-scope-filter").hidden, false);
@@ -290,9 +290,9 @@ test("redundant sidebar destinations are consolidated without losing promoted re
     const { document, Event } = dom.window;
     assert.equal(document.querySelector('[data-route="tasks"]'), null);
     assert.equal(document.querySelector('.workspace-nav [data-route="reports"]'), null);
-    const inbox = document.querySelector('button[data-route="inbox"]');
-    assert.equal(inbox.getAttribute("aria-current"), "page");
-    assert.equal(document.getElementById("workspace-title").textContent, "Issue Inbox");
+    assert.equal(document.querySelector('button[data-route="inbox"]'), null);
+    assert.equal(document.querySelector(".all-projects").getAttribute("aria-current"), "page");
+    assert.equal(document.getElementById("workspace-title").textContent, "Project records");
     const filter = document.getElementById("workspace-report-view");
     assert.equal(filter.value, "reports");
     assert.equal(document.querySelectorAll("[data-workspace-record]").length, 2);
@@ -318,8 +318,8 @@ test("redundant sidebar destinations are consolidated without losing promoted re
   const legacy = await open({ route: "tasks" });
   try {
     const { document } = legacy.window;
-    assert.equal(document.querySelector('button[data-route="inbox"]').getAttribute("aria-current"), "page");
-    assert.equal(document.getElementById("workspace-title").textContent, "Issue Inbox");
+    assert.equal(document.querySelector(".all-projects").getAttribute("aria-current"), "page");
+    assert.equal(document.getElementById("workspace-title").textContent, "Project records");
     assert.equal(document.getElementById("workspace-note-grouping").value, "status");
     assert.equal(document.querySelectorAll("[data-workspace-record]").length, 2);
   } finally { legacy.window.close(); }
@@ -491,4 +491,18 @@ test("review sort orders by full timestamps within status groups, not displayed 
     assert.deepEqual(ids(), ["review-new", "review-old", "review-no-time"]);
     assert.equal(document.querySelector('[data-review-record="review-new"] time').dateTime, "2026-11-17T00:01:00Z");
   } finally { dom.window.close(); }
+});
+
+
+test("removed Inbox links and default launch open Needs you", async () => {
+  for (const route of [undefined, "inbox"]) {
+    const dom = await open({ route });
+    try {
+      const { document } = dom.window;
+      assert.equal(document.getElementById("admission-page").hidden, false);
+      assert.equal(document.getElementById("workspace-page").hidden, true);
+      assert.equal(document.querySelector('button[data-route="needs-you"]').getAttribute("aria-current"), "page");
+      assert.equal(document.querySelector('button[data-route="inbox"]'), null);
+    } finally { dom.window.close(); }
+  }
 });
